@@ -329,11 +329,19 @@ func (s *Server) mayEmail(ctx context.Context, address string) bool {
 }
 
 // send emails m. A failure is logged, not shown: the answer must not depend on it.
+// send sends m in the background, so an answer never waits for the mail server: waiting
+// would make answers for addresses with an account slower, which gives them away.
 func (s *Server) send(ctx context.Context, m mail.Message) {
-	if err := s.Mail.Send(ctx, m); err != nil {
-		s.Log.Error("email not sent", "subject", m.Subject, "err", err)
-	}
+	ctx = context.WithoutCancel(ctx)
+	s.mailing.Go(func() {
+		if err := s.Mail.Send(ctx, m); err != nil {
+			s.Log.Error("email not sent", "subject", m.Subject, "err", err)
+		}
+	})
 }
+
+// WaitForMail returns once the emails being sent are done.
+func (s *Server) WaitForMail() { s.mailing.Wait() }
 
 func apiUser(u db.User) User {
 	return User{

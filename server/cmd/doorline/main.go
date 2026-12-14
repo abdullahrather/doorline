@@ -85,7 +85,9 @@ func run(log *slog.Logger) error {
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	shutdownErr := srv.Shutdown(shutdownCtx)
+	api.WaitForMail() // each send times out after 10 s
+	return shutdownErr
 }
 
 // redisPinger adapts the Redis client to httpapi.Pinger.

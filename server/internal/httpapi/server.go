@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,8 @@ type Server struct {
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger
+
+	mailing sync.WaitGroup // emails being sent in the background
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -52,6 +55,10 @@ func (s *Server) queries() *db.Queries { return db.New(s.DB) }
 func (s *Server) Handler() http.Handler {
 	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.authenticate}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				writeError(w, http.StatusRequestEntityTooLarge, "too_large", "The request body is too large.", nil)
+				return
+			}
 			writeError(w, http.StatusUnprocessableEntity, "invalid", "The request body is not valid JSON for this endpoint.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -59,11 +66,21 @@ func (s *Server) Handler() http.Handler {
 			writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
 		},
 	})
-	return withClientIP(HandlerWithOptions(strict, StdHTTPServerOptions{
+	return withClientIP(limitBody(HandlerWithOptions(strict, StdHTTPServerOptions{
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error(), nil)
 		},
-	}))
+	})))
+}
+
+// maxBodySize caps request bodies, so nobody can fill the memory before validation runs.
+const maxBodySize = 1 << 20
+
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // GetHealth answers 200 when the database and Redis respond, and 503 naming what doesn't.

@@ -32,9 +32,14 @@ import (
 type outbox struct {
 	mu   sync.Mutex
 	sent []mail.Message
+	// hold, when set, keeps every send waiting until it is closed: a slow mail server.
+	hold chan struct{}
 }
 
 func (o *outbox) Send(_ context.Context, m mail.Message) error {
+	if o.hold != nil {
+		<-o.hold
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.sent = append(o.sent, m)
@@ -136,6 +141,7 @@ func (a *testAPI) call(method, path, token string, body any) (int, map[string]an
 	}
 	rec := httptest.NewRecorder()
 	a.handler.ServeHTTP(rec, req)
+	a.server.WaitForMail()
 	var decoded map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &decoded)
 	return rec.Code, decoded
@@ -339,4 +345,43 @@ func TestAFailedConfirmationKeepsTheLink(t *testing.T) {
 	a.server.DB = a.pool
 	a.handler = working
 	a.expect("POST", "/auth/verify-email", "", map[string]any{"token": token}, 204)
+}
+
+func TestASlowMailServerDoesntShowWhichAddressesHaveAccounts(t *testing.T) {
+	a := newTestAPI(t)
+	a.expect("POST", "/auth/signup", "", map[string]any{"email": "mira@example.com", "password": "long enough pw", "name": "Mira", "locale": "en"}, 202)
+
+	a.mail.hold = make(chan struct{})
+	for _, email := range []string{"mira@example.com", "nobody@example.com"} {
+		answered := make(chan int, 1)
+		go func() {
+			req := httptest.NewRequest("POST", "/auth/forgot-password", strings.NewReader(`{"email":"`+email+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			a.handler.ServeHTTP(rec, req)
+			answered <- rec.Code
+		}()
+		select {
+		case status := <-answered:
+			if status != 202 {
+				t.Fatalf("%s: status %d", email, status)
+			}
+		case <-time.After(2 * time.Second):
+			close(a.mail.hold)
+			t.Fatalf("%s: the answer waited for the mail server", email)
+		}
+	}
+	close(a.mail.hold)
+	a.server.WaitForMail()
+	if len(a.mail.to("mira@example.com")) != 2 || len(a.mail.to("nobody@example.com")) != 0 {
+		t.Fatal("the reset email should go only to the account")
+	}
+}
+
+func TestLargeBodiesAreRefused(t *testing.T) {
+	a := newTestAPI(t)
+	body := a.expect("POST", "/auth/login", "", map[string]any{"email": "mira@example.com", "password": strings.Repeat("x", 2<<20)}, 413)
+	if body["code"] != "too_large" {
+		t.Fatalf("code = %v", body["code"])
+	}
 }

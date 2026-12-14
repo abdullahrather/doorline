@@ -2,6 +2,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import {
 import { deviceLocale, dictionary } from '@/i18n';
 import { api, webURL } from '@/lib/api/client';
 import { useSession, type SignInProblem } from '@/lib/session';
+import { colors, fonts } from '@/theme';
 
 export default function SignIn() {
   const locale = deviceLocale();
@@ -55,7 +57,10 @@ export default function SignIn() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
-      <Text style={styles.title}>Doorline</Text>
+      <View style={styles.brand}>
+        <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+        <Text style={styles.title}>Doorline</Text>
+      </View>
       <Text style={styles.tagline}>{t.tagline}</Text>
 
       <View style={styles.form}>
@@ -98,7 +103,7 @@ export default function SignIn() {
             </Pressable>
           ))}
         <Pressable accessibilityRole="button" onPress={submit} disabled={busy} style={[styles.button, busy && styles.busy]}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t.signIn.submit}</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>{t.signIn.submit}</Text>}
         </Pressable>
         <Pressable accessibilityRole="link" onPress={() => openWeb('forgot-password')}>
           <Text style={styles.link}>{t.signIn.forgot}</Text>
@@ -113,16 +118,27 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
-  title: { fontSize: 32, fontWeight: '600' },
-  tagline: { fontSize: 18, opacity: 0.7 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  logo: { width: 48, height: 48 },
+  title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },
+  tagline: { fontFamily: fonts.text, fontSize: 18, color: colors.muted },
   form: { marginTop: 32, gap: 8 },
-  heading: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  label: { fontSize: 14, fontWeight: '500' },
-  input: { borderWidth: 1, borderColor: '#d4d4d8', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  error: { color: '#dc2626', fontSize: 14 },
-  note: { fontSize: 14, opacity: 0.8 },
-  button: { marginTop: 8, backgroundColor: '#18181b', borderRadius: 6, paddingVertical: 12, alignItems: 'center' },
+  heading: { fontFamily: fonts.display, fontSize: 24, color: colors.text, marginBottom: 8 },
+  label: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.text },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.input,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: fonts.text,
+    fontSize: 16,
+    color: colors.text,
+  },
+  error: { fontFamily: fonts.text, color: colors.danger, fontSize: 14 },
+  note: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
+  button: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   busy: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '500' },
-  link: { fontSize: 15, fontWeight: '500', textDecorationLine: 'underline', paddingVertical: 4 },
+  buttonText: { fontFamily: fonts.textMedium, color: colors.onPrimary, fontSize: 16 },
+  link: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary, textDecorationLine: 'underline', paddingVertical: 4 },
 });

@@ -1,12 +1,21 @@
-// Package httpapi is Doorline's HTTP API.
+// Package httpapi is Doorline's HTTP API. The routes and types come from api/openapi.yaml
+// (api.gen.go); the handlers are in this package.
 package httpapi
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/abdullahrather/doorline/server/internal/db"
+	"github.com/abdullahrather/doorline/server/internal/mail"
+	"github.com/abdullahrather/doorline/server/internal/ratelimit"
 )
 
 // Pinger is anything the health check can ask whether it is reachable.
@@ -14,42 +23,102 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Database is the PostgreSQL pool: queries, transactions and the health check.
+type Database interface {
+	db.DBTX
+	Pinger
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Server holds what the handlers need.
 type Server struct {
-	DB    Pinger
+	DB    Database
 	Redis Pinger
-	Log   *slog.Logger
+	Mail  mail.Sender
+	// Sign-in attempts per email address and network address.
+	LoginLimit ratelimit.Limiter
+	// Emails asked for (confirmation, password reset) per address.
+	EmailLimit ratelimit.Limiter
+	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
+	WebURL string
+	Log    *slog.Logger
 }
+
+var _ StrictServerInterface = (*Server)(nil)
+
+func (s *Server) queries() *db.Queries { return db.New(s.DB) }
 
 // Handler returns the API's routes.
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", s.health)
-	return mux
+	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.authenticate}, StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeError(w, http.StatusUnprocessableEntity, "invalid", "The request body is not valid JSON for this endpoint.", nil)
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			s.Log.Error("request failed", "path", r.URL.Path, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
+		},
+	})
+	return withClientIP(HandlerWithOptions(strict, StdHTTPServerOptions{
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error(), nil)
+		},
+	}))
 }
 
-// health answers 200 when the database and Redis respond, and 503 naming what doesn't.
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+// GetHealth answers 200 when the database and Redis respond, and 503 naming what doesn't.
+func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHealthResponseObject, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
-	checks := map[string]string{"database": "ok", "redis": "ok"}
-	status := http.StatusOK
+	health := Health{Database: HealthDatabaseOk, Redis: HealthRedisOk}
 	if err := s.DB.Ping(ctx); err != nil {
-		checks["database"] = "unreachable"
-		status = http.StatusServiceUnavailable
+		health.Database = HealthDatabaseUnreachable
 		s.Log.Warn("health: database unreachable", "err", err)
 	}
 	if err := s.Redis.Ping(ctx); err != nil {
-		checks["redis"] = "unreachable"
-		status = http.StatusServiceUnavailable
+		health.Redis = HealthRedisUnreachable
 		s.Log.Warn("health: redis unreachable", "err", err)
 	}
-	writeJSON(w, status, checks)
+	if health.Database != HealthDatabaseOk || health.Redis != HealthRedisOk {
+		return GetHealth503JSONResponse(health), nil
+	}
+	return GetHealth200JSONResponse(health), nil
 }
 
-func writeJSON(w http.ResponseWriter, status int, body any) {
+type contextKey int
+
+const (
+	clientIPKey contextKey = iota
+	userKey
+	tokenHashKey
+)
+
+// withClientIP keeps the caller's network address for rate limits.
+func withClientIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, ip)))
+	})
+}
+
+func clientIP(ctx context.Context) string {
+	ip, _ := ctx.Value(clientIPKey).(string)
+	return ip
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string, fields map[string]string) {
+	body := Error{Code: code, Message: message}
+	if len(fields) > 0 {
+		body.Fields = &fields
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
+
+// isNoRows reports whether a query found nothing.
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

@@ -16,6 +16,9 @@ import (
 
 	"github.com/abdullahrather/doorline/server/internal/config"
 	"github.com/abdullahrather/doorline/server/internal/httpapi"
+	"github.com/abdullahrather/doorline/server/internal/mail"
+	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/migrations"
 )
 
 func main() {
@@ -47,7 +50,19 @@ func run(log *slog.Logger) error {
 	rdb := redis.NewClient(redisOptions)
 	defer func() { _ = rdb.Close() }()
 
-	api := &httpapi.Server{DB: db, Redis: redisPinger{rdb}, Log: log}
+	if err := migrations.Up(ctx, db); err != nil {
+		return err
+	}
+
+	api := &httpapi.Server{
+		DB:         db,
+		Redis:      redisPinger{rdb},
+		Mail:       mail.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom},
+		LoginLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
+		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
+		WebURL:     cfg.WebURL,
+		Log:        log,
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           api.Handler(),

@@ -36,7 +36,8 @@ You need Docker, Go 1.27 and Node.js 24.
 docker compose up -d --build
 curl http://localhost:8200/healthz   # {"database":"ok","redis":"ok"}
 
-# The website on http://localhost:3000 (it calls the API on API_URL, http://localhost:8200 by default)
+# The website on http://localhost:3000 (it calls the API on API_URL, http://localhost:8200 by default,
+# and WEB_URL is its own address for links in social previews)
 cd web && npm install && npm run dev
 
 # The app: scan the QR code with Expo Go, or press a for the Android emulator
@@ -61,6 +62,10 @@ Sent emails show up in Mailpit on http://localhost:8026.
 ## Code generation
 
 The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. The website's API client (`web/src/lib/api/schema.ts`) and the app's (`app/src/lib/api/schema.ts`) also come from `api/openapi.yaml`: run `npm run generate:api` in `web/` and `app/`. CI fails when generated code is out of date.
+
+## Logo and colours
+
+The logo is one SVG: [`brand/logo.svg`](brand/logo.svg), and [`brand/logo-on-dark.svg`](brand/logo-on-dark.svg) for dark backgrounds. The favicon, touch icon, social preview and app icons are rendered from it. The colours are night blue `#0B1220` and pass green `#15803D` (mint `#34D399` on dark backgrounds), the same green that marks a valid ticket at the door. Headings use Space Grotesk and text uses Inter.
 
 ## Checks
 

@@ -1,14 +1,18 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { deviceLocale, dictionary } from '@/i18n';
 import { useSession } from '@/lib/session';
+import { colors, fonts } from '@/theme';
 
 export default function Account() {
   const t = dictionary(deviceLocale());
   const { user, signOut } = useSession();
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Doorline</Text>
+      <View style={styles.brand}>
+        <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+        <Text style={styles.title}>Doorline</Text>
+      </View>
       <Text style={styles.tagline}>{t.tagline}</Text>
       <View style={styles.account}>
         <Text style={styles.label}>{t.account.signedInAs}</Text>
@@ -24,12 +28,14 @@ export default function Account() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
-  title: { fontSize: 32, fontWeight: '600' },
-  tagline: { fontSize: 18, opacity: 0.7 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  logo: { width: 48, height: 48 },
+  title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },
+  tagline: { fontFamily: fonts.text, fontSize: 18, color: colors.muted },
   account: { marginTop: 32, gap: 2 },
-  label: { fontSize: 14, opacity: 0.6 },
-  name: { fontSize: 18, fontWeight: '500' },
-  email: { fontSize: 16, opacity: 0.8 },
+  label: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
+  name: { fontFamily: fonts.textMedium, fontSize: 18, color: colors.text },
+  email: { fontFamily: fonts.text, fontSize: 16, color: colors.muted },
   button: { marginTop: 24, alignSelf: 'flex-start', paddingVertical: 8 },
-  buttonText: { fontSize: 16, fontWeight: '500', textDecorationLine: 'underline' },
+  buttonText: { fontFamily: fonts.textMedium, fontSize: 16, color: colors.primary, textDecorationLine: 'underline' },
 });

@@ -12,7 +12,7 @@ export default async function AccountPage({ params }: PageProps<"/[lang]/account
   const t = getDictionary(lang);
   return (
     <FormPage title={t.account.title}>
-      <Suspense fallback={<p className="text-zinc-500">{t.account.loading}</p>}>
+      <Suspense fallback={<p className="text-muted">{t.account.loading}</p>}>
         <Account t={t} lang={lang} />
       </Suspense>
     </FormPage>
@@ -25,13 +25,13 @@ async function Account({ t, lang }: { t: Dictionary; lang: Locale }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <p className="text-sm text-zinc-500">{t.account.signedInAs}</p>
+        <p className="text-sm text-muted">{t.account.signedInAs}</p>
         <p className="font-medium">{user.name}</p>
-        <p className="text-zinc-600 dark:text-zinc-400">{user.email}</p>
+        <p className="text-muted">{user.email}</p>
       </div>
       <form action={signOut}>
         <input type="hidden" name="lang" value={lang} />
-        <button type="submit" className="font-medium underline">
+        <button type="submit" className="font-medium text-primary underline">
           {t.account.signOut}
         </button>
       </form>

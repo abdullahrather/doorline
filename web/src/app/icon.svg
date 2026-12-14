@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Doorline">
+  <style>@media (prefers-color-scheme: dark) { .ticket { fill: #F3F4F6 } .tear { stroke: #34D399 } }</style>
+  <path class="ticket" fill="#0B1220" fill-rule="evenodd" d="M14 12H50a6 6 0 0 1 6 6v8a6 6 0 0 0 0 12v8a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V38a6 6 0 0 0 0-12v-8a6 6 0 0 1 6-6ZM19 52V31a6.5 6.5 0 0 1 13 0v21Z"/>
+  <path class="tear" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 5" d="M42 17v30"/>
+</svg>

@@ -47,15 +47,15 @@ function Field({
         defaultValue={state.values?.[name]}
         aria-invalid={error ? true : undefined}
         aria-describedby={described || undefined}
-        className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/20 aria-invalid:border-red-600 dark:border-zinc-700 dark:focus:border-zinc-100"
+        className="rounded-md border border-input bg-transparent px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 aria-invalid:border-danger"
       />
       {hint && (
-        <p id={`${name}-hint`} className="text-sm text-zinc-500">
+        <p id={`${name}-hint`} className="text-sm text-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p id={`${name}-error`} className="text-sm text-red-600">
+        <p id={`${name}-error`} className="text-sm text-danger">
           {error}
         </p>
       )}
@@ -68,7 +68,7 @@ function Submit({ pending, children }: { pending: boolean; children: ReactNode }
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+      className="rounded-md bg-primary px-4 py-2 font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
     >
       {children}
     </button>
@@ -77,7 +77,7 @@ function Submit({ pending, children }: { pending: boolean; children: ReactNode }
 
 function Message({ state }: { state: FormState }) {
   return (
-    <p role="alert" className="text-sm text-red-600 empty:hidden">
+    <p role="alert" className="text-sm text-danger empty:hidden">
       {state.error}
     </p>
   );
@@ -85,7 +85,7 @@ function Message({ state }: { state: FormState }) {
 
 function Done({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="rounded-md bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+    <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">
       {children}
     </p>
   );
@@ -103,7 +103,7 @@ function ResendLink({ t, lang, email }: FormProps & { email: string }) {
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="email" value={email} />
       <span>{t.resend.question}</span>
-      <button type="submit" disabled={pending} className="font-medium underline disabled:opacity-60">
+      <button type="submit" disabled={pending} className="font-medium text-primary underline disabled:opacity-60">
         {t.resend.submit}
       </button>
       <Message state={state} />
@@ -138,7 +138,7 @@ export function SignUpForm({ t, lang }: FormProps) {
       <Submit pending={pending}>{t.signUp.submit}</Submit>
       <p className="text-sm">
         {t.signUp.haveAccount}{" "}
-        <Link href={`/${lang}/sign-in`} className="font-medium underline">
+        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
           {t.nav.signIn}
         </Link>
       </p>
@@ -159,13 +159,13 @@ export function SignInForm({ t, lang }: FormProps) {
       </form>
       {state.unverified && <ResendLink t={t} lang={lang} email={state.values?.email ?? ""} />}
       <p className="text-sm">
-        <Link href={`/${lang}/forgot-password`} className="font-medium underline">
+        <Link href={`/${lang}/forgot-password`} className="font-medium text-primary underline">
           {t.signIn.forgot}
         </Link>
       </p>
       <p className="text-sm">
         {t.signIn.noAccount}{" "}
-        <Link href={`/${lang}/sign-up`} className="font-medium underline">
+        <Link href={`/${lang}/sign-up`} className="font-medium text-primary underline">
           {t.nav.signUp}
         </Link>
       </p>
@@ -179,7 +179,7 @@ export function VerifyEmailForm({ t, lang, token }: FormProps & { token: string 
     return (
       <div className="flex flex-col gap-4">
         <Done>{t.verify.done}</Done>
-        <Link href={`/${lang}/sign-in`} className="font-medium underline">
+        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
           {t.nav.signIn}
         </Link>
       </div>
@@ -214,7 +214,7 @@ export function ResetPasswordForm({ t, lang, token }: FormProps & { token: strin
     return (
       <div className="flex flex-col gap-4">
         <Done>{t.reset.done}</Done>
-        <Link href={`/${lang}/sign-in`} className="font-medium underline">
+        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
           {t.nav.signIn}
         </Link>
       </div>
@@ -237,7 +237,7 @@ export function ResetPasswordForm({ t, lang, token }: FormProps & { token: strin
         <Submit pending={pending}>{t.reset.submit}</Submit>
       </form>
       {state.error && (
-        <Link href={`/${lang}/forgot-password`} className="text-sm font-medium underline">
+        <Link href={`/${lang}/forgot-password`} className="text-sm font-medium text-primary underline">
           {t.reset.requestNew}
         </Link>
       )}

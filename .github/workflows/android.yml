@@ -1,0 +1,138 @@
+name: Android
+
+# Builds the Android app in release mode. Pull requests keep the APK as a workflow artifact for
+# three days; a release tag attaches it to that GitHub release. Permissions come from the caller:
+# read for CI, write for releases.
+
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        description: Attach the APK to this release, such as v0.2.0. Empty keeps it as an artifact.
+        type: string
+        default: ''
+      skip:
+        description: Report the build as passed without building, for changes that can't affect the app.
+        type: boolean
+        default: false
+    # Made once by scripts/create-signing-key.sh. Without them (Dependabot's pull requests), the APK
+    # gets the debug key; a release fails without them.
+    secrets:
+      ANDROID_KEYSTORE:
+        required: false
+      SIGNING_PASSWORD:
+        required: false
+
+jobs:
+  build:
+    name: Android
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      VERSION: ${{ inputs.release-tag != '' && inputs.release-tag || 'dev' }}
+      SIGNED: ${{ secrets.SIGNING_PASSWORD != '' }}
+      # Where the released app finds the API and the website. Set them as repository variables
+      # once Doorline runs somewhere a phone can reach.
+      EXPO_PUBLIC_API_URL: ${{ vars.APP_API_URL }}
+      EXPO_PUBLIC_WEB_URL: ${{ vars.APP_WEB_URL }}
+    steps:
+      - if: inputs.skip
+        # Nothing is checked out, so there's no app folder to run in.
+        working-directory: .
+        run: echo "Only the server, the website or the docs changed, so there's nothing to build."
+      - if: (!inputs.skip)
+        uses: actions/checkout@v7
+      - if: (!inputs.skip) && inputs.release-tag != '' && env.SIGNED != 'true'
+        name: Releases are signed
+        run: |
+          echo "The signing secrets are missing; run scripts/create-signing-key.sh."
+          exit 1
+      - if: (!inputs.skip)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - if: (!inputs.skip)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: (!inputs.skip)
+        # Keeps Gradle's downloads and build cache between runs.
+        uses: gradle/actions/setup-gradle@v6
+      - if: (!inputs.skip)
+        run: npm ci
+
+      - if: (!inputs.skip) && inputs.release-tag != ''
+        name: Set the version
+        run: |
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            config.expo.version = process.env.VERSION.replace(/^v/, "");
+            config.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+            fs.writeFileSync("app.json", JSON.stringify(config, null, 2) + "\n");
+          '
+      - if: (!inputs.skip)
+        name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - if: (!inputs.skip) && env.SIGNED == 'true'
+        name: Get the signing key
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/android.jks"
+
+      - if: (!inputs.skip)
+        name: Build
+        working-directory: app/android
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          signing=()
+          if [ "$SIGNED" = true ]; then
+            signing=(
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/android.jks"
+              -Pandroid.injected.signing.store.password="$SIGNING_PASSWORD"
+              -Pandroid.injected.signing.key.alias=doorline
+              -Pandroid.injected.signing.key.password="$SIGNING_PASSWORD"
+            )
+          fi
+          # 64-bit phones and emulators. The 32-bit kinds are for devices from before 2019 and would add
+          # 40 MB.
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 "${signing[@]}"
+
+      - if: (!inputs.skip)
+        name: Package
+        run: |
+          mkdir -p ../dist
+          apk="../dist/doorline-android-$VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs "$apk" | grep -m1 "DN:" | tee "$RUNNER_TEMP/signer.txt"
+          if [ "$SIGNED" = true ]; then grep -q "DN: CN=Doorline$" "$RUNNER_TEMP/signer.txt"; fi
+          # The most the APK may weigh, in MB, about 10 % above its size when the budget was set.
+          # A bigger one fails the build; raise it on purpose, not by accident.
+          budget=66
+          size=$(wc -c < "$apk")
+          echo "$(basename "$apk"): $(awk "BEGIN { printf \"%.1f\", $size / 1000000 }") MB of $budget MB"
+          if [ "$size" -gt $(( budget * 1000000 )) ]; then
+            echo "::error::$(basename "$apk") is over its size budget of $budget MB."
+            exit 1
+          fi
+
+      - if: (!inputs.skip) && inputs.release-tag == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: doorline-android
+          path: dist/*.apk
+          retention-days: 3
+
+      - if: (!inputs.skip) && inputs.release-tag != ''
+        name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.release-tag }}" ../dist/*.apk --clobber

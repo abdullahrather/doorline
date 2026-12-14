@@ -79,6 +79,14 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 
+## Releases
+
+Every pull request merged into `main` gets the next version tag and a GitHub release, with the Android app (APK) attached. A merge makes a patch release; the label `release:minor` makes a minor one, `release:major` a major one, and `skip-release` none.
+
+The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests that change the app build the APK too and keep it as a workflow artifact for three days.
+
+The released app looks for the API and the website on the repository variables `APP_API_URL` and `APP_WEB_URL`, set once Doorline runs somewhere a phone can reach; until then it uses `localhost`.
+
 ## Licence
 
 [MIT](LICENSE)

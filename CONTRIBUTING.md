@@ -21,7 +21,7 @@ Follow [Run it locally](README.md#run-it-locally) in the README. PostgreSQL, Red
 3. Keep the change to one thing. Unrelated tidying belongs in its own pull request.
 4. Add or update tests. A fix comes with a test that fails without it.
 5. Every text people see is in English and German.
-6. After changing `api/openapi.yaml`, the migrations or the queries, run `go generate ./...` in `server/` and commit the result.
+6. After changing `api/openapi.yaml`, the migrations or the queries, run `go generate ./...` in `server/`, and `npm run generate:api` in `web/` after changing the API, then commit the result.
 7. Use made-up names, events and addresses in tests, examples and screenshots.
 8. Run the checks before pushing (see [Checks](README.md#checks)).
 

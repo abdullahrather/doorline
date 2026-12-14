@@ -16,7 +16,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 
 ## What works today
 
-- **Accounts:** sign up, confirm the email address, sign in and out, and reset a forgotten password, in English and German. Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
+- **Accounts** on the website, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password, in English and German. The website keeps the session in an httpOnly cookie that only its server reads. Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
 
 ## How it is built
 
@@ -36,7 +36,7 @@ You need Docker, Go 1.27 and Node.js 24.
 docker compose up -d --build
 curl http://localhost:8200/healthz   # {"database":"ok","redis":"ok"}
 
-# The website on http://localhost:3000
+# The website on http://localhost:3000 (it calls the API on API_URL, http://localhost:8200 by default)
 cd web && npm install && npm run dev
 
 # The app: scan the QR code with Expo Go, or press a for Android, w for web
@@ -58,7 +58,7 @@ Sent emails show up in Mailpit on http://localhost:8026.
 
 ## Code generation
 
-The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. CI fails when the generated code is out of date.
+The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. The website's API client (`web/src/lib/api/schema.ts`) also comes from `api/openapi.yaml`: run `npm run generate:api` in `web/`. CI fails when generated code is out of date.
 
 ## Checks
 
@@ -68,7 +68,7 @@ These are the checks CI runs on every pull request. The server tests use a separ
 cd server && go vet ./... && golangci-lint run ./... && \
   TEST_DATABASE_URL=postgres://doorline:doorline@localhost:5435/doorline_test \
   TEST_REDIS_URL=redis://localhost:6381/1 go test -race ./...
-cd web && npm run lint && npm run typecheck && npm run build
+cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 

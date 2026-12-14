@@ -179,6 +179,9 @@ func TestSignUpConfirmAndSignIn(t *testing.T) {
 	if len(sent) != 1 || sent[0].Subject != "Bestätigen Sie Ihre E-Mail-Adresse" {
 		t.Fatalf("confirmation email in German expected, got %+v", sent)
 	}
+	if !strings.Contains(sent[0].Body, "http://web.test/de/verify-email?token=") {
+		t.Fatalf("the link should open the German website: %s", sent[0].Body)
+	}
 	token := a.mail.linkToken(t, "mira@example.com")
 	a.expect("POST", "/auth/verify-email", "", map[string]any{"token": token}, 204)
 	// A link works once.

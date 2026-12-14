@@ -15,6 +15,14 @@ type fakePinger struct{ err error }
 
 func (f fakePinger) Ping(context.Context) error { return f.err }
 
+// fakeDB answers only the health check's ping.
+type fakeDB struct {
+	Database
+	err error
+}
+
+func (f fakeDB) Ping(context.Context) error { return f.err }
+
 func TestHealth(t *testing.T) {
 	down := errors.New("connection refused")
 	cases := []struct {
@@ -29,7 +37,7 @@ func TestHealth(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &Server{DB: fakePinger{tc.db}, Redis: fakePinger{tc.redis}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			s := &Server{DB: fakeDB{err: tc.db}, Redis: fakePinger{tc.redis}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 

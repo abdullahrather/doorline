@@ -14,6 +14,10 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 
 > Doorline is in early development. This page describes what works today.
 
+## What works today
+
+- **Accounts:** sign up, confirm the email address, sign in and out, and reset a forgotten password, in English and German. Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
+
 ## How it is built
 
 | Part | Folder | Stack |
@@ -50,12 +54,20 @@ REDIS_URL=redis://localhost:6381/0 \
 go run ./cmd/doorline
 ```
 
+Sent emails show up in Mailpit on http://localhost:8026.
+
+## Code generation
+
+The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. CI fails when the generated code is out of date.
+
 ## Checks
 
-These are the checks CI runs on every pull request:
+These are the checks CI runs on every pull request. The server tests use a separate database (`docker compose exec postgres createdb -U doorline doorline_test` once):
 
 ```bash
-cd server && go vet ./... && golangci-lint run ./... && go test -race ./...
+cd server && go vet ./... && golangci-lint run ./... && \
+  TEST_DATABASE_URL=postgres://doorline:doorline@localhost:5435/doorline_test \
+  TEST_REDIS_URL=redis://localhost:6381/1 go test -race ./...
 cd web && npm run lint && npm run typecheck && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```

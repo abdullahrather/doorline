@@ -2,15 +2,26 @@ openapi: 3.1.0
 info:
   title: Doorline API
   version: 0.1.0
-  description: The API behind Doorline's website and app. This file is the contract; the server and the TypeScript client are generated from it.
+  description: |
+    The API behind Doorline's website and app. This file is the contract; the server's types and
+    the TypeScript client are generated from it.
+
+    Signed-in requests send `Authorization: Bearer <token>`, with the token from `POST /auth/login`.
+    Errors answer with a JSON body `{"code": "...", "message": "..."}`; `code` is stable for clients,
+    `message` is English text for logs and developers.
 servers:
   - url: http://localhost:8200
     description: Local development
+tags:
+  - name: Accounts
+  - name: Health
 paths:
   /healthz:
     get:
+      tags: [Health]
       operationId: getHealth
       summary: Whether the server can reach its database and Redis
+      security: []
       responses:
         '200':
           description: Everything answers.
@@ -22,7 +33,175 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+
+  /auth/signup:
+    post:
+      tags: [Accounts]
+      operationId: signUp
+      summary: Create an account
+      description: |
+        Sends an email with a link to confirm the address. The answer is the same whether or not the
+        address already has an account, so nobody can find out who has one; an existing account's
+        owner gets an email saying so instead.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignUp' }
+      responses:
+        '202': { description: Check your email. }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /auth/verify-email:
+    post:
+      tags: [Accounts]
+      operationId: verifyEmail
+      summary: Confirm an email address with the token from the email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Token' }
+      responses:
+        '204': { description: The address is confirmed. }
+        '400': { $ref: '#/components/responses/BadToken' }
+
+  /auth/resend-verification:
+    post:
+      tags: [Accounts]
+      operationId: resendVerification
+      summary: Send the confirmation email again
+      description: The answer is the same for any address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailOnly' }
+      responses:
+        '202': { description: If the address has an unconfirmed account, an email is on its way. }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /auth/login:
+    post:
+      tags: [Accounts]
+      operationId: logIn
+      summary: Sign in and get a token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogIn' }
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: 'Wrong email or password (`code`: `invalid_credentials`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 'The email address is not confirmed yet (`code`: `email_not_verified`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /auth/logout:
+    post:
+      tags: [Accounts]
+      operationId: logOut
+      summary: Sign out this token
+      responses:
+        '204': { description: Signed out. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/forgot-password:
+    post:
+      tags: [Accounts]
+      operationId: forgotPassword
+      summary: Email a link to choose a new password
+      description: The answer is the same for any address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailOnly' }
+      responses:
+        '202': { description: If the address has an account, an email is on its way. }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /auth/reset-password:
+    post:
+      tags: [Accounts]
+      operationId: resetPassword
+      summary: Choose a new password with the token from the email
+      description: Signs out every device, and confirms the email address if it wasn't yet.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPassword' }
+      responses:
+        '204': { description: The password is changed. }
+        '400': { $ref: '#/components/responses/BadToken' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /me:
+    get:
+      tags: [Accounts]
+      operationId: getMe
+      summary: The signed-in person
+      responses:
+        '200':
+          description: The signed-in person.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+security:
+  - bearer: []
+
 components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+
+  responses:
+    Invalid:
+      description: 'A field is missing or not valid (`code`: `invalid`); `fields` names each one.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadToken:
+      description: 'The link is unknown, used or expired (`code`: `invalid_token`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: 'No valid token (`code`: `unauthenticated`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooMany:
+      description: 'Too many attempts; try again later (`code`: `rate_limited`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
   schemas:
     Health:
       type: object
@@ -30,3 +209,74 @@ components:
       properties:
         database: { type: string, enum: [ok, unreachable] }
         redis: { type: string, enum: [ok, unreachable] }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        fields:
+          type: object
+          description: 'For `invalid`, each field that is wrong and why, such as `{"password": "too_short"}`.'
+          additionalProperties: { type: string }
+
+    Locale:
+      type: string
+      enum: [en, de]
+
+    SignUp:
+      type: object
+      required: [email, password, name, locale]
+      properties:
+        email: { type: string, description: An email address. }
+        password: { type: string, description: 'At least 10 characters, at most 128.' }
+        name: { type: string, description: 'How the person is greeted, 1 to 100 characters.' }
+        locale: { $ref: '#/components/schemas/Locale' }
+
+    EmailOnly:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, description: An email address. }
+
+    Token:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+
+    LogIn:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, description: An email address. }
+        password: { type: string }
+        device_name:
+          type: string
+          description: Shown in the list of signed-in devices, such as "Pixel 9" or "Firefox on Windows". At most 100 characters.
+
+    ResetPassword:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string }
+        password: { type: string, description: 'At least 10 characters, at most 128.' }
+
+    Session:
+      type: object
+      required: [token, expires_at, user]
+      properties:
+        token: { type: string, description: 'Send as `Authorization: Bearer <token>`.' }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      required: [id, email, name, locale, email_verified]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        locale: { $ref: '#/components/schemas/Locale' }
+        email_verified: { type: boolean }

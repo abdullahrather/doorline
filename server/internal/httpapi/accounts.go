@@ -118,7 +118,13 @@ func (s *Server) SignUp(ctx context.Context, request SignUpRequestObject) (SignU
 }
 
 func (s *Server) VerifyEmail(ctx context.Context, request VerifyEmailRequestObject) (VerifyEmailResponseObject, error) {
-	q := s.queries()
+	// Using the link and confirming the address go together, so a failure keeps the link valid.
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
 	userID, err := q.UseEmailToken(ctx, db.UseEmailTokenParams{TokenHash: auth.HashToken(request.Body.Token), Purpose: purposeVerifyEmail})
 	if isNoRows(err) {
 		return VerifyEmail400JSONResponse{badToken()}, nil
@@ -127,6 +133,9 @@ func (s *Server) VerifyEmail(ctx context.Context, request VerifyEmailRequestObje
 		return nil, err
 	}
 	if err := q.MarkEmailVerified(ctx, userID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return VerifyEmail204Response{}, nil

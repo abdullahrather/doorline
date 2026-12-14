@@ -4,16 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -67,6 +71,7 @@ func (o *outbox) linkToken(t *testing.T, address string) string {
 
 type testAPI struct {
 	t       *testing.T
+	server  *Server
 	handler http.Handler
 	pool    *pgxpool.Pool
 	mail    *outbox
@@ -113,7 +118,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		WebURL:     "http://web.test",
 		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
-	return &testAPI{t: t, handler: s.Handler(), pool: pool, mail: box}
+	return &testAPI{t: t, server: s, handler: s.Handler(), pool: pool, mail: box}
 }
 
 // call sends a JSON request and returns the status and the decoded body.
@@ -289,4 +294,49 @@ func TestSignedInRoutesNeedAToken(t *testing.T) {
 			}
 		}
 	}
+}
+
+// failingDB fails one named query, inside transactions too, as a dropped connection would.
+type failingDB struct {
+	*pgxpool.Pool
+	query string
+}
+
+func (f failingDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if strings.Contains(sql, "-- name: "+f.query+" ") {
+		return pgconn.CommandTag{}, errors.New("connection lost")
+	}
+	return f.Pool.Exec(ctx, sql, args...)
+}
+
+func (f failingDB) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := f.Pool.Begin(ctx)
+	return failingTx{Tx: tx, query: f.query}, err
+}
+
+type failingTx struct {
+	pgx.Tx
+	query string
+}
+
+func (f failingTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if strings.Contains(sql, "-- name: "+f.query+" ") {
+		return pgconn.CommandTag{}, errors.New("connection lost")
+	}
+	return f.Tx.Exec(ctx, sql, args...)
+}
+
+func TestAFailedConfirmationKeepsTheLink(t *testing.T) {
+	a := newTestAPI(t)
+	a.expect("POST", "/auth/signup", "", map[string]any{"email": "mira@example.com", "password": "long enough pw", "name": "Mira", "locale": "en"}, 202)
+	token := a.mail.linkToken(t, "mira@example.com")
+
+	working := a.handler
+	a.server.DB = failingDB{Pool: a.pool, query: "MarkEmailVerified"}
+	a.handler = a.server.Handler()
+	a.expect("POST", "/auth/verify-email", "", map[string]any{"token": token}, 500)
+
+	a.server.DB = a.pool
+	a.handler = working
+	a.expect("POST", "/auth/verify-email", "", map[string]any{"token": token}, 204)
 }

@@ -8,10 +8,10 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/mail"
 )
 
-// The account emails, in the person's language.
+// The account emails, in the person's language. Links open the website in that language too.
 
 func verifyEmail(u db.User, webURL, token string) mail.Message {
-	link := webURL + "/verify-email?token=" + url.QueryEscape(token)
+	link := webURL + "/" + u.Locale + "/verify-email?token=" + url.QueryEscape(token)
 	if u.Locale == "de" {
 		return mail.Message{To: u.Email, Subject: "Bestätigen Sie Ihre E-Mail-Adresse", Body: fmt.Sprintf(
 			"Hallo %s,\n\nbitte bestätigen Sie Ihre E-Mail-Adresse für Doorline:\n\n%s\n\nDer Link gilt 24 Stunden. Wenn Sie kein Konto angelegt haben, können Sie diese E-Mail ignorieren.\n\nDoorline", u.Name, link)}
@@ -21,7 +21,7 @@ func verifyEmail(u db.User, webURL, token string) mail.Message {
 }
 
 func accountExistsEmail(u db.User, webURL string) mail.Message {
-	signIn, reset := webURL+"/sign-in", webURL+"/forgot-password"
+	signIn, reset := webURL+"/"+u.Locale+"/sign-in", webURL+"/"+u.Locale+"/forgot-password"
 	if u.Locale == "de" {
 		return mail.Message{To: u.Email, Subject: "Sie haben bereits ein Doorline-Konto", Body: fmt.Sprintf(
 			"Hallo %s,\n\njemand wollte mit dieser E-Mail-Adresse ein Konto anlegen, aber Sie haben schon eins.\n\nAnmelden: %s\nPasswort vergessen: %s\n\nWenn Sie das nicht waren, können Sie diese E-Mail ignorieren.\n\nDoorline", u.Name, signIn, reset)}
@@ -31,7 +31,7 @@ func accountExistsEmail(u db.User, webURL string) mail.Message {
 }
 
 func resetPasswordEmail(u db.User, webURL, token string) mail.Message {
-	link := webURL + "/reset-password?token=" + url.QueryEscape(token)
+	link := webURL + "/" + u.Locale + "/reset-password?token=" + url.QueryEscape(token)
 	if u.Locale == "de" {
 		return mail.Message{To: u.Email, Subject: "Neues Passwort für Doorline", Body: fmt.Sprintf(
 			"Hallo %s,\n\nmit diesem Link wählen Sie ein neues Passwort:\n\n%s\n\nDer Link gilt eine Stunde. Danach werden alle Geräte abgemeldet. Wenn Sie kein neues Passwort angefordert haben, können Sie diese E-Mail ignorieren.\n\nDoorline", u.Name, link)}

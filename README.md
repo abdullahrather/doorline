@@ -16,7 +16,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 
 ## What works today
 
-- **Accounts** on the website, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password, in English and German. The website keeps the session in an httpOnly cookie that only its server reads. Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
+- **Accounts**, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password on the website, and sign in and out in the app. The website keeps the session in an httpOnly cookie that only its server reads; the app keeps it in the phone's secure storage (Keychain or Keystore). Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
 
 ## How it is built
 
@@ -39,11 +39,13 @@ curl http://localhost:8200/healthz   # {"database":"ok","redis":"ok"}
 # The website on http://localhost:3000 (it calls the API on API_URL, http://localhost:8200 by default)
 cd web && npm install && npm run dev
 
-# The app: scan the QR code with Expo Go, or press a for Android, w for web
+# The app: scan the QR code with Expo Go, or press a for the Android emulator
 cd app && npm install && npx expo start
 ```
 
 The ports are chosen so Doorline runs next to other local projects: API 8200, PostgreSQL 5435, Redis 6381, Mailpit 8026 (web) and 1026 (SMTP).
+
+On a phone, the app can't reach `localhost`: start it with the computer's network address, such as `EXPO_PUBLIC_API_URL=http://192.168.1.20:8200 EXPO_PUBLIC_WEB_URL=http://192.168.1.20:3000 npx expo start`. The app opens the website for creating an account and resetting a password.
 
 To run the API server from source instead of Docker:
 
@@ -58,7 +60,7 @@ Sent emails show up in Mailpit on http://localhost:8026.
 
 ## Code generation
 
-The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. The website's API client (`web/src/lib/api/schema.ts`) also comes from `api/openapi.yaml`: run `npm run generate:api` in `web/`. CI fails when generated code is out of date.
+The API routes and types (`server/internal/httpapi/api.gen.go`) come from `api/openapi.yaml` through oapi-codegen, and the database code (`server/internal/db`) comes from `server/migrations` and `server/queries` through sqlc. After changing any of them, run `go generate ./...` in `server/`. The website's API client (`web/src/lib/api/schema.ts`) and the app's (`app/src/lib/api/schema.ts`) also come from `api/openapi.yaml`: run `npm run generate:api` in `web/` and `app/`. CI fails when generated code is out of date.
 
 ## Checks
 

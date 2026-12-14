@@ -92,6 +92,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      - name: Generated API client is up to date
+        run: |
+          npm run generate:api
+          git diff --exit-code
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

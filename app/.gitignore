@@ -9,7 +9,9 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native: made by expo prebuild, never committed
+/android
+/ios
 .kotlin/
 *.orig.*
 *.jks

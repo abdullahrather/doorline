@@ -99,3 +99,38 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # Pull requests that change only the server, the website or the docs can't change the app.
+  # Pushes to main build every time, and releases build the app themselves.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - id: diff
+        name: Does this change affect the app?
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A pull request is checked out as its merge commit, so its first parent is the base branch.
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          if echo "$files" | grep -qE '^(app/|api/|\.github/workflows/(android|ci)\.yml$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    name: Build
+    needs: changes
+    uses: ./.github/workflows/android.yml
+    with:
+      skip: ${{ needs.changes.outputs.app != 'true' }}
+    secrets: inherit

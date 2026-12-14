@@ -1,0 +1,32 @@
+openapi: 3.1.0
+info:
+  title: Doorline API
+  version: 0.1.0
+  description: The API behind Doorline's website and app. This file is the contract; the server and the TypeScript client are generated from it.
+servers:
+  - url: http://localhost:8200
+    description: Local development
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Whether the server can reach its database and Redis
+      responses:
+        '200':
+          description: Everything answers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: The database or Redis does not answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [database, redis]
+      properties:
+        database: { type: string, enum: [ok, unreachable] }
+        redis: { type: string, enum: [ok, unreachable] }

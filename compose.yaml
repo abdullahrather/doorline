@@ -1,0 +1,52 @@
+# Local development: `docker compose up -d`, then the API answers on http://localhost:8200.
+# The ports differ from other local projects, so they can run side by side.
+
+services:
+  server:
+    build: server
+    environment:
+      DATABASE_URL: postgres://doorline:doorline@postgres:5432/doorline
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - '8200:8200'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: doorline
+      POSTGRES_USER: doorline
+      POSTGRES_PASSWORD: doorline
+    volumes:
+      - postgres:/var/lib/postgresql
+    ports:
+      - '5435:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U doorline']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - '6381:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Catches every email the server sends; read them on http://localhost:8026.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '1026:1025'
+      - '8026:8025'
+
+volumes:
+  postgres:

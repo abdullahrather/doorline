@@ -1,5 +1,65 @@
 # Doorline – Event tickets & check-in
 
+[![CI](https://github.com/abdullahrather/doorline/actions/workflows/ci.yml/badge.svg)](https://github.com/abdullahrather/doorline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/abdullahrather/doorline)](https://github.com/abdullahrather/doorline/commits/main)
+
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Expo](https://img.shields.io/badge/Expo-58-000020?logo=expo&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-8-FF4438?logo=redis&logoColor=white)
+
 Organisers sell tickets to their events, buyers keep QR tickets in the app, and door staff scan them, even with no signal.
 
-Work in progress.
+> Doorline is in early development. This page describes what works today.
+
+## How it is built
+
+| Part | Folder | Stack |
+|---|---|---|
+| API server | [`server/`](server) | Go, PostgreSQL, Redis |
+| Website | [`web/`](web) | Next.js, TypeScript, Tailwind CSS |
+| App for Android and iOS | [`app/`](app) | Expo (React Native), TypeScript |
+| API contract | [`api/openapi.yaml`](api/openapi.yaml) | OpenAPI 3.1 |
+
+## Run it locally
+
+You need Docker, Go 1.27 and Node.js 24.
+
+```bash
+# PostgreSQL, Redis, a mail catcher and the API server
+docker compose up -d --build
+curl http://localhost:8200/healthz   # {"database":"ok","redis":"ok"}
+
+# The website on http://localhost:3000
+cd web && npm install && npm run dev
+
+# The app: scan the QR code with Expo Go, or press a for Android, w for web
+cd app && npm install && npx expo start
+```
+
+The ports are chosen so Doorline runs next to other local projects: API 8200, PostgreSQL 5435, Redis 6381, Mailpit 8026 (web) and 1026 (SMTP).
+
+To run the API server from source instead of Docker:
+
+```bash
+cd server
+DATABASE_URL=postgres://doorline:doorline@localhost:5435/doorline \
+REDIS_URL=redis://localhost:6381/0 \
+go run ./cmd/doorline
+```
+
+## Checks
+
+These are the checks CI runs on every pull request:
+
+```bash
+cd server && go vet ./... && golangci-lint run ./... && go test -race ./...
+cd web && npm run lint && npm run typecheck && npm run build
+cd app && npm run lint && npm run typecheck && npm test
+```
+
+## Licence
+
+[MIT](LICENSE)

@@ -39,3 +39,13 @@ func resetPasswordEmail(u db.User, webURL, token string) mail.Message {
 	return mail.Message{To: u.Email, Subject: "Choose a new Doorline password", Body: fmt.Sprintf(
 		"Hi %s,\n\nuse this link to choose a new password:\n\n%s\n\nThe link works for one hour. Afterwards every device is signed out. If you didn't ask for a new password, you can ignore this email.\n\nDoorline", u.Name, link)}
 }
+
+func invitationEmail(to, locale, inviter, organisation, webURL, token string) mail.Message {
+	link := webURL + "/" + locale + "/invitation?token=" + url.QueryEscape(token)
+	if locale == "de" {
+		return mail.Message{To: to, Subject: fmt.Sprintf("Einladung zu %s auf Doorline", organisation), Body: fmt.Sprintf(
+			"Hallo,\n\n%s lädt Sie ein, bei %s auf Doorline mitzumachen. Mit diesem Link nehmen Sie die Einladung an:\n\n%s\n\nMelden Sie sich mit dieser E-Mail-Adresse an oder legen Sie dafür ein Konto an. Der Link gilt 7 Tage. Wenn Sie die Einladung nicht erwartet haben, können Sie diese E-Mail ignorieren.\n\nDoorline", inviter, organisation, link)}
+	}
+	return mail.Message{To: to, Subject: fmt.Sprintf("Join %s on Doorline", organisation), Body: fmt.Sprintf(
+		"Hi,\n\n%s invited you to join %s on Doorline. Accept the invitation with this link:\n\n%s\n\nSign in with this email address, or create an account for it. The link works for 7 days. If you didn't expect this invitation, you can ignore this email.\n\nDoorline", inviter, organisation, link)}
+}

@@ -14,6 +14,14 @@ servers:
     description: Local development
 tags:
   - name: Accounts
+  - name: Organisations
+    description: |
+      Organisers and their people. Every member sees the organisation's venues and events; owners and
+      managers change them; only owners manage members. Someone who isn't a member gets 404, as if
+      the organisation didn't exist.
+  - name: Events
+  - name: Public
+    description: What anyone can see, without signing in.
   - name: Health
 paths:
   /healthz:
@@ -171,6 +179,436 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /organisations:
+    get:
+      tags: [Organisations]
+      operationId: listOrganisations
+      summary: The organisations the signed-in person belongs to
+      responses:
+        '200':
+          description: Sorted by name.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [Organisations]
+      operationId: createOrganisation
+      summary: Create an organisation, with the signed-in person as its owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganisationInput' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Organisations]
+      operationId: getOrganisation
+      summary: One organisation
+      responses:
+        '200':
+          description: The organisation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Organisations]
+      operationId: renameOrganisation
+      summary: Rename an organisation (owners)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganisationInput' }
+      responses:
+        '200':
+          description: Renamed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Organisations]
+      operationId: listMembers
+      summary: The members and the invitations not accepted yet
+      responses:
+        '200':
+          description: Members and open invitations.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Members' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Organisations]
+      operationId: setMemberRole
+      summary: Change a member's role (owners)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '204': { description: Changed. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/LastOwner' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Organisations]
+      operationId: removeMember
+      summary: Remove a member (owners), or leave the organisation (anyone, with their own ID)
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/LastOwner' }
+
+  /organisations/{organisationId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [Organisations]
+      operationId: inviteMember
+      summary: Email someone an invitation to join (owners)
+      description: |
+        The link works for 7 days, for the account with that email address; the person can create the
+        account after getting the email. Inviting the same address again replaces the earlier link.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Invite' }
+      responses:
+        '202': { description: The invitation is on its way. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'The address belongs to a member already (`code`: `already_member`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /invitations/accept:
+    post:
+      tags: [Organisations]
+      operationId: acceptInvitation
+      summary: Join an organisation with the token from an invitation email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Token' }
+      responses:
+        '200':
+          description: Joined. Someone who was a member already keeps their role.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '400': { $ref: '#/components/responses/BadToken' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: 'The invitation is for another email address (`code`: `wrong_account`). The link still works for that address.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /organisations/{organisationId}/venues:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Events]
+      operationId: listVenues
+      summary: The organisation's venues
+      responses:
+        '200':
+          description: Sorted by name.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Venue' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Events]
+      operationId: createVenue
+      summary: Add a venue (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/venues/{venueId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: venueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Events]
+      operationId: updateVenue
+      summary: Change a venue (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Events]
+      operationId: deleteVenue
+      summary: Delete a venue no event uses (owners and managers)
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'An event takes place there (`code`: `in_use`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /organisations/{organisationId}/events:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Events]
+      operationId: listEvents
+      summary: The organisation's events, drafts included
+      responses:
+        '200':
+          description: Sorted by start time.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Events]
+      operationId: createEvent
+      summary: Create a draft event (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '201':
+          description: Created as a draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: getEvent
+      summary: One event with its ticket types
+      responses:
+        '200':
+          description: The event.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Events]
+      operationId: updateEvent
+      summary: Change an event (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Events]
+      operationId: deleteEvent
+      summary: Delete a draft event (owners and managers)
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'The event is published (`code`: `published`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /organisations/{organisationId}/events/{eventId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Events]
+      operationId: publishEvent
+      summary: Publish an event, so its public page shows (owners and managers)
+      description: |
+        The event needs at least one ticket type (`fields.ticket_types`: `required`) and must not have
+        started (`fields.starts_at`: `in_past`). Publishing a published event changes nothing.
+      responses:
+        '200':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}/ticket-types:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Events]
+      operationId: createTicketType
+      summary: Add a ticket type (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketType' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - name: ticketTypeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Events]
+      operationId: updateTicketType
+      summary: Change a ticket type (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketType' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Events]
+      operationId: deleteTicketType
+      summary: Delete a ticket type (owners and managers)
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/events/{slug}:
+    get:
+      tags: [Public]
+      operationId: getPublicEvent
+      summary: A published event, for its public page
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The event.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEvent' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 security:
   - bearer: []
 
@@ -180,7 +618,34 @@ components:
       type: http
       scheme: bearer
 
+  parameters:
+    OrganisationId:
+      name: organisationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
   responses:
+    NotFound:
+      description: 'Not found, or not visible to this person (`code`: `not_found`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: 'The person''s role doesn''t allow this (`code`: `forbidden`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    LastOwner:
+      description: 'The organisation would be left without an owner (`code`: `last_owner`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Invalid:
       description: 'A field is missing or not valid (`code`: `invalid`); `fields` names each one.'
       content:
@@ -280,3 +745,185 @@ components:
         name: { type: string }
         locale: { $ref: '#/components/schemas/Locale' }
         email_verified: { type: boolean }
+
+    Role:
+      type: string
+      enum: [owner, manager, door_staff]
+
+    OrganisationInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: 1 to 100 characters. }
+
+    Organisation:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role', description: The signed-in person's role. }
+
+    Member:
+      type: object
+      required: [user_id, name, email, role]
+      properties:
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+
+    PendingInvitation:
+      type: object
+      required: [email, role, expires_at]
+      properties:
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        expires_at: { type: string, format: date-time }
+
+    Members:
+      type: object
+      required: [members, invitations]
+      properties:
+        members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+        invitations: { type: array, items: { $ref: '#/components/schemas/PendingInvitation' } }
+
+    Invite:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, description: An email address. }
+        role: { $ref: '#/components/schemas/Role' }
+
+    RoleInput:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/Role' }
+
+    VenueInput:
+      type: object
+      required: [name, address, city, country]
+      properties:
+        name: { type: string, description: 1 to 100 characters. }
+        address: { type: string, description: 'Street and number, 1 to 200 characters.' }
+        city: { type: string, description: 1 to 100 characters. }
+        country: { type: string, description: 'ISO 3166-1 alpha-2 code, such as DE.' }
+
+    Venue:
+      type: object
+      required: [id, name, address, city, country]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        country: { type: string }
+
+    EventInput:
+      type: object
+      required: [venue_id, name, starts_at, ends_at, time_zone, currency]
+      properties:
+        venue_id: { type: string, format: uuid, description: One of the organisation's venues. }
+        name: { type: string, description: 1 to 150 characters. }
+        description: { type: string, description: 'Plain text, at most 10,000 characters.' }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: 'After `starts_at`, at most 31 days later.' }
+        time_zone: { type: string, description: 'IANA time zone the event''s times are shown in, such as Europe/Berlin.' }
+        currency: { type: string, description: 'ISO 4217 code, such as EUR. Every ticket type is priced in it.' }
+
+    EventStatus:
+      type: string
+      enum: [draft, published]
+
+    Event:
+      type: object
+      required: [id, slug, status, venue_id, name, description, starts_at, ends_at, time_zone, currency]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, description: 'The public page is /events/<slug>. It doesn''t change when the name does.' }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        venue_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        time_zone: { type: string }
+        currency: { type: string }
+
+    EventDetail:
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          required: [ticket_types]
+          properties:
+            ticket_types: { type: array, items: { $ref: '#/components/schemas/TicketType' } }
+
+    TicketTypeInput:
+      type: object
+      required: [name, price_minor, quantity, max_per_order]
+      properties:
+        name: { type: string, description: 1 to 100 characters. }
+        description: { type: string, description: 'Plain text, at most 1,000 characters.' }
+        price_minor:
+          type: integer
+          format: int64
+          description: 'In the currency''s minor unit, such as cents for EUR or yen for JPY; 0 for free tickets.'
+        quantity: { type: integer, description: 'How many can be sold, 1 to 1,000,000.' }
+        max_per_order: { type: integer, description: 'At most this many in one order, 1 to 100.' }
+        sales_start: { type: string, format: date-time, description: Sales open then; at once when empty. }
+        sales_end: { type: string, format: date-time, description: 'Sales close then, no later than the event''s end; at the end when empty.' }
+
+    TicketType:
+      type: object
+      required: [id, name, description, price_minor, quantity, max_per_order]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        price_minor: { type: integer, format: int64 }
+        quantity: { type: integer }
+        max_per_order: { type: integer }
+        sales_start: { type: string, format: date-time }
+        sales_end: { type: string, format: date-time }
+
+    SalesStatus:
+      type: string
+      enum: [not_started, on_sale, ended]
+
+    PublicEvent:
+      type: object
+      required: [slug, name, description, starts_at, ends_at, time_zone, currency, organisation_name, venue, ticket_types]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        time_zone: { type: string }
+        currency: { type: string }
+        organisation_name: { type: string }
+        venue: { $ref: '#/components/schemas/PublicVenue' }
+        ticket_types: { type: array, items: { $ref: '#/components/schemas/PublicTicketType' } }
+
+    PublicVenue:
+      type: object
+      required: [name, address, city, country]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        country: { type: string }
+
+    PublicTicketType:
+      type: object
+      required: [id, name, description, price_minor, max_per_order, sales_status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        price_minor: { type: integer, format: int64 }
+        max_per_order: { type: integer }
+        sales_start: { type: string, format: date-time }
+        sales_end: { type: string, format: date-time }
+        sales_status: { $ref: '#/components/schemas/SalesStatus' }

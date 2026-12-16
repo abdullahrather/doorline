@@ -19,7 +19,10 @@ describe("zonedToUtc", () => {
 
   it("refuses text that isn't a date and time", () => {
     expect(zonedToUtc("", "Europe/Berlin")).toBeNull();
-    expect(zonedToUtc("2027-02-30T10:00", "Europe/Berlin")).not.toBeNull(); // rolls over like Date does
+    // Date.parse would roll these over to March instead of refusing them.
+    expect(zonedToUtc("2027-02-30T10:00", "Europe/Berlin")).toBeNull();
+    expect(zonedToUtc("2027-02-31T10:00", "Europe/Berlin")).toBeNull();
+    expect(zonedToUtc("2027-02-28T10:00", "Europe/Berlin")).toBe("2027-02-28T09:00:00.000Z");
     expect(zonedToUtc("tomorrow", "Europe/Berlin")).toBeNull();
   });
 });

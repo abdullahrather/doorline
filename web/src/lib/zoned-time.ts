@@ -34,12 +34,13 @@ export function isTimeZone(value: string): boolean {
 
 /**
  * The UTC moment, as ISO 8601, of a wall-clock time such as "2027-05-01T19:30" in the time zone;
- * null when the text isn't such a time. A time skipped when clocks go forward moves on by the gap.
+ * null when the text isn't such a time, or the date doesn't exist. A time skipped when clocks go forward moves on by the gap.
  */
 export function zonedToUtc(local: string, timeZone: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
   const wall = Date.parse(`${local}:00Z`);
-  if (Number.isNaN(wall)) return null;
+  // Date.parse rolls impossible dates such as 30 February over; only real ones come back the same.
+  if (Number.isNaN(wall) || new Date(wall).toISOString().slice(0, 16) !== local) return null;
   let utc = wall - offsetAt(wall, timeZone);
   const offset = offsetAt(utc, timeZone);
   if (wall - offset !== utc) utc = wall - offset;

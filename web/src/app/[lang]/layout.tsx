@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
 import { getDictionary } from "@/i18n/dictionaries";
 import { locales } from "@/i18n/locales";
 import { LanguageSwitch } from "./language-switch";
@@ -52,7 +53,16 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
             <Link href={`/${lang}/sign-in`} className="hover:underline">
               {t.nav.signIn}
             </Link>
-            <LanguageSwitch label={t.nav.otherLanguage} />
+            {/* The switch reads the address, which pages with IDs in it only know when they're asked for. */}
+            <Suspense
+              fallback={
+                <Link href={`/${lang === "de" ? "en" : "de"}`} className="hover:underline">
+                  {t.nav.otherLanguage}
+                </Link>
+              }
+            >
+              <LanguageSwitch label={t.nav.otherLanguage} />
+            </Suspense>
           </nav>
         </header>
         {children}

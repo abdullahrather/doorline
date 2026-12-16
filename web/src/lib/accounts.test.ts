@@ -100,6 +100,20 @@ describe("signIn", () => {
     });
   });
 
+  it("goes back to the page that asked for sign-in, such as an invitation, but never off the website", async () => {
+    const session = {
+      token: "session-token",
+      expires_at: "2027-01-13T10:00:00Z",
+      user: { id: "0193", email: "mira@example.com", name: "Mira", locale: "en", email_verified: true },
+    };
+    apiAnswers(200, session);
+    const fields = { lang: "en", email: "mira@example.com", password: "long enough pw" };
+    await expect(signIn({}, form({ ...fields, next: "/de/invitation?token=abc" }))).rejects.toEqual(
+      new Redirect("/de/invitation?token=abc"),
+    );
+    await expect(signIn({}, form({ ...fields, next: "//evil.example/en/x" }))).rejects.toEqual(new Redirect("/en/account"));
+  });
+
   it("says when the details are wrong", async () => {
     apiAnswers(401, { code: "invalid_credentials", message: "…" });
     const state = await signIn({}, form({ lang: "en", email: "mira@example.com", password: "wrong password" }));

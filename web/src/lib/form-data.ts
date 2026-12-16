@@ -1,0 +1,47 @@
+import { defaultLocale, hasLocale, locales, type Locale } from "@/i18n/locales";
+
+/** What a form shows after it was sent. Passwords are never sent back. */
+export type FormState = {
+  done?: boolean;
+  error?: string;
+  fields?: Record<string, string>;
+  values?: Record<string, string>;
+  /** Sign-in was refused because the email address isn't confirmed yet. */
+  unverified?: boolean;
+};
+
+export function text(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+export function localeOf(form: FormData): Locale {
+  const lang = text(form, "lang");
+  return hasLocale(lang) ? lang : defaultLocale;
+}
+
+/** Runs a call to the API; null when the API can't be reached. */
+export async function reach<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    return await call();
+  } catch (error) {
+    console.error("Doorline API unreachable", error);
+    return null;
+  }
+}
+
+const base = "http://doorline.invalid";
+
+/** A page on this website to go to after signing in, such as an invitation; null for anything else. */
+export function safeNext(next: string): string | null {
+  if (!next.startsWith("/")) return null;
+  let url: URL;
+  try {
+    url = new URL(next, base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== base) return null;
+  if (!locales.some((locale) => url.pathname.startsWith(`/${locale}/`))) return null;
+  return url.pathname + url.search;
+}

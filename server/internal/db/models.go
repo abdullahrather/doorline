@@ -19,12 +19,64 @@ type EmailToken struct {
 	UsedAt    *time.Time
 }
 
+type Event struct {
+	ID             uuid.UUID
+	OrganisationID uuid.UUID
+	VenueID        uuid.UUID
+	Slug           string
+	Name           string
+	Description    string
+	StartsAt       time.Time
+	EndsAt         time.Time
+	TimeZone       string
+	Currency       string
+	PublishedAt    *time.Time
+	CreatedAt      time.Time
+}
+
+type Invitation struct {
+	TokenHash      []byte
+	OrganisationID uuid.UUID
+	Email          string
+	Role           string
+	InvitedBy      *uuid.UUID
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	AcceptedAt     *time.Time
+}
+
+type Membership struct {
+	OrganisationID uuid.UUID
+	UserID         uuid.UUID
+	Role           string
+	CreatedAt      time.Time
+}
+
+type Organisation struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     uuid.UUID
 	DeviceName string
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
+}
+
+type TicketType struct {
+	ID          uuid.UUID
+	EventID     uuid.UUID
+	Name        string
+	Description string
+	PriceMinor  int64
+	Quantity    int32
+	MaxPerOrder int32
+	SalesStart  *time.Time
+	SalesEnd    *time.Time
+	CreatedAt   time.Time
 }
 
 type User struct {
@@ -35,4 +87,14 @@ type User struct {
 	Locale          string
 	EmailVerifiedAt *time.Time
 	CreatedAt       time.Time
+}
+
+type Venue struct {
+	ID             uuid.UUID
+	OrganisationID uuid.UUID
+	Name           string
+	Address        string
+	City           string
+	Country        string
+	CreatedAt      time.Time
 }

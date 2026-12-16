@@ -32,6 +32,7 @@ var publicOperations = map[string]bool{
 	"LogIn":              true,
 	"ForgotPassword":     true,
 	"ResetPassword":      true,
+	"GetPublicEvent":     true,
 }
 
 // A hash to check passwords against when the email address has no account, so a wrong

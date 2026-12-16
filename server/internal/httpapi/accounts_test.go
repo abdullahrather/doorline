@@ -100,7 +100,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	if err := migrations.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, "TRUNCATE users, sessions, email_tokens CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE users, sessions, email_tokens, organisations CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 	opts, err := redis.ParseURL(redisURL)
@@ -129,6 +129,15 @@ func newTestAPI(t *testing.T) *testAPI {
 // call sends a JSON request and returns the status and the decoded body.
 func (a *testAPI) call(method, path, token string, body any) (int, map[string]any) {
 	a.t.Helper()
+	status, raw := a.send(method, path, token, body)
+	var decoded map[string]any
+	_ = json.Unmarshal(raw, &decoded)
+	return status, decoded
+}
+
+// send sends a JSON request and returns the status and the body.
+func (a *testAPI) send(method, path, token string, body any) (int, []byte) {
+	a.t.Helper()
 	var reader io.Reader
 	if body != nil {
 		raw, _ := json.Marshal(body)
@@ -142,9 +151,7 @@ func (a *testAPI) call(method, path, token string, body any) (int, map[string]an
 	rec := httptest.NewRecorder()
 	a.handler.ServeHTTP(rec, req)
 	a.server.WaitForMail()
-	var decoded map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &decoded)
-	return rec.Code, decoded
+	return rec.Code, rec.Body.Bytes()
 }
 
 func (a *testAPI) expect(method, path, token string, body any, want int) map[string]any {

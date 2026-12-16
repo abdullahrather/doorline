@@ -17,6 +17,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 ## What works today
 
 - **Accounts**, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password on the website, and sign in and out in the app. The website keeps the session in an httpOnly cookie that only its server reads; the app keeps it in the phone's secure storage (Keychain or Keystore). Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
+- **Organisers and events** (API; the organiser screens come next): organisations with owners, managers and door staff, invitations by email, venues, events with their own time zone and currency, ticket types with prices, quantities, per-order limits and sales windows, and draft or published events. Published events have a public endpoint for their page. People outside an organisation get 404 for everything in it, and the last owner can't leave or step down.
 
 ## How it is built
 

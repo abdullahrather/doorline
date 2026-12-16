@@ -63,7 +63,7 @@ function Field({
   );
 }
 
-function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
+export function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
     <button
       type="submit"
@@ -75,7 +75,7 @@ function Submit({ pending, children }: { pending: boolean; children: ReactNode }
   );
 }
 
-function Message({ state }: { state: FormState }) {
+export function Message({ state }: { state: FormState }) {
   return (
     <p role="alert" className="text-sm text-danger empty:hidden">
       {state.error}
@@ -83,7 +83,7 @@ function Message({ state }: { state: FormState }) {
   );
 }
 
-function Done({ children }: { children: ReactNode }) {
+export function Done({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">
       {children}
@@ -146,12 +146,13 @@ export function SignUpForm({ t, lang }: FormProps) {
   );
 }
 
-export function SignInForm({ t, lang }: FormProps) {
+export function SignInForm({ t, lang, next = "" }: FormProps & { next?: string }) {
   const [state, action, pending] = useActionState(signIn, {});
   return (
     <div className="flex flex-col gap-4">
       <form action={action} className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="lang" value={lang} />
+        <input type="hidden" name="next" value={next} />
         <Field name="email" label={t.fields.email} type="email" autoComplete="email" state={state} />
         <Field name="password" label={t.fields.password} type="password" autoComplete="current-password" state={state} />
         <Message state={state} />

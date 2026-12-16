@@ -1,0 +1,374 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
+import type { Locale } from "@/i18n/locales";
+import { api, type ApiError } from "./api/client";
+import { localeOf, reach, text, type FormState } from "./form-data";
+import { toMinor } from "./money";
+import { sessionToken } from "./session";
+import { isTimeZone, zonedToUtc } from "./zoned-time";
+
+type Role = "owner" | "manager" | "door_staff";
+type Answer = { error?: ApiError; response: Response };
+
+/** The signed-in person's token for the API; without a session, off to sign in. */
+async function auth(lang: Locale) {
+  const token = await sessionToken();
+  if (!token) redirect(`/${lang}/sign-in?next=${encodeURIComponent(`/${lang}/dashboard`)}`);
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** Why the API refused a field, in the visitor's language; some reasons read better per field. */
+function reason(t: Dictionary, field: string, code: string): string {
+  const reasons = t.reasons as Record<string, string>;
+  return reasons[`${field}.${code}`] ?? reasons[code] ?? t.reasons.invalid;
+}
+
+/**
+ * The form state for a refused call. Field names the form shows differently from the API, such as
+ * price for price_minor, are renamed so the reason appears next to the right input.
+ */
+function failed(
+  t: Dictionary,
+  lang: Locale,
+  answer: Answer,
+  values?: Record<string, string>,
+  rename: Record<string, string> = {},
+): FormState {
+  const { status } = answer.response;
+  const error = answer.error;
+  if (status === 401) redirect(`/${lang}/sign-in?next=${encodeURIComponent(`/${lang}/dashboard`)}`);
+  if (status === 429) return { error: t.errors.rateLimited, values };
+  if (status === 422 && error?.fields) {
+    const fields = Object.fromEntries(
+      Object.entries(error.fields).map(([field, code]) => [rename[field] ?? field, reason(t, field, code)]),
+    );
+    return { fields, values };
+  }
+  const codes = t.dashboard.errors as Record<string, string>;
+  if (error?.code && codes[error.code]) return { error: codes[error.code], values };
+  if (status === 403) return { error: t.dashboard.errors.forbidden, values };
+  return { error: t.errors.generic, values };
+}
+
+/** Every dashboard page shows fresh data after a change. */
+function changed() {
+  revalidatePath("/[lang]/dashboard", "layout");
+}
+
+function role(form: FormData): Role {
+  return text(form, "role") as Role;
+}
+
+function values(form: FormData, names: string[]): Record<string, string> {
+  return Object.fromEntries(names.map((name) => [name, text(form, name)]));
+}
+
+const orgPath = (form: FormData) => ({ organisationId: text(form, "organisation") });
+
+export async function createOrganisation(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["name"]);
+  const answer = await reach(() => api.POST("/organisations", { headers, body: { name: entered.name } }));
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  redirect(`/${lang}/dashboard/${answer.data.id}`);
+}
+
+export async function renameOrganisation(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["name"]);
+  const answer = await reach(() =>
+    api.PUT("/organisations/{organisationId}", { headers, params: { path: orgPath(form) }, body: { name: entered.name } }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  return { done: true, values: { name: answer.data.name } };
+}
+
+export async function inviteMember(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["email", "role"]);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/invitations", {
+      headers,
+      params: { path: orgPath(form) },
+      body: { email: entered.email, role: role(form) },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (answer.response.status !== 202) return failed(t, lang, answer, entered);
+  changed();
+  // The next invitation starts from an empty form; the message names who was invited.
+  return { done: true, values: { invited: entered.email } };
+}
+
+export async function setMemberRole(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.PUT("/organisations/{organisationId}/members/{userId}", {
+      headers,
+      params: { path: { ...orgPath(form), userId: text(form, "user") } },
+      body: { role: role(form) },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}
+
+/** Removes a member; with leave set, the signed-in person leaves and goes back to their organisations. */
+export async function removeMember(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/members/{userId}", {
+      headers,
+      params: { path: { ...orgPath(form), userId: text(form, "user") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  if (text(form, "leave")) redirect(`/${lang}/dashboard`);
+  return { done: true };
+}
+
+export async function acceptInvitation(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  // Signed out, or the session ended: sign in and come back to the invitation.
+  const back = `/${lang}/sign-in?next=${encodeURIComponent(`/${lang}/invitation?token=${encodeURIComponent(text(form, "token"))}`)}`;
+  const token = await sessionToken();
+  if (!token) redirect(back);
+  const answer = await reach(() =>
+    api.POST("/invitations/accept", {
+      headers: { Authorization: `Bearer ${token}` },
+      body: { token: text(form, "token") },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.data) {
+    changed();
+    redirect(`/${lang}/dashboard/${answer.data.id}`);
+  }
+  if (answer.response.status === 401) redirect(back);
+  if (answer.response.status === 400) return { error: t.invitation.failed };
+  if (answer.error?.code === "wrong_account") return { error: t.invitation.wrongAccount };
+  return failed(t, lang, answer);
+}
+
+const venueFields = ["name", "address", "city", "country"];
+
+/** Adds a venue, or changes the one named in the form. */
+export async function saveVenue(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, venueFields);
+  const body = { name: entered.name, address: entered.address, city: entered.city, country: entered.country.trim().toUpperCase() };
+  const venueId = text(form, "venue");
+  const answer = await reach(() =>
+    venueId
+      ? api.PUT("/organisations/{organisationId}/venues/{venueId}", {
+          headers,
+          params: { path: { ...orgPath(form), venueId } },
+          body,
+        })
+      : api.POST("/organisations/{organisationId}/venues", { headers, params: { path: orgPath(form) }, body }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  // A new venue leaves the form empty for the next one; a changed one keeps what was saved.
+  return venueId ? { done: true, values: { ...answer.data } } : { done: true };
+}
+
+export async function deleteVenue(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/venues/{venueId}", {
+      headers,
+      params: { path: { ...orgPath(form), venueId: text(form, "venue") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}
+
+const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency"];
+
+/**
+ * Creates a draft event, or changes the one named in the form. The times are typed as the clocks
+ * at the venue show them and sent in UTC.
+ */
+export async function saveEvent(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, eventFields);
+
+  if (!isTimeZone(entered.time_zone)) {
+    return { fields: { time_zone: t.reasons.required }, values: entered };
+  }
+  const startsAt = zonedToUtc(entered.starts_at, entered.time_zone);
+  const endsAt = zonedToUtc(entered.ends_at, entered.time_zone);
+  const missing: Record<string, string> = {};
+  if (!startsAt) missing.starts_at = t.reasons.required;
+  if (!endsAt) missing.ends_at = t.reasons.required;
+  if (!startsAt || !endsAt) return { fields: missing, values: entered };
+
+  const body = {
+    name: entered.name,
+    description: entered.description,
+    venue_id: entered.venue_id,
+    starts_at: startsAt,
+    ends_at: endsAt,
+    time_zone: entered.time_zone,
+    currency: entered.currency,
+  };
+  const eventId = text(form, "event");
+  const answer = await reach(() =>
+    eventId
+      ? api.PUT("/organisations/{organisationId}/events/{eventId}", {
+          headers,
+          params: { path: { ...orgPath(form), eventId } },
+          body,
+        })
+      : api.POST("/organisations/{organisationId}/events", { headers, params: { path: orgPath(form) }, body }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  if (!eventId) redirect(`/${lang}/dashboard/${text(form, "organisation")}/events/${answer.data.id}`);
+  return { done: true, values: entered };
+}
+
+export async function publishEvent(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/publish", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.data) {
+    changed();
+    return { done: true };
+  }
+  // The publish button has no inputs, so what's missing is said in words.
+  const state = failed(t, lang, answer);
+  if (state.fields) return { error: Object.values(state.fields).join(" ") };
+  return state;
+}
+
+export async function deleteEvent(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const organisationId = text(form, "organisation");
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/events/{eventId}", {
+      headers,
+      params: { path: { organisationId, eventId: text(form, "event") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  redirect(`/${lang}/dashboard/${organisationId}`);
+}
+
+const ticketTypeFields = ["name", "description", "price", "quantity", "max_per_order", "sales_start", "sales_end"];
+
+function whole(value: string): number {
+  return /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
+}
+
+/**
+ * Adds a ticket type to an event, or changes the one named in the form. The price is typed in the
+ * event's currency and the sales times in its time zone, both sent with the form.
+ */
+export async function saveTicketType(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ticketTypeFields);
+  const currency = text(form, "currency");
+  const timeZone = text(form, "time_zone");
+
+  const fields: Record<string, string> = {};
+  const price = toMinor(entered.price, currency);
+  if (price === null) fields.price = reason(t, "price", "invalid");
+  const quantity = whole(entered.quantity);
+  if (Number.isNaN(quantity)) fields.quantity = reason(t, "quantity", "out_of_range");
+  const maxPerOrder = whole(entered.max_per_order);
+  if (Number.isNaN(maxPerOrder)) fields.max_per_order = reason(t, "max_per_order", "out_of_range");
+  const salesStart = entered.sales_start ? zonedToUtc(entered.sales_start, timeZone) : undefined;
+  if (salesStart === null) fields.sales_start = t.reasons.invalid;
+  const salesEnd = entered.sales_end ? zonedToUtc(entered.sales_end, timeZone) : undefined;
+  if (salesEnd === null) fields.sales_end = t.reasons.invalid;
+  if (Object.keys(fields).length > 0) return { fields, values: entered };
+
+  const body = {
+    name: entered.name,
+    description: entered.description,
+    price_minor: price!,
+    quantity,
+    max_per_order: maxPerOrder,
+    sales_start: salesStart ?? undefined,
+    sales_end: salesEnd ?? undefined,
+  };
+  const path = { ...orgPath(form), eventId: text(form, "event") };
+  const ticketTypeId = text(form, "ticket_type");
+  const answer = await reach(() =>
+    ticketTypeId
+      ? api.PUT("/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", {
+          headers,
+          params: { path: { ...path, ticketTypeId } },
+          body,
+        })
+      : api.POST("/organisations/{organisationId}/events/{eventId}/ticket-types", { headers, params: { path }, body }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered, { price_minor: "price" });
+  changed();
+  return ticketTypeId ? { done: true, values: entered } : { done: true };
+}
+
+export async function deleteTicketType(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event"), ticketTypeId: text(form, "ticket_type") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}

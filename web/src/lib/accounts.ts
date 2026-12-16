@@ -3,29 +3,11 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
-import { defaultLocale, hasLocale, type Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
+import { localeOf, reach, safeNext, text, type FormState } from "./form-data";
 import { SESSION_COOKIE, sessionToken } from "./session";
 
-/** What a form shows after it was sent. Passwords are never sent back. */
-export type FormState = {
-  done?: boolean;
-  error?: string;
-  fields?: Record<string, string>;
-  values?: Record<string, string>;
-  /** Sign-in was refused because the email address isn't confirmed yet. */
-  unverified?: boolean;
-};
-
-function text(form: FormData, name: string): string {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-}
-
-function localeOf(form: FormData): Locale {
-  const lang = text(form, "lang");
-  return hasLocale(lang) ? lang : defaultLocale;
-}
+export type { FormState };
 
 /** The form state for an API error: the field reasons in the visitor's language. */
 function failed(t: Dictionary, status: number, error: ApiError | undefined, values?: Record<string, string>): FormState {
@@ -38,16 +20,6 @@ function failed(t: Dictionary, status: number, error: ApiError | undefined, valu
     return { fields, values };
   }
   return { error: t.errors.generic, values };
-}
-
-/** Runs a call to the API; null when the API can't be reached. */
-async function reach<T>(call: () => Promise<T>): Promise<T | null> {
-  try {
-    return await call();
-  } catch (error) {
-    console.error("Doorline API unreachable", error);
-    return null;
-  }
 }
 
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
@@ -91,7 +63,7 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     path: "/",
     expires: new Date(data.expires_at),
   });
-  redirect(`/${lang}/account`);
+  redirect(safeNext(text(form, "next")) ?? `/${lang}/account`);
 }
 
 export async function verifyEmail(_: FormState, form: FormData): Promise<FormState> {

@@ -1,0 +1,276 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The cookie jar, redirects and revalidation of Next, as plain objects.
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined) }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Redirect(url);
+  },
+}));
+const revalidated: string[] = [];
+vi.mock("next/cache", () => ({ revalidatePath: (path: string, type: string) => revalidated.push(`${path} ${type}`) }));
+
+class Redirect extends Error {
+  constructor(public url: string) {
+    super(`redirect to ${url}`);
+  }
+}
+
+const {
+  acceptInvitation,
+  deleteVenue,
+  inviteMember,
+  publishEvent,
+  removeMember,
+  saveEvent,
+  saveTicketType,
+  setMemberRole,
+} = await import("./organisers");
+
+type Call = { method: string; path: string; body: unknown; authorization: string | null };
+let calls: Call[];
+
+/** Makes the API answer with status and body, and records what was sent to it. */
+function apiAnswers(status: number, body?: unknown) {
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const text = await request.text();
+    calls.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      body: text ? JSON.parse(text) : undefined,
+      authorization: request.headers.get("authorization"),
+    });
+    return new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+}
+
+function form(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, value);
+  return data;
+}
+
+const org = "0193a000-0000-7000-8000-000000000001";
+const eventId = "0193a000-0000-7000-8000-000000000002";
+const venueId = "0193a000-0000-7000-8000-000000000003";
+
+const event = {
+  id: eventId,
+  slug: "spring-night-ab12cd34",
+  status: "draft",
+  venue_id: venueId,
+  name: "Spring Night",
+  description: "",
+  starts_at: "2027-05-01T17:30:00Z",
+  ends_at: "2027-05-01T21:00:00Z",
+  time_zone: "Europe/Berlin",
+  currency: "EUR",
+  ticket_types: [],
+};
+
+const eventForm = {
+  lang: "en",
+  organisation: org,
+  name: "Spring Night",
+  description: "",
+  venue_id: venueId,
+  starts_at: "2027-05-01T19:30",
+  ends_at: "2027-05-01T23:00",
+  time_zone: "Europe/Berlin",
+  currency: "EUR",
+};
+
+beforeEach(() => {
+  jar.clear();
+  jar.set("doorline_session", "session-token");
+  calls = [];
+  revalidated.length = 0;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("without a session", () => {
+  it("signs in first and calls nothing", async () => {
+    jar.clear();
+    apiAnswers(201, event);
+    await expect(saveEvent({}, form(eventForm))).rejects.toEqual(new Redirect("/en/sign-in?next=%2Fen%2Fdashboard"));
+    expect(calls).toEqual([]);
+  });
+
+  it("signs in again when the API says the session ended", async () => {
+    apiAnswers(401, { code: "unauthenticated", message: "…" });
+    await expect(deleteVenue({}, form({ lang: "de", organisation: org, venue: venueId }))).rejects.toEqual(
+      new Redirect("/de/sign-in?next=%2Fde%2Fdashboard"),
+    );
+  });
+});
+
+describe("saveEvent", () => {
+  it("sends the venue's clock times in UTC and opens the new draft", async () => {
+    apiAnswers(201, event);
+    await expect(saveEvent({}, form(eventForm))).rejects.toEqual(new Redirect(`/en/dashboard/${org}/events/${eventId}`));
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: `/organisations/${org}/events`,
+      authorization: "Bearer session-token",
+      body: { starts_at: "2027-05-01T17:30:00.000Z", ends_at: "2027-05-01T21:00:00.000Z", time_zone: "Europe/Berlin" },
+    });
+    expect(revalidated).toEqual(["/[lang]/dashboard layout"]);
+  });
+
+  it("changes an existing event in place", async () => {
+    apiAnswers(200, event);
+    const state = await saveEvent({}, form({ ...eventForm, event: eventId }));
+    expect(calls[0]).toMatchObject({ method: "PUT", path: `/organisations/${org}/events/${eventId}` });
+    expect(state).toMatchObject({ done: true, values: { starts_at: "2027-05-01T19:30" } });
+  });
+
+  it("asks for the time zone before it can read the times", async () => {
+    apiAnswers(201, event);
+    const state = await saveEvent({}, form({ ...eventForm, time_zone: "" }));
+    expect(state.fields).toEqual({ time_zone: "Fill this in." });
+    expect(calls).toEqual([]);
+  });
+
+  it("explains refused fields, with field-specific wording where it reads better", async () => {
+    apiAnswers(422, { code: "invalid", message: "…", fields: { ends_at: "too_long", currency: "invalid" } });
+    const state = await saveEvent({}, form(eventForm));
+    expect(state.fields).toEqual({ ends_at: "An event can last at most 31 days.", currency: "This doesn't look right." });
+    expect(state.values?.name).toBe("Spring Night");
+    expect(revalidated).toEqual([]);
+  });
+});
+
+describe("saveTicketType", () => {
+  const ticketForm = {
+    lang: "de",
+    organisation: org,
+    event: eventId,
+    time_zone: "Europe/Berlin",
+    currency: "EUR",
+    name: "Early bird",
+    description: "",
+    price: "12,50",
+    quantity: "200",
+    max_per_order: "4",
+    sales_start: "",
+    sales_end: "2027-04-30T23:59",
+  };
+
+  it("sends the price in cents and the sales times in UTC, leaving out empty ones", async () => {
+    apiAnswers(201, { id: "tt", name: "Early bird", description: "", price_minor: 1250, quantity: 200, max_per_order: 4 });
+    const state = await saveTicketType({}, form(ticketForm));
+    expect(calls[0]).toMatchObject({ method: "POST", path: `/organisations/${org}/events/${eventId}/ticket-types` });
+    expect(calls[0].body).toEqual({
+      name: "Early bird",
+      description: "",
+      price_minor: 1250,
+      quantity: 200,
+      max_per_order: 4,
+      sales_end: "2027-04-30T21:59:00.000Z",
+    });
+    expect(state).toEqual({ done: true });
+  });
+
+  it("refuses a price or count it can't read, without calling the API", async () => {
+    apiAnswers(201, {});
+    const state = await saveTicketType({}, form({ ...ticketForm, price: "12.505", quantity: "lots" }));
+    expect(state.fields).toEqual({
+      price: "Einen Preis wie 12,50 eingeben, oder 0 für kostenlose Tickets.",
+      quantity: "Von 1 bis 1.000.000.",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("shows the API's price reason next to the price input", async () => {
+    apiAnswers(422, { code: "invalid", message: "…", fields: { price_minor: "out_of_range", sales_end: "after_event" } });
+    const state = await saveTicketType({}, form({ ...ticketForm, lang: "en" }));
+    expect(state.fields).toEqual({
+      price: "Enter a price such as 12.50, or 0 for free tickets.",
+      sales_end: "This has to be before the event ends.",
+    });
+  });
+});
+
+describe("publishEvent", () => {
+  it("says in words what is missing, since the button has no inputs", async () => {
+    apiAnswers(422, { code: "invalid", message: "…", fields: { ticket_types: "required" } });
+    const state = await publishEvent({}, form({ lang: "en", organisation: org, event: eventId }));
+    expect(state).toEqual({ error: "Add a ticket type before publishing." });
+  });
+
+  it("publishes and refreshes the dashboard", async () => {
+    apiAnswers(200, { ...event, status: "published" });
+    const state = await publishEvent({}, form({ lang: "en", organisation: org, event: eventId }));
+    expect(calls[0]).toMatchObject({ method: "POST", path: `/organisations/${org}/events/${eventId}/publish` });
+    expect(state).toEqual({ done: true });
+    expect(revalidated).toHaveLength(1);
+  });
+});
+
+describe("members", () => {
+  it("explains conflicts by their code", async () => {
+    apiAnswers(409, { code: "last_owner", message: "…" });
+    const state = await setMemberRole({}, form({ lang: "en", organisation: org, user: "u1", role: "manager" }));
+    expect(state.error).toBe("An organisation needs an owner. Make someone else an owner first.");
+
+    apiAnswers(409, { code: "in_use", message: "…" });
+    expect((await deleteVenue({}, form({ lang: "en", organisation: org, venue: venueId }))).error).toBe(
+      "An event takes place at this venue, so it can't be deleted.",
+    );
+  });
+
+  it("says when the role doesn't allow it", async () => {
+    apiAnswers(403, { code: "forbidden", message: "…" });
+    const state = await inviteMember({}, form({ lang: "en", organisation: org, email: "kai@example.com", role: "door_staff" }));
+    expect(state.error).toBe("Your role doesn't allow this.");
+    expect(state.values).toEqual({ email: "kai@example.com", role: "door_staff" });
+  });
+
+  it("empties the invitation form for the next one and names who was invited", async () => {
+    apiAnswers(202);
+    const state = await inviteMember({}, form({ lang: "en", organisation: org, email: "kai@example.com", role: "door_staff" }));
+    expect(calls[0].body).toEqual({ email: "kai@example.com", role: "door_staff" });
+    expect(state).toEqual({ done: true, values: { invited: "kai@example.com" } });
+  });
+
+  it("goes back to the organisations after leaving one", async () => {
+    apiAnswers(204);
+    await expect(removeMember({}, form({ lang: "en", organisation: org, user: "me", leave: "1" }))).rejects.toEqual(
+      new Redirect("/en/dashboard"),
+    );
+    expect(calls[0]).toMatchObject({ method: "DELETE", path: `/organisations/${org}/members/me` });
+  });
+});
+
+describe("acceptInvitation", () => {
+  it("opens the organisation after joining", async () => {
+    apiAnswers(200, { id: org, name: "Northside Live", role: "manager" });
+    await expect(acceptInvitation({}, form({ lang: "en", token: "tok" }))).rejects.toEqual(
+      new Redirect(`/en/dashboard/${org}`),
+    );
+    expect(calls[0].body).toEqual({ token: "tok" });
+  });
+
+  it("says when the invitation is for someone else, or no longer works", async () => {
+    apiAnswers(403, { code: "wrong_account", message: "…" });
+    expect((await acceptInvitation({}, form({ lang: "en", token: "tok" }))).error).toMatch(/another email address/);
+    apiAnswers(400, { code: "invalid_token", message: "…" });
+    expect((await acceptInvitation({}, form({ lang: "en", token: "tok" }))).error).toMatch(/doesn't work any more/);
+  });
+
+  it("signs in first and comes back to the invitation", async () => {
+    jar.clear();
+    const back = new Redirect(`/en/sign-in?next=${encodeURIComponent("/en/invitation?token=a%2Bb")}`);
+    await expect(acceptInvitation({}, form({ lang: "en", token: "a+b" }))).rejects.toEqual(back);
+
+    jar.set("doorline_session", "expired");
+    apiAnswers(401, { code: "unauthenticated", message: "…" });
+    await expect(acceptInvitation({}, form({ lang: "en", token: "a+b" }))).rejects.toEqual(back);
+  });
+});

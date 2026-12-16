@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
@@ -29,6 +30,9 @@ async function Account({ t, lang }: { t: Dictionary; lang: Locale }) {
         <p className="font-medium">{user.name}</p>
         <p className="text-muted">{user.email}</p>
       </div>
+      <Link href={`/${lang}/dashboard`} className="font-medium text-primary underline">
+        {t.account.dashboard}
+      </Link>
       <form action={signOut}>
         <input type="hidden" name="lang" value={lang} />
         <button type="submit" className="font-medium text-primary underline">

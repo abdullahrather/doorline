@@ -1,0 +1,488 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useActionState } from "react";
+import type { Dictionary } from "@/i18n/dictionaries";
+import type { Locale } from "@/i18n/locales";
+import type { FormState } from "@/lib/form-data";
+import {
+  acceptInvitation,
+  createOrganisation,
+  inviteMember,
+  publishEvent,
+  removeMember,
+  renameOrganisation,
+  saveEvent,
+  saveTicketType,
+  saveVenue,
+  setMemberRole,
+} from "@/lib/organisers";
+import { Done, Message, Submit } from "../forms";
+
+type Action = (state: FormState, form: FormData) => Promise<FormState>;
+type Option = { value: string; label: string };
+type Common = { t: Dictionary; lang: Locale };
+
+const inputClass =
+  "w-full rounded-md border border-input bg-transparent px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 aria-invalid:border-danger";
+
+/** Hidden inputs that say what a form is about, such as the organisation and the event. */
+function Hidden({ fields }: { fields: Record<string, string> }) {
+  return Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />);
+}
+
+type FieldProps = {
+  /** Keeps IDs unique when a page has several forms with the same fields. */
+  form: string;
+  name: string;
+  label: string;
+  state: FormState;
+  initial?: string;
+  hint?: string;
+  required?: boolean;
+};
+
+function Field({
+  form,
+  name,
+  label,
+  state,
+  initial = "",
+  hint,
+  required = true,
+  type = "text",
+  autoComplete = "off",
+  options,
+  multiline,
+  ...input
+}: FieldProps & {
+  type?: string;
+  autoComplete?: string;
+  options?: Option[];
+  multiline?: boolean;
+  inputMode?: "decimal" | "numeric";
+  maxLength?: number;
+}) {
+  const id = `${form}-${name}`;
+  const error = state.fields?.[name];
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  const common = {
+    id,
+    name,
+    required,
+    defaultValue: state.values?.[name] ?? initial,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": described,
+    className: inputClass,
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {options ? (
+        // React resets a form after its action; a select resets to the option it was first drawn
+        // with, so it's drawn afresh whenever the value to keep changes.
+        <select key={common.defaultValue} {...common}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+      ) : multiline ? (
+        <textarea {...common} rows={4} />
+      ) : (
+        <input {...common} {...input} type={type} autoComplete={autoComplete} />
+      )}
+      {hint && (
+        <p id={`${id}-hint`} className="text-sm text-muted">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: boolean }) {
+  const pathname = usePathname();
+  const tabs = [
+    { href: base, label: t.dashboard.tabs.events, current: pathname === base || pathname.startsWith(`${base}/events`) },
+    { href: `${base}/venues`, label: t.dashboard.tabs.venues },
+    { href: `${base}/members`, label: t.dashboard.tabs.members },
+    ...(owner ? [{ href: `${base}/settings`, label: t.dashboard.tabs.settings }] : []),
+  ];
+  return (
+    <nav className="flex gap-1 overflow-x-auto border-b border-line text-sm">
+      {tabs.map((tab) => {
+        const current = tab.current ?? pathname === tab.href;
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={current ? "page" : undefined}
+            className="-mb-px border-b-2 border-transparent px-3 py-2 font-medium text-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** A single button that runs an action, asking first when confirm is set. */
+export function ActionButton({
+  action,
+  fields,
+  label,
+  confirm,
+  danger,
+}: {
+  action: Action;
+  fields: Record<string, string>;
+  label: string;
+  confirm?: string;
+  danger?: boolean;
+}) {
+  const [state, run, pending] = useActionState(action, {});
+  return (
+    <form
+      action={run}
+      className="flex flex-col gap-1"
+      onSubmit={(e) => {
+        if (confirm && !window.confirm(confirm)) e.preventDefault();
+      }}
+    >
+      <Hidden fields={fields} />
+      <button
+        type="submit"
+        disabled={pending}
+        className={`self-start text-sm font-medium underline disabled:opacity-60 ${danger ? "text-danger" : "text-primary"}`}
+      >
+        {label}
+      </button>
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function CreateOrganisationForm({ t, lang }: Common) {
+  const [state, action, pending] = useActionState(createOrganisation, {});
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang }} />
+      <Field form="new-organisation" name="name" label={t.dashboard.fields.name} state={state} maxLength={100} />
+      <Message state={state} />
+      <Submit pending={pending}>{t.dashboard.create.submit}</Submit>
+    </form>
+  );
+}
+
+export function RenameForm({ t, lang, organisation, name }: Common & { organisation: string; name: string }) {
+  const [state, action, pending] = useActionState(renameOrganisation, {});
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation }} />
+      <Field form="rename" name="name" label={t.dashboard.fields.name} state={state} initial={name} maxLength={100} />
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{t.dashboard.settings.save}</Submit>
+    </form>
+  );
+}
+
+function roleOptions(t: Dictionary): Option[] {
+  return (["owner", "manager", "door_staff"] as const).map((role) => ({ value: role, label: t.dashboard.roles[role] }));
+}
+
+export function InviteForm({ t, lang, organisation }: Common & { organisation: string }) {
+  const [state, action, pending] = useActionState(inviteMember, {});
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation }} />
+      {state.done && <Done>{t.dashboard.members.invite.done.replace("{email}", state.values?.invited ?? "")}</Done>}
+      <Field form="invite" name="email" label={t.dashboard.fields.email} type="email" autoComplete="off" state={state} />
+      <Field
+        form="invite"
+        name="role"
+        label={t.dashboard.fields.role}
+        state={state}
+        initial="manager"
+        options={roleOptions(t)}
+        hint={t.dashboard.members.roleHelp}
+      />
+      <Message state={state} />
+      <Submit pending={pending}>{t.dashboard.members.invite.submit}</Submit>
+    </form>
+  );
+}
+
+export function RoleForm({ t, lang, organisation, user, role }: Common & { organisation: string; user: string; role: string }) {
+  const [state, action, pending] = useActionState(setMemberRole, {});
+  const id = `role-${user}`;
+  return (
+    <form action={action} className="flex flex-col gap-1">
+      <Hidden fields={{ lang, organisation, user }} />
+      <div className="flex items-center gap-2">
+        <label htmlFor={id} className="sr-only">
+          {t.dashboard.fields.role}
+        </label>
+        <select id={id} name="role" defaultValue={role} className="rounded-md border border-input bg-transparent px-2 py-1 text-sm">
+          {roleOptions(t).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" disabled={pending} className="text-sm font-medium text-primary underline disabled:opacity-60">
+          {t.dashboard.members.changeRole}
+        </button>
+      </div>
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function RemoveMemberButton({
+  t,
+  lang,
+  organisation,
+  user,
+  leave,
+}: Common & { organisation: string; user: string; leave?: boolean }) {
+  return (
+    <ActionButton
+      action={removeMember}
+      fields={{ lang, organisation, user, ...(leave ? { leave: "1" } : {}) }}
+      label={leave ? t.dashboard.members.leave : t.dashboard.members.remove}
+      confirm={leave ? t.dashboard.members.confirmLeave : t.dashboard.confirmDelete}
+      danger
+    />
+  );
+}
+
+export function VenueForm({
+  t,
+  lang,
+  organisation,
+  venue,
+}: Common & { organisation: string; venue?: { id: string; name: string; address: string; city: string; country: string } }) {
+  const [state, action, pending] = useActionState(saveVenue, {});
+  const form = venue ? `venue-${venue.id}` : "new-venue";
+  const f = t.dashboard.fields;
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation, ...(venue ? { venue: venue.id } : {}) }} />
+      <Field form={form} name="name" label={f.name} state={state} initial={venue?.name} maxLength={100} />
+      <Field form={form} name="address" label={f.address} state={state} initial={venue?.address} maxLength={200} />
+      <Field form={form} name="city" label={f.city} state={state} initial={venue?.city} maxLength={100} />
+      <Field
+        form={form}
+        name="country"
+        label={f.country}
+        state={state}
+        initial={venue?.country}
+        hint={t.dashboard.hints.country}
+        maxLength={2}
+      />
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{venue ? t.dashboard.venues.save : t.dashboard.venues.add}</Submit>
+    </form>
+  );
+}
+
+export type EventValues = {
+  id: string;
+  name: string;
+  description: string;
+  venue_id: string;
+  starts_at: string;
+  ends_at: string;
+  time_zone: string;
+  currency: string;
+};
+
+export function EventForm({
+  t,
+  lang,
+  organisation,
+  event,
+  venues,
+  timeZones,
+  currencies,
+}: Common & {
+  organisation: string;
+  /** The event to change, with its times as the venue's clocks show them; none for a new one. */
+  event?: EventValues;
+  venues: Option[];
+  timeZones: Option[];
+  currencies: Option[];
+}) {
+  const [state, action, pending] = useActionState(saveEvent, {});
+  const form = event ? "event" : "new-event";
+  const f = t.dashboard.fields;
+  const choose = { value: "", label: f.choose };
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation, ...(event ? { event: event.id } : {}) }} />
+      <Field form={form} name="name" label={f.name} state={state} initial={event?.name} maxLength={150} />
+      <Field
+        form={form}
+        name="description"
+        label={f.description}
+        state={state}
+        initial={event?.description}
+        hint={t.dashboard.hints.optional}
+        required={false}
+        multiline
+      />
+      <Field form={form} name="venue_id" label={f.venue_id} state={state} initial={event?.venue_id} options={[choose, ...venues]} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field form={form} name="starts_at" label={f.starts_at} type="datetime-local" state={state} initial={event?.starts_at} />
+        <Field form={form} name="ends_at" label={f.ends_at} type="datetime-local" state={state} initial={event?.ends_at} />
+      </div>
+      <Field
+        form={form}
+        name="time_zone"
+        label={f.time_zone}
+        state={state}
+        initial={event?.time_zone}
+        options={[choose, ...timeZones]}
+        hint={t.dashboard.hints.times}
+      />
+      <Field
+        form={form}
+        name="currency"
+        label={f.currency}
+        state={state}
+        initial={event?.currency}
+        options={[choose, ...currencies]}
+        hint={t.dashboard.hints.currency}
+      />
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{event ? t.dashboard.events.save : t.dashboard.events.create}</Submit>
+    </form>
+  );
+}
+
+export function PublishForm({ t, lang, organisation, event }: Common & { organisation: string; event: string }) {
+  const [state, action, pending] = useActionState(publishEvent, {});
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <Hidden fields={{ lang, organisation, event }} />
+      <p className="text-sm text-muted">{t.dashboard.events.publishIntro}</p>
+      <Message state={state} />
+      <Submit pending={pending}>{t.dashboard.events.publish}</Submit>
+    </form>
+  );
+}
+
+export type TicketTypeValues = {
+  id: string;
+  name: string;
+  description: string;
+  price: string;
+  quantity: string;
+  max_per_order: string;
+  sales_start: string;
+  sales_end: string;
+};
+
+export function TicketTypeForm({
+  t,
+  lang,
+  organisation,
+  event,
+  timeZone,
+  currency,
+  ticketType,
+}: Common & {
+  organisation: string;
+  event: string;
+  timeZone: string;
+  currency: string;
+  /** The ticket type to change, with its price in the major unit and times as the venue's clocks show them. */
+  ticketType?: TicketTypeValues;
+}) {
+  const [state, action, pending] = useActionState(saveTicketType, {});
+  const form = ticketType ? `ticket-type-${ticketType.id}` : "new-ticket-type";
+  const f = t.dashboard.fields;
+  const h = t.dashboard.hints;
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden
+        fields={{ lang, organisation, event, time_zone: timeZone, currency, ...(ticketType ? { ticket_type: ticketType.id } : {}) }}
+      />
+      <Field form={form} name="name" label={f.name} state={state} initial={ticketType?.name} maxLength={100} />
+      <Field
+        form={form}
+        name="description"
+        label={f.description}
+        state={state}
+        initial={ticketType?.description}
+        hint={h.optional}
+        required={false}
+        multiline
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field
+          form={form}
+          name="price"
+          label={f.price}
+          state={state}
+          initial={ticketType?.price}
+          inputMode="decimal"
+          hint={h.price.replace("{currency}", currency)}
+        />
+        <Field form={form} name="quantity" label={f.quantity} state={state} initial={ticketType?.quantity} inputMode="numeric" />
+        <Field
+          form={form}
+          name="max_per_order"
+          label={f.max_per_order}
+          state={state}
+          initial={ticketType?.max_per_order ?? "10"}
+          inputMode="numeric"
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          form={form}
+          name="sales_start"
+          label={f.sales_start}
+          type="datetime-local"
+          state={state}
+          initial={ticketType?.sales_start}
+          hint={h.salesStart}
+          required={false}
+        />
+        <Field
+          form={form}
+          name="sales_end"
+          label={f.sales_end}
+          type="datetime-local"
+          state={state}
+          initial={ticketType?.sales_end}
+          hint={h.salesEnd}
+          required={false}
+        />
+      </div>
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{ticketType ? t.dashboard.ticketTypes.save : t.dashboard.ticketTypes.add}</Submit>
+    </form>
+  );
+}
+
+export function AcceptInvitationForm({ t, lang, token }: Common & { token: string }) {
+  const [state, action, pending] = useActionState(acceptInvitation, {});
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <Hidden fields={{ lang, token }} />
+      <Message state={state} />
+      <Submit pending={pending}>{t.invitation.submit}</Submit>
+    </form>
+  );
+}

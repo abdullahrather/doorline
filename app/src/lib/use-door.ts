@@ -92,6 +92,7 @@ export function useDoor(organisationId: string, eventId: string): DoorState {
 
   useEffect(() => {
     let ticks = 0;
+    let cancelled = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     (async () => {
       device.current = await deviceId();
@@ -102,9 +103,13 @@ export function useDoor(organisationId: string, eventId: string): DoorState {
         setDoor(kept);
       }
       await refresh(true);
+      if (cancelled) return;
       timer = setInterval(() => void refresh(++ticks % DOWNLOAD_EVERY === 0), SYNC_EVERY_MS);
     })();
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [eventId, refresh]);
 
   const scan = useCallback(

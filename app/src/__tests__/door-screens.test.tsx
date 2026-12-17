@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
+import { router } from 'expo-router';
 import { files } from '../test/fake-file-system';
 import { publicKey, sign } from '../test/codes';
 
@@ -180,6 +181,29 @@ test('with no signal, the list on the phone checks tickets and the scans wait to
   await act(async () => jest.advanceTimersByTime(10_000));
   await waitFor(() => expect(savedDoor().pending).toEqual([]));
   expect(await screen.findByText(/Online · 1 in/)).toBeOnTheScreen();
+});
+
+test('leaving the scanner during its first download stops its syncing', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [200, []], '/organisations': [200, []], [`${doorPath}/scans`]: syncAnswer });
+  const answered = globalThis.fetch as jest.Mock;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = jest.fn(async (request: Request) => {
+    if (new URL(request.url).pathname === doorPath) {
+      sent.push({ path: doorPath, body: undefined });
+      await held;
+      return new Response(JSON.stringify(list), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return answered(request);
+  }) as jest.Mock;
+  await renderRouter('./src/app', { initialUrl: `/door/${ev}?organisation=${org}` });
+  await waitFor(() => expect(sent.some((s) => s.path === doorPath)).toBe(true));
+
+  await act(async () => router.replace('/'));
+  expect(await screen.findByText('My tickets')).toBeOnTheScreen();
+  await act(async () => release());
+  for (let i = 0; i < 6; i++) await act(async () => jest.advanceTimersByTime(10_000));
+  expect(sent.filter((s) => s.path === `${doorPath}/scans`)).toEqual([]);
 });
 
 test('asks for the camera before scanning', async () => {

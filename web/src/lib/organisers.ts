@@ -447,3 +447,44 @@ export async function endPromoCode(_: FormState, form: FormData): Promise<FormSt
   changed();
   return { done: true };
 }
+
+/** Adds an entrance, or changes the one named in the form, admitting the ticket types ticked. */
+export async function saveEntrance(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const ticketTypes = form.getAll("ticket_type").map(String);
+  const entered = { name: text(form, "name"), ticket_types: ticketTypes.join(",") };
+  const body = { name: entered.name, ticket_type_ids: ticketTypes };
+  const path = { ...orgPath(form), eventId: text(form, "event") };
+  const entranceId = text(form, "entrance");
+  const answer = await reach(() =>
+    entranceId
+      ? api.PUT("/organisations/{organisationId}/events/{eventId}/entrances/{entranceId}", {
+          headers,
+          params: { path: { ...path, entranceId } },
+          body,
+        })
+      : api.POST("/organisations/{organisationId}/events/{eventId}/entrances", { headers, params: { path }, body }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered, { ticket_type_ids: "ticket_types" });
+  changed();
+  return entranceId ? { done: true, values: entered } : { done: true };
+}
+
+export async function deleteEntrance(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/events/{eventId}/entrances/{entranceId}", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event"), entranceId: text(form, "entrance") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}

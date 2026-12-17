@@ -24,6 +24,7 @@ class Redirect extends Error {
 const {
   acceptInvitation,
   createPromoCode,
+  deleteEntrance,
   deleteTicketType,
   endPromoCode,
   deleteVenue,
@@ -31,6 +32,7 @@ const {
   publishEvent,
   refundOrder,
   removeMember,
+  saveEntrance,
   saveEvent,
   saveTicketType,
   setMemberRole,
@@ -374,5 +376,43 @@ describe("endPromoCode", () => {
     apiAnswers(200, { id: "x" });
     expect(await endPromoCode({}, form({ lang: "en", organisation: org, event: eventId, promo_code: "abc" }))).toEqual({ done: true });
     expect(calls[0]).toMatchObject({ method: "POST", path: `/organisations/${org}/events/${eventId}/promo-codes/abc/end` });
+  });
+});
+
+describe("saveEntrance", () => {
+  const entrance = (fields: Record<string, string>, types: string[]) => {
+    const data = form({ lang: "en", organisation: org, event: eventId, ...fields });
+    for (const type of types) data.append("ticket_type", type);
+    return data;
+  };
+
+  it("adds an entrance with the ticket types ticked, or changes one", async () => {
+    apiAnswers(201, { id: "x" });
+    expect(await saveEntrance({}, entrance({ name: "VIP lounge" }, ["a", "b"]))).toEqual({ done: true });
+    expect(await saveEntrance({}, entrance({ name: "Main door", entrance: "e1" }, []))).toEqual({
+      done: true,
+      values: { name: "Main door", ticket_types: "" },
+    });
+    expect(calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `/organisations/${org}/events/${eventId}/entrances`, { name: "VIP lounge", ticket_type_ids: ["a", "b"] }],
+      ["PUT", `/organisations/${org}/events/${eventId}/entrances/e1`, { name: "Main door", ticket_type_ids: [] }],
+    ]);
+    expect(revalidated).toContain("/[lang]/dashboard layout");
+  });
+
+  it("keeps what was entered and puts the reasons next to the fields", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { name: "taken", ticket_type_ids: "invalid" } });
+    expect(await saveEntrance({}, entrance({ name: "Main door" }, ["a"]))).toEqual({
+      fields: { name: "The event has an entrance with this name.", ticket_types: "Pick ticket types of this event." },
+      values: { name: "Main door", ticket_types: "a" },
+    });
+  });
+});
+
+describe("deleteEntrance", () => {
+  it("removes the entrance", async () => {
+    apiAnswers(204);
+    expect(await deleteEntrance({}, form({ lang: "en", organisation: org, event: eventId, entrance: "e1" }))).toEqual({ done: true });
+    expect(calls[0]).toMatchObject({ method: "DELETE", path: `/organisations/${org}/events/${eventId}/entrances/e1` });
   });
 });

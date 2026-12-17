@@ -52,6 +52,28 @@ type Membership struct {
 	CreatedAt      time.Time
 }
 
+type Order struct {
+	ID          uuid.UUID
+	EventID     uuid.UUID
+	TokenHash   []byte
+	Email       string
+	Name        string
+	Locale      string
+	Currency    string
+	TotalMinor  int64
+	Status      string
+	ExpiresAt   time.Time
+	ConfirmedAt *time.Time
+	CreatedAt   time.Time
+}
+
+type OrderItem struct {
+	OrderID      uuid.UUID
+	TicketTypeID uuid.UUID
+	Quantity     int32
+	PriceMinor   int64
+}
+
 type Organisation struct {
 	ID        uuid.UUID
 	Name      string

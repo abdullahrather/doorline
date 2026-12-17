@@ -466,6 +466,9 @@ func (s *Server) DeleteTicketType(ctx context.Context, request DeleteTicketTypeR
 		return DeleteTicketType403JSONResponse{forbidden()}, nil
 	}
 	deleted, err := s.queries().DeleteTicketType(ctx, db.DeleteTicketTypeParams{EventID: event.ID, ID: request.TicketTypeId})
+	if isForeignKeyViolation(err) {
+		return DeleteTicketType409JSONResponse{Code: "has_orders", Message: "Orders include this ticket type."}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -580,6 +583,10 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 	if err != nil {
 		return nil, err
 	}
+	taken, err := takenByType(ctx, q, row.Event.ID)
+	if err != nil {
+		return nil, err
+	}
 	e, v, now := row.Event, row.Venue, time.Now()
 	out := GetPublicEvent200JSONResponse{
 		Slug: e.Slug, Name: e.Name, Description: e.Description, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
@@ -588,9 +595,13 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 		TicketTypes: make([]PublicTicketType, 0, len(ticketTypes)),
 	}
 	for _, t := range ticketTypes {
+		status := salesStatus(t, e, now)
+		if status == OnSale && taken[t.ID] >= int64(t.Quantity) {
+			status = SoldOut
+		}
 		out.TicketTypes = append(out.TicketTypes, PublicTicketType{
 			Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor, MaxPerOrder: int(t.MaxPerOrder),
-			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: salesStatus(t, e, now),
+			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: status,
 		})
 	}
 	return out, nil

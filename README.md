@@ -48,6 +48,8 @@ cd app && npm install && npx expo start
 
 The ports are chosen so Doorline runs next to other local projects: API 8200, PostgreSQL 5435, Redis 6381, Mailpit 8026 (web) and 1026 (SMTP).
 
+The API limits sign-ins and orders per visitor. The website asks the API for its visitors and names each one in `X-Forwarded-For`, which the API believes only from the addresses in `TRUSTED_PROXIES` (comma-separated addresses or ranges). `compose.yaml` trusts Docker's private range, which is where the website on this machine comes from. Where the website runs elsewhere, set it to the website server's address.
+
 On a phone, the app can't reach `localhost`: start it with the computer's network address, such as `EXPO_PUBLIC_API_URL=http://192.168.1.20:8200 EXPO_PUBLIC_WEB_URL=http://192.168.1.20:3000 npx expo start`. The app opens the website for creating an account and resetting a password.
 
 To run the API server from source instead of Docker:

@@ -120,6 +120,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		Mail:       box,
 		LoginLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
+		OrderLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		WebURL:     "http://web.test",
 		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}

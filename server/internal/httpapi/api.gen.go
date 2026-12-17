@@ -88,6 +88,27 @@ func (e Locale) Valid() bool {
 	}
 }
 
+// Defines values for OrderStatus.
+const (
+	Confirmed OrderStatus = "confirmed"
+	Expired   OrderStatus = "expired"
+	Pending   OrderStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case Confirmed:
+		return true
+	case Expired:
+		return true
+	case Pending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	DoorStaff Role = "door_staff"
@@ -114,6 +135,7 @@ const (
 	Ended      SalesStatus = "ended"
 	NotStarted SalesStatus = "not_started"
 	OnSale     SalesStatus = "on_sale"
+	SoldOut    SalesStatus = "sold_out"
 )
 
 // Valid indicates whether the value is a known member of the SalesStatus enum.
@@ -125,9 +147,19 @@ func (e SalesStatus) Valid() bool {
 		return true
 	case OnSale:
 		return true
+	case SoldOut:
+		return true
 	default:
 		return false
 	}
+}
+
+// CreatedOrder defines model for CreatedOrder.
+type CreatedOrder struct {
+	Order Order `json:"order"`
+
+	// Token For the link to the order; keep it secret.
+	Token string `json:"token"`
 }
 
 // EmailOnly defines model for EmailOnly.
@@ -249,6 +281,49 @@ type Members struct {
 	Members     []Member            `json:"members"`
 }
 
+// Order defines model for Order.
+type Order struct {
+	CreatedAt time.Time `json:"created_at"`
+	Currency  string    `json:"currency"`
+	Email     string    `json:"email"`
+	Event     struct {
+		EndsAt   time.Time `json:"ends_at"`
+		Name     string    `json:"name"`
+		Slug     string    `json:"slug"`
+		StartsAt time.Time `json:"starts_at"`
+		TimeZone string    `json:"time_zone"`
+	} `json:"event"`
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Items     []struct {
+		Name         string             `json:"name"`
+		PriceMinor   int64              `json:"price_minor"`
+		Quantity     int                `json:"quantity"`
+		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+	} `json:"items"`
+	Name string `json:"name"`
+
+	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+	Status     OrderStatus `json:"status"`
+	TotalMinor int64       `json:"total_minor"`
+}
+
+// OrderInput defines model for OrderInput.
+type OrderInput struct {
+	Email string `json:"email"`
+
+	// Items At most one entry per ticket type.
+	Items []struct {
+		Quantity     int                `json:"quantity"`
+		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+	} `json:"items"`
+	Locale *Locale `json:"locale,omitempty"`
+	Name   string  `json:"name"`
+}
+
+// OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+type OrderStatus string
+
 // Organisation defines model for Organisation.
 type Organisation struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -309,7 +384,9 @@ type PublicTicketType struct {
 	PriceMinor  int64              `json:"price_minor"`
 	SalesEnd    *time.Time         `json:"sales_end,omitempty"`
 	SalesStart  *time.Time         `json:"sales_start,omitempty"`
-	SalesStatus SalesStatus        `json:"sales_status"`
+
+	// SalesStatus `sold_out` when every ticket is sold or held for an order.
+	SalesStatus SalesStatus `json:"sales_status"`
 }
 
 // PublicVenue defines model for PublicVenue.
@@ -335,7 +412,7 @@ type RoleInput struct {
 	Role Role `json:"role"`
 }
 
-// SalesStatus defines model for SalesStatus.
+// SalesStatus `sold_out` when every ticket is sold or held for an order.
 type SalesStatus string
 
 // Session defines model for Session.
@@ -512,6 +589,9 @@ type CreateVenueJSONRequestBody = VenueInput
 // UpdateVenueJSONRequestBody defines body for UpdateVenue for application/json ContentType.
 type UpdateVenueJSONRequestBody = VenueInput
 
+// CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
+type CreateOrderJSONRequestBody = OrderInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ForgotPassword Email a link to choose a new password
@@ -613,6 +693,12 @@ type ServerInterface interface {
 	// GetPublicEvent A published event, for its public page
 	// (GET /public/events/{slug})
 	GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string)
+	// CreateOrder Order tickets for a published event
+	// (POST /public/events/{slug}/orders)
+	CreateOrder(w http.ResponseWriter, r *http.Request, slug string)
+	// GetOrder An order, by the token from the buyer's link
+	// (GET /public/orders/{token})
+	GetOrder(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1443,6 +1529,58 @@ func (siw *ServerInterfaceWrapper) GetPublicEvent(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CreateOrder operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrder(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrder(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1596,6 +1734,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/orders/{token}", wrapper.GetOrder)
 
 	return m
 }
@@ -2813,6 +2953,20 @@ func (response DeleteTicketType404JSONResponse) VisitDeleteTicketTypeResponse(w 
 	return err
 }
 
+type DeleteTicketType409JSONResponse Error
+
+func (response DeleteTicketType409JSONResponse) VisitDeleteTicketTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateTicketTypeRequestObject struct {
 	OrganisationId OrganisationId     `json:"organisationId"`
 	EventId        EventId            `json:"eventId"`
@@ -3545,6 +3699,107 @@ func (response GetPublicEvent404JSONResponse) VisitGetPublicEventResponse(w http
 	return err
 }
 
+type CreateOrderRequestObject struct {
+	Slug string `json:"slug"`
+	Body *CreateOrderJSONRequestBody
+}
+
+type CreateOrderResponseObject interface {
+	VisitCreateOrderResponse(w http.ResponseWriter) error
+}
+
+type CreateOrder201JSONResponse CreatedOrder
+
+func (response CreateOrder201JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateOrder404JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder422JSONResponse struct{ InvalidJSONResponse }
+
+func (response CreateOrder422JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder429JSONResponse struct{ TooManyJSONResponse }
+
+func (response CreateOrder429JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrderRequestObject struct {
+	Token string `json:"token"`
+}
+
+type GetOrderResponseObject interface {
+	VisitGetOrderResponse(w http.ResponseWriter) error
+}
+
+type GetOrder200JSONResponse Order
+
+func (response GetOrder200JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetOrder404JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ForgotPassword Email a link to choose a new password
@@ -3646,6 +3901,12 @@ type StrictServerInterface interface {
 	// GetPublicEvent A published event, for its public page
 	// (GET /public/events/{slug})
 	GetPublicEvent(ctx context.Context, request GetPublicEventRequestObject) (GetPublicEventResponseObject, error)
+	// CreateOrder Order tickets for a published event
+	// (POST /public/events/{slug}/orders)
+	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
+	// GetOrder An order, by the token from the buyer's link
+	// (GET /public/orders/{token})
+	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -4647,6 +4908,65 @@ func (sh *strictHandler) GetPublicEvent(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPublicEventResponseObject); ok {
 		if err := validResponse.VisitGetPublicEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrder operation middleware
+func (sh *strictHandler) CreateOrder(w http.ResponseWriter, r *http.Request, slug string) {
+	var request CreateOrderRequestObject
+
+	request.Slug = slug
+
+	var body CreateOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateOrder(ctx, request.(CreateOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrderResponseObject); ok {
+		if err := validResponse.VisitCreateOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrder operation middleware
+func (sh *strictHandler) GetOrder(w http.ResponseWriter, r *http.Request, token string) {
+	var request GetOrderRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrder(ctx, request.(GetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
+		if err := validResponse.VisitGetOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

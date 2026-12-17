@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The cookie jar, redirects and revalidation of Next, as plain objects.
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined) }),
 }));
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: () => {},
   redirect: (url: string) => {
     throw new Redirect(url);
   },
@@ -21,6 +23,7 @@ class Redirect extends Error {
 
 const {
   acceptInvitation,
+  deleteTicketType,
   deleteVenue,
   inviteMember,
   publishEvent,
@@ -222,6 +225,11 @@ describe("members", () => {
     apiAnswers(409, { code: "in_use", message: "…" });
     expect((await deleteVenue({}, form({ lang: "en", organisation: org, venue: venueId }))).error).toBe(
       "An event takes place at this venue, so it can't be deleted.",
+    );
+
+    apiAnswers(409, { code: "has_orders", message: "…" });
+    expect((await deleteTicketType({}, form({ lang: "en", organisation: org, event: eventId, ticket_type: "t1" }))).error).toBe(
+      "Orders include this ticket type, so it can't be deleted.",
     );
   });
 

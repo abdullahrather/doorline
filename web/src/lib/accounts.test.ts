@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The cookie jar and redirects of next/headers and next/navigation, as plain objects.
 const jar = new Map<string, { value: string; options?: Record<string, unknown> }>();
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
     set: (name: string, value: string, options?: Record<string, unknown>) => jar.set(name, { value, options }),
@@ -10,6 +11,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: () => {},
   redirect: (url: string) => {
     throw new Redirect(url);
   },

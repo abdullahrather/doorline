@@ -55,13 +55,15 @@ func run(log *slog.Logger) error {
 	}
 
 	api := &httpapi.Server{
-		DB:         db,
-		Redis:      redisPinger{rdb},
-		Mail:       mail.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom},
-		LoginLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
-		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
-		WebURL:     cfg.WebURL,
-		Log:        log,
+		DB:             db,
+		Redis:          redisPinger{rdb},
+		Mail:           mail.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom},
+		LoginLimit:     ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
+		EmailLimit:     ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
+		OrderLimit:     ratelimit.Limiter{Redis: rdb, Limit: 20, Window: 15 * time.Minute},
+		TrustedProxies: cfg.TrustedProxies,
+		WebURL:         cfg.WebURL,
+		Log:            log,
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

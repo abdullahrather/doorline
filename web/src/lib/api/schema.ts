@@ -475,6 +475,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/events/{slug}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order tickets for a published event
+         * @description Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once. In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than its per-order limit), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
+         */
+        post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/orders/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An order, by the token from the buyer's link */
+        get: operations["getOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -680,8 +717,11 @@ export interface components {
             /** Format: date-time */
             sales_end?: string;
         };
-        /** @enum {string} */
-        SalesStatus: "not_started" | "on_sale" | "ended";
+        /**
+         * @description `sold_out` when every ticket is sold or held for an order.
+         * @enum {string}
+         */
+        SalesStatus: "not_started" | "on_sale" | "sold_out" | "ended";
         PublicEvent: {
             slug: string;
             name: string;
@@ -695,6 +735,58 @@ export interface components {
             organisation_name: string;
             venue: components["schemas"]["PublicVenue"];
             ticket_types: components["schemas"]["PublicTicketType"][];
+        };
+        OrderInput: {
+            email: string;
+            name: string;
+            locale?: components["schemas"]["Locale"];
+            /** @description At most one entry per ticket type. */
+            items: {
+                /** Format: uuid */
+                ticket_type_id: string;
+                quantity: number;
+            }[];
+        };
+        /**
+         * @description `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+         * @enum {string}
+         */
+        OrderStatus: "pending" | "expired" | "confirmed";
+        Order: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["OrderStatus"];
+            email: string;
+            name: string;
+            currency: string;
+            /** Format: int64 */
+            total_minor: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+            event: {
+                slug: string;
+                name: string;
+                /** Format: date-time */
+                starts_at: string;
+                /** Format: date-time */
+                ends_at: string;
+                time_zone: string;
+            };
+            items: {
+                /** Format: uuid */
+                ticket_type_id: string;
+                name: string;
+                quantity: number;
+                /** Format: int64 */
+                price_minor: number;
+            }[];
+        };
+        CreatedOrder: {
+            /** @description For the link to the order; keep it secret. */
+            token: string;
+            order: components["schemas"]["Order"];
         };
         PublicEventSummary: {
             slug: string;
@@ -1667,6 +1759,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Orders include this ticket type, so it stays (`code`: `has_orders`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listPublicEvents: {
@@ -1707,6 +1808,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicEvent"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            /** @description The order, with the token for the buyer's link. The token is shown only here. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOrder"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    getOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
                 };
             };
             404: components["responses"]["NotFound"];

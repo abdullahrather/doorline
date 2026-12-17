@@ -132,6 +132,7 @@ func eventOrderOut(o db.Order, items []db.ListOrderItemsRow, promoCode *string) 
 	out := EventOrder{
 		Id: o.ID, Status: orderStatus(o, time.Now()), Email: o.Email, Name: o.Name, Currency: o.Currency,
 		TotalMinor: o.TotalMinor, DiscountMinor: o.DiscountMinor, PromoCode: promoCode, RefundedMinor: o.RefundedMinor, CreatedAt: o.CreatedAt,
+		TaxMinor: o.TaxMinor, TaxRatePpm: int(o.TaxRatePpm), TaxIncluded: o.TaxIncluded,
 	}
 	for _, item := range items {
 		out.Items = append(out.Items, struct {

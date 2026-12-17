@@ -1060,6 +1060,11 @@ components:
         ends_at: { type: string, format: date-time, description: 'After `starts_at`, at most 31 days later.' }
         time_zone: { type: string, description: 'IANA time zone the event''s times are shown in, such as Europe/Berlin.' }
         currency: { type: string, description: 'ISO 4217 code, such as EUR. Every ticket type is priced in it.' }
+        tax_rate_ppm:
+          type: integer
+          description: >-
+            The tax on the tickets in millionths, from 0 (none, the default) to 500000: 70000 is 7 %.
+            In the US and Canada it is added at checkout; elsewhere ticket prices include it.
 
     EventStatus:
       type: string
@@ -1067,7 +1072,7 @@ components:
 
     Event:
       type: object
-      required: [id, slug, status, venue_id, name, description, starts_at, ends_at, time_zone, currency]
+      required: [id, slug, status, venue_id, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string, description: 'The public page is /events/<slug>. It doesn''t change when the name does.' }
@@ -1079,6 +1084,7 @@ components:
         ends_at: { type: string, format: date-time }
         time_zone: { type: string }
         currency: { type: string }
+        tax_rate_ppm: { type: integer }
 
     EventDetail:
       allOf:
@@ -1123,7 +1129,7 @@ components:
 
     PublicEvent:
       type: object
-      required: [slug, name, description, starts_at, ends_at, time_zone, currency, organisation_name, venue, ticket_types]
+      required: [slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, tax_included, organisation_name, venue, ticket_types]
       properties:
         slug: { type: string }
         name: { type: string }
@@ -1132,6 +1138,8 @@ components:
         ends_at: { type: string, format: date-time }
         time_zone: { type: string }
         currency: { type: string }
+        tax_rate_ppm: { type: integer, description: 'The tax in millionths; 0 for none.' }
+        tax_included: { type: boolean, description: 'Whether ticket prices include the tax; if not, it is added at checkout.' }
         organisation_name: { type: string }
         venue: { $ref: '#/components/schemas/PublicVenue' }
         ticket_types: { type: array, items: { $ref: '#/components/schemas/PublicTicketType' } }
@@ -1170,7 +1178,7 @@ components:
 
     Order:
       type: object
-      required: [id, status, email, name, currency, total_minor, discount_minor, refunded_minor, expires_at, created_at, event, items]
+      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1180,18 +1188,22 @@ components:
         total_minor: { type: integer, format: int64 }
         discount_minor: { type: integer, format: int64, description: 'Taken off by the promo code; total_minor is after it.' }
         promo_code: { type: string }
+        tax_minor: { type: integer, format: int64, description: 'The tax in total_minor, whether the prices included it or it was added.' }
+        tax_rate_ppm: { type: integer }
+        tax_included: { type: boolean }
         refunded_minor: { type: integer, format: int64, description: How much of the payment went back. }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         event:
           type: object
-          required: [slug, name, starts_at, ends_at, time_zone]
+          required: [slug, name, starts_at, ends_at, time_zone, country]
           properties:
             slug: { type: string }
             name: { type: string }
             starts_at: { type: string, format: date-time }
             ends_at: { type: string, format: date-time }
             time_zone: { type: string }
+            country: { type: string, description: "The venue's country, which names the tax." }
         items:
           type: array
           items:
@@ -1205,7 +1217,7 @@ components:
 
     EventOrder:
       type: object
-      required: [id, status, email, name, currency, total_minor, discount_minor, refunded_minor, created_at, items]
+      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, created_at, items]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1215,6 +1227,9 @@ components:
         total_minor: { type: integer, format: int64 }
         discount_minor: { type: integer, format: int64, description: 'Taken off by the promo code; total_minor is after it.' }
         promo_code: { type: string }
+        tax_minor: { type: integer, format: int64, description: 'The tax in total_minor, whether the prices included it or it was added.' }
+        tax_rate_ppm: { type: integer }
+        tax_included: { type: boolean }
         refunded_minor: { type: integer, format: int64, description: How much of the payment went back. }
         created_at: { type: string, format: date-time }
         items:

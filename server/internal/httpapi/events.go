@@ -210,7 +210,7 @@ func (s *Server) CreateEvent(ctx context.Context, request CreateEventRequestObje
 	for attempt := 0; ; attempt++ {
 		event, err = s.queries().CreateEvent(ctx, db.CreateEventParams{
 			OrganisationID: m.Organisation.ID, VenueID: in.VenueId, Slug: newSlug(in.Name), Name: in.Name, Description: *in.Description,
-			StartsAt: in.StartsAt, EndsAt: in.EndsAt, TimeZone: in.TimeZone, Currency: in.Currency,
+			StartsAt: in.StartsAt, EndsAt: in.EndsAt, TimeZone: in.TimeZone, Currency: in.Currency, TaxRatePpm: int32(*in.TaxRatePpm),
 		})
 		if !isUniqueViolation(err) || attempt == 2 {
 			break
@@ -242,7 +242,7 @@ func (s *Server) UpdateEvent(ctx context.Context, request UpdateEventRequestObje
 	}
 	event, err := s.queries().UpdateEvent(ctx, db.UpdateEventParams{
 		OrganisationID: m.Organisation.ID, ID: request.EventId, VenueID: in.VenueId, Name: in.Name, Description: *in.Description,
-		StartsAt: in.StartsAt, EndsAt: in.EndsAt, TimeZone: in.TimeZone, Currency: in.Currency,
+		StartsAt: in.StartsAt, EndsAt: in.EndsAt, TimeZone: in.TimeZone, Currency: in.Currency, TaxRatePpm: int32(*in.TaxRatePpm),
 	})
 	if isNoRows(err) {
 		return UpdateEvent404JSONResponse{notFound()}, nil
@@ -360,6 +360,13 @@ func (s *Server) eventInput(ctx context.Context, organisationID uuid.UUID, in Ev
 	if !validCurrency(in.Currency) {
 		fields["currency"] = "invalid"
 	}
+	if in.TaxRatePpm == nil {
+		none := 0
+		in.TaxRatePpm = &none
+	}
+	if *in.TaxRatePpm < 0 || *in.TaxRatePpm > maxTaxRatePpm {
+		fields["tax_rate_ppm"] = "out_of_range"
+	}
 	if _, err := s.queries().GetVenue(ctx, db.GetVenueParams{OrganisationID: organisationID, ID: in.VenueId}); isNoRows(err) {
 		fields["venue_id"] = "not_found"
 	} else if err != nil {
@@ -379,7 +386,7 @@ func (s *Server) eventDetail(ctx context.Context, event db.Event) (EventDetail, 
 func withTicketTypes(e Event, ticketTypes []db.TicketType) EventDetail {
 	detail := EventDetail{
 		Id: e.Id, Slug: e.Slug, Status: e.Status, VenueId: e.VenueId, Name: e.Name, Description: e.Description,
-		StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency,
+		StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency, TaxRatePpm: e.TaxRatePpm,
 		TicketTypes: make([]TicketType, 0, len(ticketTypes)),
 	}
 	for _, t := range ticketTypes {
@@ -395,7 +402,7 @@ func apiEvent(e db.Event) Event {
 	}
 	return Event{
 		Id: e.ID, Slug: e.Slug, Status: status, VenueId: e.VenueID, Name: e.Name, Description: e.Description,
-		StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency,
+		StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency, TaxRatePpm: int(e.TaxRatePpm),
 	}
 }
 
@@ -591,6 +598,7 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 	out := GetPublicEvent200JSONResponse{
 		Slug: e.Slug, Name: e.Name, Description: e.Description, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
 		TimeZone: e.TimeZone, Currency: e.Currency, OrganisationName: row.OrganisationName,
+		TaxRatePpm: int(e.TaxRatePpm), TaxIncluded: !taxAdded(v.Country),
 		Venue:       PublicVenue{Name: v.Name, Address: v.Address, City: v.City, Country: v.Country},
 		TicketTypes: make([]PublicTicketType, 0, len(ticketTypes)),
 	}

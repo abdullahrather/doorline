@@ -770,6 +770,8 @@ export interface components {
             time_zone: string;
             /** @description ISO 4217 code, such as EUR. Every ticket type is priced in it. */
             currency: string;
+            /** @description The tax on the tickets in millionths, from 0 (none, the default) to 500000: 70000 is 7 %. In the US and Canada it is added at checkout; elsewhere ticket prices include it. */
+            tax_rate_ppm?: number;
         };
         /** @enum {string} */
         EventStatus: "draft" | "published";
@@ -789,6 +791,7 @@ export interface components {
             ends_at: string;
             time_zone: string;
             currency: string;
+            tax_rate_ppm: number;
         };
         EventDetail: components["schemas"]["Event"] & {
             ticket_types: components["schemas"]["TicketType"][];
@@ -847,6 +850,10 @@ export interface components {
             ends_at: string;
             time_zone: string;
             currency: string;
+            /** @description The tax in millionths; 0 for none. */
+            tax_rate_ppm: number;
+            /** @description Whether ticket prices include the tax; if not, it is added at checkout. */
+            tax_included: boolean;
             organisation_name: string;
             venue: components["schemas"]["PublicVenue"];
             ticket_types: components["schemas"]["PublicTicketType"][];
@@ -890,6 +897,13 @@ export interface components {
             promo_code?: string;
             /**
              * Format: int64
+             * @description The tax in total_minor, whether the prices included it or it was added.
+             */
+            tax_minor: number;
+            tax_rate_ppm: number;
+            tax_included: boolean;
+            /**
+             * Format: int64
              * @description How much of the payment went back.
              */
             refunded_minor: number;
@@ -905,6 +919,8 @@ export interface components {
                 /** Format: date-time */
                 ends_at: string;
                 time_zone: string;
+                /** @description The venue's country, which names the tax. */
+                country: string;
             };
             items: {
                 /** Format: uuid */
@@ -930,6 +946,13 @@ export interface components {
              */
             discount_minor: number;
             promo_code?: string;
+            /**
+             * Format: int64
+             * @description The tax in total_minor, whether the prices included it or it was added.
+             */
+            tax_minor: number;
+            tax_rate_ppm: number;
+            tax_included: boolean;
             /**
              * Format: int64
              * @description How much of the payment went back.

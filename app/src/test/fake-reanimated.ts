@@ -3,9 +3,12 @@
 // import is the module itself.
 import { View } from 'react-native';
 
-const animation = { delay: () => animation, duration: () => animation };
+const animation = { delay: () => animation, duration: () => animation, springify: () => animation, damping: () => animation };
 
 export default { View };
 export { View };
+export const FadeIn = animation;
 export const FadeInDown = animation;
 export const FadeInUp = animation;
+export const ZoomIn = animation;
+export const useReducedMotion = () => false;

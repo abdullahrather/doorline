@@ -1,0 +1,204 @@
+import * as Haptics from 'expo-haptics';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+
+import { files } from '../test/fake-file-system';
+import { publicKey, sign } from '../test/codes';
+
+const mockStore = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async (key: string) => mockStore.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => void mockStore.set(key, value)),
+  deleteItemAsync: jest.fn(async (key: string) => void mockStore.delete(key)),
+}));
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: 'en' }] }));
+jest.mock('expo-device', () => ({ deviceName: 'Door phone', modelName: 'Pixel 9' }));
+jest.mock('expo-file-system', () => jest.requireActual('../test/fake-file-system'));
+Object.assign(jest.requireMock('react-native-reanimated'), jest.requireActual('../test/fake-reanimated'));
+let mockUuids = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mockUuids).padStart(12, '0')}` }));
+jest.mock('expo-haptics', () => ({
+  notificationAsync: jest.fn(async () => undefined),
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+}));
+const mockCamera: { props?: { onBarcodeScanned?: (scan: { data: string }) => void }; granted: boolean; request: jest.Mock } = {
+  granted: true,
+  request: jest.fn(),
+};
+jest.mock('expo-camera', () => {
+  const { createElement } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  return {
+    CameraView: (props: { onBarcodeScanned?: (scan: { data: string }) => void }) => {
+      mockCamera.props = props;
+      return createElement(View, { testID: 'camera' });
+    },
+    useCameraPermissions: () => [{ granted: mockCamera.granted }, mockCamera.request],
+  };
+});
+
+const mira = { id: '0193', email: 'mira@example.com', name: 'Mira', locale: 'en', email_verified: true };
+const org = '01a283f6-0000-7000-8000-00000000000a';
+const ev = '01a283f6-33d5-77ce-9470-ad7c60ec72ab';
+const standing = '01a283f6-0000-7000-8000-000000000001';
+const guest = { id: '01a28605-0000-7000-8000-000000000001', ticket_type_id: standing, version: 1, status: 'valid', holder: 'Ada Lindqvist' };
+const event = (id: string, name: string, status: string, ends: string) => ({
+  id,
+  slug: name.toLowerCase(),
+  status,
+  venue_id: '01a2',
+  name,
+  description: '',
+  starts_at: '2027-07-01T17:00:00Z',
+  ends_at: ends,
+  time_zone: 'Europe/Berlin',
+  currency: 'EUR',
+  tax_rate_ppm: 0,
+});
+const list = {
+  event: event(ev, 'Harbour Lights', 'published', '2027-07-01T23:00:00Z'),
+  ticket_key: { algorithm: 'Ed25519', public_key: publicKey },
+  ticket_types: [{ id: standing, name: 'Standing' }],
+  entrances: [],
+  tickets: [guest],
+  check_ins: [],
+  cursor: 0,
+};
+const code = sign({ id: guest.id, eventId: ev, ticketTypeId: standing, version: 1 });
+const doorPath = `/organisations/${org}/events/${ev}/door`;
+
+type Answer = [number, unknown?] | null | ((body: any) => [number, unknown?]);
+let sent: { path: string; body: any }[];
+
+/** Answers each API path; null fails as with no connection, a function answers from the body sent. */
+function api(answers: Record<string, Answer>) {
+  globalThis.fetch = jest.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    const text = await request.text();
+    const body = text ? JSON.parse(text) : undefined;
+    sent.push({ path, body });
+    const answer = answers[path];
+    if (answer === null) throw new TypeError('Network request failed');
+    const [status, out] = typeof answer === 'function' ? answer(body) : (answer ?? [500]);
+    return new Response(out === undefined ? null : JSON.stringify(out), { status, headers: { 'Content-Type': 'application/json' } });
+  }) as jest.Mock;
+}
+
+/** The server's answer to a sync: every scan checks its ticket in. */
+const syncAnswer = (body: any): [number, unknown] => {
+  const checkIns = body.scans.map((s: any) => ({ ticket_id: s.ticket_id, scan_id: s.id, device_id: body.device_id, scanned_at: s.scanned_at }));
+  return [200, { results: checkIns.map((c: any) => ({ scan_id: c.scan_id, result: 'checked_in', check_in: c })), check_ins: checkIns, cursor: body.cursor + checkIns.length }];
+};
+
+const scan = (data: string) => act(async () => mockCamera.props!.onBarcodeScanned!({ data }));
+const savedDoor = () => JSON.parse(files.get(`file:///documents/doorline-door-${ev}.json`) ?? 'null');
+
+beforeEach(() => {
+  mockStore.clear();
+  files.clear();
+  sent = [];
+  mockUuids = 0;
+  mockCamera.granted = true;
+  mockCamera.props = undefined;
+  jest.clearAllMocks();
+  mockStore.set('doorline.session', 'stored-token');
+});
+
+test('door staff pick an event and scan: in, then already used, and a forged code is refused', async () => {
+  api({
+    '/me': [200, mira],
+    '/me/tickets': [200, []],
+    '/organisations': [200, [{ id: org, name: 'Night Owl Concerts', role: 'door_staff' }]],
+    [`/organisations/${org}/events`]: [
+      200,
+      [
+        event(ev, 'Harbour Lights', 'published', '2027-07-01T23:00:00Z'),
+        event('01a283f6-0000-7000-8000-0000000000d1', 'Draft Night', 'draft', '2027-08-01T23:00:00Z'),
+        event('01a283f6-0000-7000-8000-0000000000d2', 'Last Winter', 'published', '2020-01-01T23:00:00Z'),
+      ],
+    ],
+    [doorPath]: [200, list],
+    [`${doorPath}/scans`]: syncAnswer,
+  });
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('link', { name: 'Scan tickets' }));
+  expect(await screen.findByText('Harbour Lights')).toBeOnTheScreen();
+  expect(screen.queryByText('Draft Night')).toBeNull();
+  expect(screen.queryByText('Last Winter')).toBeNull();
+  await fireEvent.press(screen.getByRole('link', { name: /Harbour Lights/ }));
+
+  expect(await screen.findByTestId('camera')).toBeOnTheScreen();
+  expect(screen.getByText(/Online · 0 in/)).toBeOnTheScreen();
+  await scan(code);
+  expect(screen.getByText('Come in')).toBeOnTheScreen();
+  expect(screen.getByText('Ada Lindqvist')).toBeOnTheScreen();
+  expect(screen.getByText('Standing')).toBeOnTheScreen();
+  expect(Haptics.notificationAsync).toHaveBeenLastCalledWith('success');
+  await waitFor(() => expect(sent.filter((s) => s.path === `${doorPath}/scans` && s.body.scans.length === 1)).toHaveLength(1));
+  await waitFor(() => expect(savedDoor().pending).toEqual([]));
+
+  // The green screen goes by itself; the same code seen again at once is ignored, later it is used.
+  await act(async () => jest.advanceTimersByTime(1600));
+  expect(screen.queryByText('Come in')).toBeNull();
+  await scan(code);
+  expect(screen.queryByText('Already used')).toBeNull();
+  await act(async () => jest.advanceTimersByTime(2600));
+  await scan(code);
+  expect(screen.getByText('Already used')).toBeOnTheScreen();
+  expect(screen.getByText(/Checked in at \d\d:\d\d, on this phone/)).toBeOnTheScreen();
+  expect(Haptics.notificationAsync).toHaveBeenLastCalledWith('error');
+
+  // A problem stays until tapped.
+  await act(async () => jest.advanceTimersByTime(5000));
+  await fireEvent.press(screen.getByRole('button', { name: /Already used/ }));
+  await scan(sign({ id: guest.id, eventId: ev, ticketTypeId: standing, version: 1 }, true));
+  expect(screen.getByText('Not valid')).toBeOnTheScreen();
+  expect(screen.getByText('This code isn’t a Doorline ticket.')).toBeOnTheScreen();
+});
+
+test('with no signal, the list on the phone checks tickets and the scans wait to be sent', async () => {
+  files.set('file:///documents/doorline-saved.json', JSON.stringify({ user: mira, doors: [ev], deviceId: 'phone-a' }));
+  files.set(
+    `file:///documents/doorline-door-${ev}.json`,
+    JSON.stringify({ organisationId: org, list, checkIns: {}, pending: [], cursor: 0, syncedAt: '2027-07-01T16:00:00Z' }),
+  );
+  api({ '/me': null, '/me/tickets': null, '/organisations': null, [doorPath]: null, [`${doorPath}/scans`]: null });
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('link', { name: 'Scan tickets' }));
+  expect(await screen.findByText('No connection. These events are on this phone.')).toBeOnTheScreen();
+  await fireEvent.press(await screen.findByRole('link', { name: /Harbour Lights/ }));
+  expect(await screen.findByText(/Offline · 0 in/)).toBeOnTheScreen();
+
+  await scan(code);
+  expect(screen.getByText('Come in')).toBeOnTheScreen();
+  expect(await screen.findByText(/Offline · 1 in · 1 to send/)).toBeOnTheScreen();
+  await waitFor(() => expect(savedDoor().pending).toHaveLength(1));
+
+  // The signal comes back: the next sync sends the scan.
+  api({ [`${doorPath}/scans`]: syncAnswer, [doorPath]: [200, list] });
+  await act(async () => jest.advanceTimersByTime(10_000));
+  await waitFor(() => expect(savedDoor().pending).toEqual([]));
+  expect(await screen.findByText(/Online · 1 in/)).toBeOnTheScreen();
+});
+
+test('asks for the camera before scanning', async () => {
+  mockCamera.granted = false;
+  api({ '/me': [200, mira], '/me/tickets': [200, []], '/organisations': [200, []], [doorPath]: [200, list], [`${doorPath}/scans`]: syncAnswer });
+  await renderRouter('./src/app', { initialUrl: `/door/${ev}?organisation=${org}` });
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Allow the camera' }));
+  expect(mockCamera.request).toHaveBeenCalled();
+  expect(screen.queryByTestId('camera')).toBeNull();
+});
+
+test('signing out forgets the door lists', async () => {
+  files.set('file:///documents/doorline-saved.json', JSON.stringify({ user: mira, doors: [ev] }));
+  files.set(`file:///documents/doorline-door-${ev}.json`, JSON.stringify({ organisationId: org, list, checkIns: {}, pending: [], cursor: 0, syncedAt: '' }));
+  api({ '/me': [200, mira], '/me/tickets': [200, []], '/organisations': [200, []], '/auth/logout': [204] });
+  await renderRouter('./src/app');
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+  expect(files.size).toBe(0);
+});

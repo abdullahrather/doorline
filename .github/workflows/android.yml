@@ -114,9 +114,10 @@ jobs:
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
           "$apksigner" verify --print-certs "$apk" | grep -m1 "DN:" | tee "$RUNNER_TEMP/signer.txt"
           if [ "$SIGNED" = true ]; then grep -q "DN: CN=Doorline$" "$RUNNER_TEMP/signer.txt"; fi
-          # The most the APK may weigh, in MB, about 10 % above its size when the budget was set.
+          # The most the APK may weigh, in MB, about 10 % above its size when the budget was set
+          # (76.5 MB with the door scanner: the camera and ML Kit barcode scanning for each ABI).
           # A bigger one fails the build; raise it on purpose, not by accident.
-          budget=66
+          budget=84
           size=$(wc -c < "$apk")
           echo "$(basename "$apk"): $(awk "BEGIN { printf \"%.1f\", $size / 1000000 }") MB of $budget MB"
           if [ "$size" -gt $(( budget * 1000000 )) ]; then

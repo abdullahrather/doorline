@@ -48,7 +48,7 @@ export function FormPage({
 }
 
 /** A ticket with a code that a scanner line sweeps, then marks valid. Decoration only. */
-function TicketArt() {
+export function TicketArt() {
   // A fixed pattern, so the server and the browser draw the same code.
   const cells = "111000111101000101111000111000010000011011001000010110111000010101001010111010111".split("");
   return (

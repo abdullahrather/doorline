@@ -11,6 +11,7 @@ import {
   createOrganisation,
   inviteMember,
   publishEvent,
+  refundOrder,
   removeMember,
   renameOrganisation,
   saveEvent,
@@ -509,6 +510,55 @@ export function AcceptInvitationForm({ t, lang, token }: Common & { token: strin
       <Hidden fields={{ lang, token }} />
       <Message state={state} />
       <Submit pending={pending}>{t.invitation.submit}</Submit>
+    </form>
+  );
+}
+
+export function RefundForm({
+  t,
+  lang,
+  organisation,
+  event,
+  order,
+  currency,
+  left,
+  leftText,
+}: Common & {
+  organisation: string;
+  event: string;
+  order: string;
+  currency: string;
+  /** What is left to refund, in the major unit, such as "40.00". */
+  left: string;
+  /** The same, as the visitor's language writes it. */
+  leftText: string;
+}) {
+  const [state, action, pending] = useActionState(refundOrder, {});
+  const o = t.dashboard.orders;
+  return (
+    <form
+      action={action}
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={(e) => {
+        if (!window.confirm(o.confirm)) e.preventDefault();
+      }}
+    >
+      <Hidden fields={{ lang, organisation, event, order, currency }} />
+      <Field
+        form={`refund-${order}`}
+        name="amount"
+        label={o.amount}
+        state={state}
+        initial={left}
+        inputMode="decimal"
+        hint={o.amountHint.replace("{left}", leftText)}
+      />
+      <Message state={state} />
+      <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`self-start ${buttonClass("danger")}`}>
+        {pending && <Spinner />}
+        {o.refund}
+      </button>
     </form>
   );
 }

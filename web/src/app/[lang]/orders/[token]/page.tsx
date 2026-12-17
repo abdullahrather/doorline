@@ -232,6 +232,12 @@ function Summary({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order
           {order.total_minor === 0 ? t.home.free : price(order.total_minor)}
         </span>
       </div>
+      {order.refunded_minor > 0 && (
+        <div className="-mt-2 flex items-baseline justify-between text-sm text-muted">
+          <span>{t.order.refundedAmount}</span>
+          <span className="tabular-nums">−{price(order.refunded_minor)}</span>
+        </div>
+      )}
       <p className="text-sm text-muted">{order.email}</p>
     </aside>
   );

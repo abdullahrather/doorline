@@ -13,6 +13,7 @@ export type Event = components["schemas"]["Event"];
 export type EventDetail = components["schemas"]["EventDetail"];
 export type TicketType = components["schemas"]["TicketType"];
 export type Role = components["schemas"]["Role"];
+export type EventOrder = components["schemas"]["EventOrder"];
 
 // What the dashboard pages read. Each call happens once per request, however many parts of the
 // page ask. Without a session the visitor signs in first and comes back here.
@@ -101,6 +102,19 @@ export const event = cache(async (lang: Locale, organisationId: string, eventId:
     lang,
     back,
     await api.GET("/organisations/{organisationId}/events/{eventId}", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
+/** The event's confirmed and refunded orders, newest first. */
+export const eventOrders = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/orders", {
       headers: await headers(lang, back),
       params: { path: { organisationId, eventId } },
     }),

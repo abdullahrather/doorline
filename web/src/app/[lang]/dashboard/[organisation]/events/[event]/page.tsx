@@ -4,26 +4,29 @@ import type { Locale } from "@/i18n/locales";
 import {
   canManage,
   event as getEvent,
+  eventOrders as getEventOrders,
   organisation as getOrganisation,
   venues as getVenues,
   type EventDetail,
+  type EventOrder,
   type TicketType,
 } from "@/lib/dashboard";
 import { formatPrice, fromMinor } from "@/lib/money";
 import { deleteEvent, deleteTicketType } from "@/lib/organisers";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
-import { ActionButton, EventForm, PublishForm, TicketTypeForm } from "../../../forms";
-import { Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
+import { ActionButton, EventForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
+import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues] = await Promise.all([
+  const [organisation, event, venues, orders] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
+    getEventOrders(lang, organisationId, eventId),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -109,6 +112,10 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
         )}
       </Section>
 
+      {(event.status === "published" || orders.length > 0) && (
+        <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
+      )}
+
       {manage && (
         <Section title={t.dashboard.events.details}>
           <div className="max-w-xl">
@@ -177,4 +184,102 @@ function TicketTypeSummary({
       <p className="text-sm text-muted">{tt.sales.replace("{start}", start).replace("{end}", end)}</p>
     </div>
   );
+}
+
+const orderLimit = 500;
+
+function Orders({
+  t,
+  lang,
+  event,
+  orders,
+  manage,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  event: EventDetail;
+  orders: EventOrder[];
+  manage: boolean;
+  ids: { lang: Locale; organisation: string; event: string };
+}) {
+  const o = t.dashboard.orders;
+  const price = (minor: number) => formatPrice(minor, event.currency, lang);
+  const sold = orders
+    .filter((order) => order.status === "confirmed")
+    .reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.quantity, 0), 0);
+  const refunded = orders.reduce((sum, order) => sum + order.refunded_minor, 0);
+  const revenue = orders.reduce((sum, order) => sum + order.total_minor, 0) - refunded;
+  return (
+    <Section title={o.title}>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {[
+          [o.sold, sold.toLocaleString(lang)],
+          [o.revenue, price(revenue)],
+          [o.refunded, price(refunded)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex flex-col gap-1 rounded-xl bg-surface-2 p-4">
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className="font-display text-2xl font-bold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {orders.length === 0 ? (
+        <p className="text-muted">{o.none}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {orders.map((order) => {
+            const left = order.total_minor - order.refunded_minor;
+            return (
+              <li key={order.id} className="flex flex-col gap-3 py-4 first:pt-0">
+                <div className="flex flex-wrap items-start gap-4">
+                  <Avatar name={order.name} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-medium">{order.name}</span>
+                    <span className="truncate text-sm text-muted">{order.email}</span>
+                    <span className="text-sm text-muted">
+                      {order.items.map((item) => `${item.quantity} × ${item.name}`).join(" · ")} ·{" "}
+                      {formatWhen(order.created_at, event.time_zone, lang)}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span className={`font-display font-bold tabular-nums ${order.status === "refunded" ? "text-muted line-through" : ""}`}>
+                      {price(order.total_minor)}
+                    </span>
+                    <OrderBadge t={t} order={order} price={price} />
+                  </div>
+                </div>
+                {manage && order.status === "confirmed" && left > 0 && (
+                  <div className="pl-14">
+                    <Disclosure label={o.refund}>
+                      <div className="max-w-sm">
+                        <RefundForm
+                          t={t}
+                          lang={lang}
+                          organisation={ids.organisation}
+                          event={ids.event}
+                          order={order.id}
+                          currency={event.currency}
+                          left={fromMinor(left, event.currency)}
+                          leftText={price(left)}
+                        />
+                      </div>
+                    </Disclosure>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {orders.length >= orderLimit && <p className="text-sm text-muted">{o.newest}</p>}
+    </Section>
+  );
+}
+
+function OrderBadge({ t, order, price }: { t: Dictionary; order: EventOrder; price: (minor: number) => string }) {
+  const status = t.dashboard.orders.status;
+  if (order.status === "refunded") return <Badge>{status.refunded}</Badge>;
+  if (order.refunded_minor > 0) return <Badge>{status.partly.replace("{amount}", price(order.refunded_minor))}</Badge>;
+  return <Badge tone="success">{order.total_minor === 0 ? status.free : status.paid}</Badge>;
 }

@@ -372,3 +372,23 @@ export async function deleteTicketType(_: FormState, form: FormData): Promise<Fo
   changed();
   return { done: true };
 }
+
+export async function refundOrder(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["amount"]);
+  const amount = toMinor(entered.amount, text(form, "currency"));
+  if (!amount) return { fields: { amount: reason(t, "amount_minor", "out_of_range") }, values: entered };
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event"), orderId: text(form, "order") } },
+      body: { amount_minor: amount },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered, { amount_minor: "amount" });
+  changed();
+  return { done: true };
+}

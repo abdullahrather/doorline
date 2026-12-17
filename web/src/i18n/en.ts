@@ -41,6 +41,7 @@ const en = {
     "price_minor.out_of_range": "Enter a price such as 12.50, or 0 for free tickets.",
     "quantity.out_of_range": "From 1 to 1,000,000.",
     "max_per_order.out_of_range": "From 1 to 100.",
+    "amount_minor.out_of_range": "Enter an amount above 0, up to what is left.",
   },
   errors: {
     generic: "Something went wrong. Please try again.",
@@ -115,6 +116,7 @@ const en = {
     title: "Your order",
     number: "Order {id}",
     total: "Total",
+    refundedAmount: "Refunded",
     pay: {
       title: "Complete your order",
       heldFor: "Tickets held for",
@@ -136,7 +138,7 @@ const en = {
     },
     refunded: {
       title: "Payment returned",
-      intro: "Your payment arrived after the hold ran out and the tickets had gone, so the money was sent back.",
+      intro: "All of your payment was sent back, so your tickets are cancelled.",
     },
     toEvent: "Event page",
   },
@@ -198,6 +200,8 @@ const en = {
       already_member: "This person is a member already.",
       in_use: "An event takes place at this venue, so it can't be deleted.",
       has_orders: "Orders include this ticket type, so it can't be deleted.",
+      not_refundable: "There is nothing left to refund on this order.",
+      payments_unavailable: "This server takes no payments, so it can't refund either.",
       published: "Published events can't be deleted.",
       time_zone: "Choose the time zone first.",
     },
@@ -216,6 +220,19 @@ const en = {
       publishIntro: "Publishing puts the event's page online. Published events can still be changed but not deleted.",
       deleteDraft: "Delete this draft",
       back: "All events",
+    },
+    orders: {
+      title: "Orders",
+      none: "No orders yet. They appear here as soon as people get tickets.",
+      sold: "Tickets sold",
+      revenue: "Revenue",
+      refunded: "Refunded",
+      newest: "Showing the newest 500 orders.",
+      status: { paid: "Paid", free: "Free", refunded: "Refunded", partly: "{amount} refunded" },
+      refund: "Refund",
+      amount: "Amount to refund",
+      amountHint: "Up to {left}. Refunding all of it cancels the tickets.",
+      confirm: "Send this money back to the buyer? This can't be undone.",
     },
     ticketTypes: {
       title: "Ticket types",

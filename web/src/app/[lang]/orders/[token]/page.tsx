@@ -13,6 +13,7 @@ import { localeOf } from "../../locale";
 import { buttonClass, linkClass } from "../../styles";
 import OrderLoading from "./loading";
 import { Confirming, HoldTimer, PaymentForm } from "./pay";
+import { SendTicket } from "./send-ticket";
 import { TicketPass } from "./ticket";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/orders/[token]">): Promise<Metadata> {
@@ -178,7 +179,11 @@ function Confirmed({ t, lang, order, token }: { t: Dictionary; lang: Locale; ord
           </div>
           <ul className="flex flex-wrap justify-center gap-6">
             {order.tickets.map((ticket, i) => (
-              <li key={ticket.id} className="animate-reveal" style={{ animationDelay: `${200 + Math.min(i, 8) * 140}ms` }}>
+              <li
+                key={ticket.id}
+                className="flex animate-reveal flex-col items-center gap-2"
+                style={{ animationDelay: `${200 + Math.min(i, 8) * 140}ms` }}
+              >
                 <TicketPass
                   event={order.event.name}
                   when={when}
@@ -187,9 +192,23 @@ function Confirmed({ t, lang, order, token }: { t: Dictionary; lang: Locale; ord
                   code={ticket.code}
                   codeLabel={of(t.order.tickets.qr, i)}
                 />
+                <SendTicket t={t} lang={lang} token={token} ticket={ticket.id} />
               </li>
             ))}
           </ul>
+          {order.sent_tickets.length > 0 && (
+            <section className="flex w-full max-w-xl animate-enter flex-col gap-2 rounded-2xl border border-white/15 bg-white/5 p-4 text-left backdrop-blur-sm">
+              <h2 className="text-xs font-medium tracking-wide text-white/60 uppercase">{t.transfer.sentTitle}</h2>
+              <ul className="flex flex-col divide-y divide-white/10">
+                {order.sent_tickets.map((sent) => (
+                  <li key={sent.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                    <span className="font-medium">{sent.name}</span>
+                    <span className="truncate text-white/70">{t.transfer.sentTo.replace("{email}", sent.sent_to)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p className="max-w-md text-sm text-white/75">{t.order.tickets.atDoor}</p>
           <div className="flex flex-wrap justify-center gap-3">
             <a

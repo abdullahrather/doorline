@@ -129,7 +129,7 @@ test('door staff pick an event and scan: in, then already used, and a forged cod
   await fireEvent.press(screen.getByRole('link', { name: /Harbour Lights/ }));
 
   expect(await screen.findByTestId('camera')).toBeOnTheScreen();
-  expect(screen.getByText(/Online · 0 in/)).toBeOnTheScreen();
+  expect(screen.getByText(/Online · 0 of 1 in/)).toBeOnTheScreen();
   await scan(code);
   expect(screen.getByText('Come in')).toBeOnTheScreen();
   expect(screen.getByText('Ada Lindqvist')).toBeOnTheScreen();
@@ -169,18 +169,18 @@ test('with no signal, the list on the phone checks tickets and the scans wait to
   await fireEvent.press(await screen.findByRole('link', { name: 'Scan tickets' }));
   expect(await screen.findByText('No connection. These events are on this phone.')).toBeOnTheScreen();
   await fireEvent.press(await screen.findByRole('link', { name: /Harbour Lights/ }));
-  expect(await screen.findByText(/Offline · 0 in/)).toBeOnTheScreen();
+  expect(await screen.findByText(/Offline · 0 of 1 in/)).toBeOnTheScreen();
 
   await scan(code);
   expect(screen.getByText('Come in')).toBeOnTheScreen();
-  expect(await screen.findByText(/Offline · 1 in · 1 to send/)).toBeOnTheScreen();
+  expect(await screen.findByText(/Offline · 1 of 1 in · 1 to send/)).toBeOnTheScreen();
   await waitFor(() => expect(savedDoor().pending).toHaveLength(1));
 
   // The signal comes back: the next sync sends the scan.
   api({ [`${doorPath}/scans`]: syncAnswer, [doorPath]: [200, list] });
   await act(async () => jest.advanceTimersByTime(10_000));
   await waitFor(() => expect(savedDoor().pending).toEqual([]));
-  expect(await screen.findByText(/Online · 1 in/)).toBeOnTheScreen();
+  expect(await screen.findByText(/Online · 1 of 1 in/)).toBeOnTheScreen();
 });
 
 test('leaving the scanner during its first download stops its syncing', async () => {
@@ -225,4 +225,77 @@ test('signing out forgets the door lists', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
   expect(files.size).toBe(0);
+});
+
+test('an entrance chosen on the phone turns other tickets away, and guests are found by name', async () => {
+  const vip = '01a283f6-0000-7000-8000-000000000002';
+  const lounge = '01a283f6-0000-7000-8000-0000000000e1';
+  const jorg = { id: '01a28605-0000-7000-8000-000000000002', ticket_type_id: vip, version: 1, status: 'valid', holder: 'Jörg Müller' };
+  const withLounge = {
+    ...list,
+    ticket_types: [...list.ticket_types, { id: vip, name: 'VIP' }],
+    entrances: [{ id: lounge, name: 'VIP lounge', ticket_type_ids: [vip] }],
+    tickets: [guest, jorg],
+  };
+  api({ '/me': [200, mira], '/me/tickets': [200, []], '/organisations': [200, []], [doorPath]: [200, withLounge], [`${doorPath}/scans`]: syncAnswer });
+  await renderRouter('./src/app', { initialUrl: `/door/${ev}?organisation=${org}` });
+  expect(await screen.findByTestId('camera')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: /Entrance.*All entrances/ }));
+  await fireEvent.press(screen.getByRole('radio', { name: /VIP lounge/ }));
+  expect(screen.getByRole('button', { name: /Entrance.*VIP lounge/ })).toBeOnTheScreen();
+  await waitFor(() => expect(savedDoor().entranceId).toBe(lounge));
+
+  await scan(code);
+  expect(screen.getByText('Wrong entrance')).toBeOnTheScreen();
+  expect(Haptics.notificationAsync).toHaveBeenLastCalledWith('warning');
+  await fireEvent.press(screen.getByRole('button', { name: /Wrong entrance/ }));
+
+  // Found by name, accents and case aside, and let in at the lounge.
+  await fireEvent.press(screen.getByRole('button', { name: 'Find by name' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'jorg mull');
+  expect(screen.queryByText('Ada Lindqvist')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /Jörg Müller/ }));
+  expect(screen.getByText('Come in')).toBeOnTheScreen();
+  await waitFor(() => expect(sent.find((s) => s.path === `${doorPath}/scans` && s.body.scans.length === 1)?.body.scans[0]).toMatchObject({ ticket_id: jorg.id, entrance_id: lounge }));
+
+  // Afterwards the list shows when they came in.
+  await act(async () => jest.advanceTimersByTime(1600));
+  await fireEvent.press(screen.getByRole('button', { name: 'Find by name' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'müller');
+  expect(screen.getByText(/In at \d\d:\d\d/)).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'nobody');
+  expect(screen.getByText('Nobody on the guest list with that name.')).toBeOnTheScreen();
+});
+
+test('two phones that let the same ticket in offline both show it used once they sync', async () => {
+  // This phone scanned the guest at 18:05 with no signal; another device had scanned them at 18:00.
+  const mine = { id: '00000000-0000-4000-8000-0000000000aa', ticket_id: guest.id, version: 1, scanned_at: '2027-07-01T16:05:00.000Z' };
+  files.set('file:///documents/doorline-saved.json', JSON.stringify({ user: mira, doors: [ev], deviceId: 'phone-a' }));
+  files.set(
+    `file:///documents/doorline-door-${ev}.json`,
+    JSON.stringify({
+      organisationId: org,
+      list,
+      checkIns: { [guest.id]: { ticket_id: guest.id, scan_id: mine.id, device_id: 'phone-a', scanned_at: mine.scanned_at } },
+      pending: [mine],
+      cursor: 0,
+      syncedAt: '',
+    }),
+  );
+  const earlier = { ticket_id: guest.id, scan_id: 'b-1', device_id: 'phone-b', scanned_at: '2027-07-01T16:00:00.000Z' };
+  api({
+    '/me': [200, mira],
+    '/me/tickets': [200, []],
+    '/organisations': [200, []],
+    [doorPath]: [200, { ...list, check_ins: [earlier], cursor: 2 }],
+    [`${doorPath}/scans`]: () => [200, { results: [{ scan_id: mine.id, result: 'already_used', check_in: earlier }], check_ins: [earlier], cursor: 2 }],
+  });
+  await renderRouter('./src/app', { initialUrl: `/door/${ev}?organisation=${org}` });
+
+  await waitFor(() => expect(savedDoor().pending).toEqual([]));
+  expect(savedDoor().checkIns[guest.id]).toEqual(earlier);
+  await scan(code);
+  expect(screen.getByText('Already used')).toBeOnTheScreen();
+  expect(screen.getByText('Checked in at 18:00, on another device')).toBeOnTheScreen();
 });

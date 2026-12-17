@@ -2,12 +2,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Sheet } from '@/components/sheet';
 import { deviceLocale, dictionary, type Dictionary, type Locale } from '@/i18n';
-import type { Door, Verdict } from '@/lib/door';
+import type { DoorTicket } from '@/lib/api/client';
+import { counts, findTickets, type Door, type Verdict } from '@/lib/door';
 import { useDoor } from '@/lib/use-door';
 import { colors, fonts } from '@/theme';
 
@@ -16,21 +18,38 @@ const WELCOME_MS = 1600;
 /** The camera keeps seeing the code just scanned; it is ignored for this long after the result goes. */
 const SAME_CODE_MS = 2500;
 
+/** Whether code is the one just scanned, still in front of the camera; if not, it becomes the last. */
+function seenJustNow(last: { code: string; at: number }, code: string): boolean {
+  const now = Date.now();
+  if (code === last.code && now - last.at < SAME_CODE_MS) return true;
+  last.code = code;
+  last.at = now;
+  return false;
+}
+
 /** The door scanner for one event: camera, the result of each scan, and the sync state. */
 export default function Scanner() {
   const locale = deviceLocale();
   const t = dictionary(locale);
   const { event: eventId, organisation } = useLocalSearchParams<{ event: string; organisation: string }>();
-  const { door, online, gone, deviceId, scan } = useDoor(organisation, eventId);
+  const { door, online, gone, deviceId, scan, letIn, chooseEntrance } = useDoor(organisation, eventId);
   const [permission, requestPermission] = useCameraPermissions();
   const [result, setResult] = useState<Verdict | null>(null);
+  const [sheet, setSheet] = useState<'entrance' | 'find' | null>(null);
   const last = useRef({ code: '', at: 0 });
 
   function scanned(code: string) {
-    if (result || (code === last.current.code && Date.now() - last.current.at < SAME_CODE_MS)) return;
-    const verdict = scan(code);
+    if (result || sheet || seenJustNow(last.current, code)) return;
+    show(scan(code));
+  }
+
+  function found(ticket: DoorTicket) {
+    setSheet(null);
+    show(letIn(ticket));
+  }
+
+  function show(verdict: Verdict | null) {
     if (!verdict) return;
-    last.current = { code, at: Date.now() };
     setResult(verdict);
     void Haptics.notificationAsync(
       verdict.kind === 'in'
@@ -60,7 +79,7 @@ export default function Scanner() {
           style={StyleSheet.absoluteFill}
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={result ? undefined : ({ data }) => scanned(data)}
+          onBarcodeScanned={result || sheet ? undefined : ({ data }) => scanned(data)}
         />
       )}
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
@@ -103,7 +122,32 @@ export default function Scanner() {
             </>
           )}
         </View>
+        {door && !gone && (
+          <View style={styles.bar}>
+            <Pressable accessibilityRole="button" onPress={() => setSheet('entrance')} style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
+              <Text style={styles.chipLabel}>{t.door.entrance}</Text>
+              <Text style={styles.chipText} numberOfLines={1}>
+                {door.list.entrances.find((e) => e.id === door.entranceId)?.name ?? t.door.allEntrances}
+              </Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setSheet('find')} style={({ pressed }) => [styles.find, pressed && styles.pressed]}>
+              <Text style={styles.findText}>{t.door.find}</Text>
+            </Pressable>
+          </View>
+        )}
       </SafeAreaView>
+      {sheet === 'entrance' && door && (
+        <Entrances
+          t={t}
+          door={door}
+          onChoose={(id) => {
+            chooseEntrance(id);
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === 'find' && door && <Find t={t} locale={locale} door={door} onFound={found} onClose={() => setSheet(null)} />}
       {result && door && <Result t={t} locale={locale} door={door} deviceId={deviceId} verdict={result} onNext={next} />}
     </View>
   );
@@ -111,15 +155,94 @@ export default function Scanner() {
 
 function Status({ t, door, online }: { t: Dictionary; door: Door; online: boolean }) {
   const waiting = door.pending.length;
-  const inside = Object.keys(door.checkIns).length;
+  const { inside, tickets } = counts(door);
   return (
     <View style={styles.status} accessibilityRole="text">
       <View style={[styles.dot, { backgroundColor: online ? colors.mint : '#F59E0B' }]} />
       <Text style={styles.statusText}>
-        {online ? t.door.online : t.door.offline_short} · {t.door.checkedIn.replace('{count}', String(inside))}
+        {online ? t.door.online : t.door.offline_short} · {t.door.checkedIn.replace('{count}', String(inside)).replace('{total}', String(tickets))}
         {waiting > 0 ? ` · ${t.door.waiting.replace('{count}', String(waiting))}` : ''}
       </Text>
     </View>
+  );
+}
+
+function Entrances({ t, door, onChoose, onClose }: { t: Dictionary; door: Door; onChoose(id: string | undefined): void; onClose(): void }) {
+  const types = new Map(door.list.ticket_types.map((type) => [type.id, type.name]));
+  const options = [
+    { id: undefined, name: t.door.allEntrances, admits: t.door.admitsAll },
+    ...door.list.entrances.map((e) => ({
+      id: e.id,
+      name: e.name,
+      admits: e.ticket_type_ids.length === 0 ? t.door.admitsAll : e.ticket_type_ids.map((id) => types.get(id)).join(', '),
+    })),
+  ];
+  return (
+    <Sheet title={t.door.entrance} closeLabel={t.door.close} onClose={onClose}>
+      <Text style={styles.sheetNote}>{t.door.entranceHint}</Text>
+      <View style={styles.options} accessibilityRole="radiogroup">
+        {options.map((option) => {
+          const chosen = option.id === door.entranceId;
+          return (
+            <Pressable
+              key={option.id ?? 'all'}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: chosen }}
+              onPress={() => onChoose(option.id)}
+              style={({ pressed }) => [styles.option, chosen && styles.optionChosen, pressed && styles.pressed]}
+            >
+              <View style={[styles.radio, chosen && styles.radioChosen]} />
+              <View style={styles.optionText}>
+                <Text style={styles.optionName}>{option.name}</Text>
+                <Text style={styles.optionMeta}>{option.admits}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Sheet>
+  );
+}
+
+function Find({ t, locale, door, onFound, onClose }: { t: Dictionary; locale: Locale; door: Door; onFound(ticket: DoorTicket): void; onClose(): void }) {
+  const [query, setQuery] = useState('');
+  const matches = findTickets(door, query);
+  const types = new Map(door.list.ticket_types.map((type) => [type.id, type.name]));
+  const time = (at: string) =>
+    new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { timeStyle: 'short', timeZone: door.list.event.time_zone }).format(new Date(at));
+  return (
+    <Sheet title={t.door.find} closeLabel={t.door.close} onClose={onClose}>
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t.door.findHint}
+        placeholderTextColor="rgba(255,255,255,0.45)"
+        accessibilityLabel={t.door.name}
+        autoFocus
+        autoCorrect={false}
+        style={styles.input}
+      />
+      <FlatList
+        data={matches}
+        keyExtractor={(ticket) => ticket.id}
+        keyboardShouldPersistTaps="handled"
+        style={styles.matches}
+        ListEmptyComponent={query.trim() ? <Text style={styles.sheetNote}>{t.door.noMatch}</Text> : undefined}
+        renderItem={({ item }) => {
+          const checkIn = door.checkIns[item.id];
+          const state = item.status === 'cancelled' ? t.door.cancelled : checkIn ? t.door.isIn.replace('{time}', time(checkIn.scanned_at)) : null;
+          return (
+            <Pressable accessibilityRole="button" onPress={() => onFound(item)} style={({ pressed }) => [styles.match, pressed && styles.pressed]}>
+              <View style={styles.optionText}>
+                <Text style={styles.optionName}>{item.holder}</Text>
+                <Text style={styles.optionMeta}>{types.get(item.ticket_type_id)}</Text>
+              </View>
+              {state && <Text style={[styles.state, item.status === 'cancelled' && styles.stateBad]}>{state}</Text>}
+            </Pressable>
+          );
+        }}
+      />
+    </Sheet>
   );
 }
 
@@ -240,6 +363,43 @@ const styles = StyleSheet.create({
   button: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 22, paddingVertical: 14 },
   buttonText: { fontFamily: fonts.textMedium, fontSize: 16, color: colors.onPrimary },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  bar: { flexDirection: 'row', gap: 10, paddingBottom: 12 },
+  chip: { flex: 1, borderRadius: 16, backgroundColor: 'rgba(11,18,32,0.86)', paddingHorizontal: 16, paddingVertical: 10 },
+  chipLabel: { fontFamily: fonts.text, fontSize: 12, color: 'rgba(255,255,255,0.65)' },
+  chipText: { fontFamily: fonts.textMedium, fontSize: 16, color: '#FFFFFF' },
+  find: { borderRadius: 16, backgroundColor: colors.mint, paddingHorizontal: 18, justifyContent: 'center' },
+  findText: { fontFamily: fonts.textMedium, fontSize: 16, color: colors.night },
+  sheetNote: { fontFamily: fonts.text, fontSize: 15, lineHeight: 22, color: 'rgba(255,255,255,0.7)' },
+  options: { gap: 10, paddingBottom: 12 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    padding: 14,
+  },
+  optionChosen: { borderColor: colors.mint, backgroundColor: 'rgba(52,211,153,0.1)' },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' },
+  radioChosen: { borderColor: colors.mint, borderWidth: 7 },
+  optionText: { flex: 1, gap: 2 },
+  optionName: { fontFamily: fonts.textMedium, fontSize: 17, color: '#FFFFFF' },
+  optionMeta: { fontFamily: fonts.text, fontSize: 14, color: 'rgba(255,255,255,0.65)' },
+  input: {
+    fontFamily: fonts.text,
+    fontSize: 17,
+    color: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  matches: { maxHeight: 360 },
+  match: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.15)' },
+  state: { fontFamily: fonts.textMedium, fontSize: 13, color: colors.mint },
+  stateBad: { color: '#FCA5A5' },
   result: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 10 },
   mark: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
   markText: { fontFamily: fonts.display, fontSize: 64, lineHeight: 72 },

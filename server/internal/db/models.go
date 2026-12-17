@@ -68,6 +68,8 @@ type Order struct {
 	PaymentIntentID  *string
 	ReceiptTokenHash []byte
 	RefundedMinor    int64
+	PromoCodeID      *uuid.UUID
+	DiscountMinor    int64
 }
 
 type OrderItem struct {
@@ -81,6 +83,17 @@ type Organisation struct {
 	ID        uuid.UUID
 	Name      string
 	CreatedAt time.Time
+}
+
+type PromoCode struct {
+	ID             uuid.UUID
+	EventID        uuid.UUID
+	Code           string
+	PercentOff     *int32
+	AmountOffMinor *int64
+	MaxUses        *int32
+	EndsAt         *time.Time
+	CreatedAt      time.Time
 }
 
 type Session struct {

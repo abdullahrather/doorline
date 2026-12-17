@@ -105,9 +105,32 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	for id := range wanted {
 		fields[id.String()] = "not_found"
 	}
+	var promo *db.PromoCode
+	var discount int64
+	if in.PromoCode != nil && normalisePromoCode(*in.PromoCode) != "" {
+		// The event's ticket types are locked, so no other order for the event can take its last use meanwhile.
+		p, err := q.GetPromoCodeByCode(ctx, db.GetPromoCodeByCodeParams{EventID: event.ID, Code: normalisePromoCode(*in.PromoCode)})
+		switch {
+		case isNoRows(err) || err == nil && p.EndsAt != nil && !p.EndsAt.After(now):
+			fields["promo_code"] = "not_found"
+		case err != nil:
+			return nil, err
+		default:
+			uses, err := q.CountPromoCodeUses(ctx, &p.ID)
+			if err != nil {
+				return nil, err
+			}
+			if p.MaxUses != nil && uses >= *p.MaxUses {
+				fields["promo_code"] = "used_up"
+			} else {
+				promo, discount = &p, discountFor(p, total)
+			}
+		}
+	}
 	if len(fields) > 0 {
 		return CreateOrder422JSONResponse{invalid(fields)}, nil
 	}
+	total -= discount
 
 	token, hash, err := auth.NewToken()
 	if err != nil {
@@ -115,7 +138,10 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	}
 	params := db.CreateOrderParams{
 		EventID: event.ID, TokenHash: hash, Email: email, Name: name, Locale: string(locale),
-		Currency: event.Currency, TotalMinor: total, Status: "pending", ExpiresAt: now.Add(holdFor),
+		Currency: event.Currency, TotalMinor: total, Status: "pending", ExpiresAt: now.Add(holdFor), DiscountMinor: discount,
+	}
+	if promo != nil {
+		params.PromoCodeID = &promo.ID
 	}
 	// Nothing to pay, so nothing to hold.
 	if total == 0 {
@@ -229,7 +255,14 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event) (Order, e
 	}
 	out := Order{
 		Id: o.ID, Status: orderStatus(o, time.Now()), Email: o.Email, Name: o.Name, Currency: o.Currency,
-		TotalMinor: o.TotalMinor, RefundedMinor: o.RefundedMinor, ExpiresAt: o.ExpiresAt, CreatedAt: o.CreatedAt,
+		TotalMinor: o.TotalMinor, DiscountMinor: o.DiscountMinor, RefundedMinor: o.RefundedMinor, ExpiresAt: o.ExpiresAt, CreatedAt: o.CreatedAt,
+	}
+	if o.PromoCodeID != nil {
+		promo, err := s.queries().GetPromoCode(ctx, *o.PromoCodeID)
+		if err != nil {
+			return Order{}, err
+		}
+		out.PromoCode = &promo.Code
 	}
 	out.Event.Slug, out.Event.Name, out.Event.StartsAt, out.Event.EndsAt, out.Event.TimeZone = e.Slug, e.Name, e.StartsAt, e.EndsAt, e.TimeZone
 	for _, item := range items {

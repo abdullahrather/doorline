@@ -657,6 +657,70 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /organisations/{organisationId}/events/{eventId}/promo-codes:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: listPromoCodes
+      summary: The event's promo codes, newest first, with how often each is used (all members)
+      responses:
+        '200':
+          description: The codes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PromoCode' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Events]
+      operationId: createPromoCode
+      summary: Add a promo code (owners and managers)
+      description: >-
+        Give either `percent_off` or `amount_off_minor`. In `fields`: `code` is `invalid` unless it
+        has 3 to 32 letters, digits or hyphens, and `taken` when the event has it already.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PromoCodeInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromoCode' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - name: promoCodeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Events]
+      operationId: endPromoCode
+      summary: Stop a promo code now (owners and managers)
+      description: Orders that used it keep their discount.
+      responses:
+        '200':
+          description: The code, ended.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromoCode' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /public/events:
     get:
       tags: [Public]
@@ -1079,6 +1143,7 @@ components:
         email: { type: string }
         name: { type: string }
         locale: { $ref: '#/components/schemas/Locale' }
+        promo_code: { type: string, description: 'In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`.' }
         items:
           type: array
           description: At most one entry per ticket type.
@@ -1105,7 +1170,7 @@ components:
 
     Order:
       type: object
-      required: [id, status, email, name, currency, total_minor, refunded_minor, expires_at, created_at, event, items]
+      required: [id, status, email, name, currency, total_minor, discount_minor, refunded_minor, expires_at, created_at, event, items]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1113,6 +1178,8 @@ components:
         name: { type: string }
         currency: { type: string }
         total_minor: { type: integer, format: int64 }
+        discount_minor: { type: integer, format: int64, description: 'Taken off by the promo code; total_minor is after it.' }
+        promo_code: { type: string }
         refunded_minor: { type: integer, format: int64, description: How much of the payment went back. }
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
@@ -1138,7 +1205,7 @@ components:
 
     EventOrder:
       type: object
-      required: [id, status, email, name, currency, total_minor, refunded_minor, created_at, items]
+      required: [id, status, email, name, currency, total_minor, discount_minor, refunded_minor, created_at, items]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1146,6 +1213,8 @@ components:
         name: { type: string }
         currency: { type: string }
         total_minor: { type: integer, format: int64 }
+        discount_minor: { type: integer, format: int64, description: 'Taken off by the promo code; total_minor is after it.' }
+        promo_code: { type: string }
         refunded_minor: { type: integer, format: int64, description: How much of the payment went back. }
         created_at: { type: string, format: date-time }
         items:
@@ -1164,6 +1233,30 @@ components:
       required: [amount_minor]
       properties:
         amount_minor: { type: integer, format: int64 }
+
+    PromoCodeInput:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, description: 'Letters, digits and hyphens; stored in upper case.' }
+        percent_off: { type: integer, description: 1 to 100. }
+        amount_off_minor: { type: integer, format: int64, description: 'Taken off the order, at most down to 0.' }
+        max_uses: { type: integer, description: 'How many orders can use it; none for no limit.' }
+        ends_at: { type: string, format: date-time, description: 'When it stops working; none for never.' }
+
+    PromoCode:
+      type: object
+      required: [id, code, uses, ended, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        percent_off: { type: integer }
+        amount_off_minor: { type: integer, format: int64 }
+        max_uses: { type: integer }
+        ends_at: { type: string, format: date-time }
+        uses: { type: integer, description: Confirmed orders and running holds that use it. }
+        ended: { type: boolean, description: Its end has passed, so buyers can't use it. }
+        created_at: { type: string, format: date-time }
 
     CreatedOrder:
       type: object

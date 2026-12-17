@@ -73,6 +73,12 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 		return nil, err
 	}
 	event, now := row.Event, time.Now()
+	// Checked before the ticket types are locked, so a crowd waiting isn't kept from those let in.
+	if ok, err := s.letIn(ctx, event, in.QueueToken); err != nil {
+		return nil, err
+	} else if !ok {
+		return CreateOrder403JSONResponse{Code: "waiting_room", Message: "Join the waiting room first."}, nil
+	}
 	ticketTypes, err := q.LockTicketTypes(ctx, event.ID)
 	if err != nil {
 		return nil, err

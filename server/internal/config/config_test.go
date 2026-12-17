@@ -35,3 +35,22 @@ func TestStripeNeedsItsWebhookSecret(t *testing.T) {
 		t.Fatalf("FromEnv = %+v, %v", c, err)
 	}
 }
+
+func TestQueueProofBits(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("REDIS_URL", "redis://x")
+	t.Setenv("QUEUE_PROOF_BITS", "")
+	if c, err := FromEnv(); err != nil || c.QueueProofBits != 16 {
+		t.Fatalf("default: %d, %v", c.QueueProofBits, err)
+	}
+	t.Setenv("QUEUE_PROOF_BITS", "4")
+	if c, err := FromEnv(); err != nil || c.QueueProofBits != 4 {
+		t.Fatalf("4: %d, %v", c.QueueProofBits, err)
+	}
+	for _, v := range []string{"-1", "33", "hard"} {
+		t.Setenv("QUEUE_PROOF_BITS", v)
+		if _, err := FromEnv(); err == nil {
+			t.Fatalf("%q was accepted", v)
+		}
+	}
+}

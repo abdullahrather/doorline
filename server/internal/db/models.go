@@ -57,6 +57,7 @@ type Event struct {
 	CreatedAt      time.Time
 	TaxRatePpm     int32
 	TicketKeySeed  []byte
+	AdmitPerMinute *int32
 }
 
 type Invitation struct {

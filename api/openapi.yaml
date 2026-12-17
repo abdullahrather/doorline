@@ -967,9 +967,94 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CreatedOrder' }
+        '403':
+          description: 'The event has a waiting room and `queue_token` isn''t one let in (`code`: `waiting_room`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/TooMany' }
+
+  /public/events/{slug}/queue/challenges:
+    post:
+      tags: [Public]
+      operationId: createQueueChallenge
+      summary: A puzzle to solve before joining an event's waiting room
+      description: >-
+        The buyer's device finds a `nonce` such that the SHA-256 of `challenge` followed by `nonce`
+        starts with `bits` zero bits, then sends both to join. Each challenge works once, within
+        5 minutes. 409 (`code`: `no_waiting_room`) when the event has no waiting room.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '201':
+          description: The challenge.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueChallenge' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NoWaitingRoom' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /public/events/{slug}/queue:
+    post:
+      tags: [Public]
+      operationId: joinQueue
+      summary: Join an event's waiting room
+      description: >-
+        Buyers are let in in the order they join, at the rate the organiser set. Once let in, the
+        token lets the buyer order (`queue_token`) for 15 minutes. `fields.nonce` is `invalid` when
+        the challenge is unknown, used, for another event, or not solved.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QueueJoin' }
+      responses:
+        '201':
+          description: The buyer's place, with the token to check it. The token is shown only here.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueuePlace' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NoWaitingRoom' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /public/events/{slug}/queue/{token}:
+    get:
+      tags: [Public]
+      operationId: getQueuePlace
+      summary: Where a buyer is in an event's waiting room
+      description: 404 when the token is unknown or has run out.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The buyer's place.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NoWaitingRoom' }
 
   /public/orders/{token}:
     get:
@@ -1168,6 +1253,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    NoWaitingRoom:
+      description: 'The event has no waiting room (`code`: `no_waiting_room`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
     Health:
@@ -1338,6 +1428,11 @@ components:
           description: >-
             The tax on the tickets in millionths, from 0 (none, the default) to 500000: 70000 is 7 %.
             In the US and Canada it is added at checkout; elsewhere ticket prices include it.
+        admit_per_minute:
+          type: integer
+          description: >-
+            Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to
+            100,000, are let in to order. No waiting room when empty.
 
     EventStatus:
       type: string
@@ -1358,6 +1453,7 @@ components:
         time_zone: { type: string }
         currency: { type: string }
         tax_rate_ppm: { type: integer }
+        admit_per_minute: { type: integer }
 
     EventDetail:
       allOf:
@@ -1404,7 +1500,7 @@ components:
 
     PublicEvent:
       type: object
-      required: [slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, tax_included, organisation_name, venue, ticket_types]
+      required: [slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, tax_included, waiting_room, organisation_name, venue, ticket_types]
       properties:
         slug: { type: string }
         name: { type: string }
@@ -1415,9 +1511,40 @@ components:
         currency: { type: string }
         tax_rate_ppm: { type: integer, description: 'The tax in millionths; 0 for none.' }
         tax_included: { type: boolean, description: 'Whether ticket prices include the tax; if not, it is added at checkout.' }
+        waiting_room: { type: boolean, description: 'Buyers join the waiting room before they can order.' }
         organisation_name: { type: string }
         venue: { $ref: '#/components/schemas/PublicVenue' }
         ticket_types: { type: array, items: { $ref: '#/components/schemas/PublicTicketType' } }
+
+    QueueChallenge:
+      type: object
+      required: [challenge, bits]
+      properties:
+        challenge: { type: string }
+        bits: { type: integer, description: How many leading zero bits the hash must have. }
+
+    QueueJoin:
+      type: object
+      required: [challenge, nonce]
+      properties:
+        challenge: { type: string }
+        nonce: { type: string, description: 'At most 64 characters.' }
+
+    QueueStatus:
+      type: object
+      required: [admitted, ahead, wait_seconds]
+      properties:
+        admitted: { type: boolean, description: The buyer may order now. }
+        ahead: { type: integer, description: 'How many buyers are let in first; 0 once let in.' }
+        wait_seconds: { type: integer, description: 'About how long until the buyer is let in; 0 once let in.' }
+
+    QueuePlace:
+      allOf:
+        - $ref: '#/components/schemas/QueueStatus'
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string }
 
     OrderInput:
       type: object
@@ -1427,6 +1554,7 @@ components:
         name: { type: string }
         locale: { $ref: '#/components/schemas/Locale' }
         promo_code: { type: string, description: 'In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`.' }
+        queue_token: { type: string, description: 'While the event has a waiting room: the token of a buyer let in.' }
         items:
           type: array
           description: At most one entry per ticket type.

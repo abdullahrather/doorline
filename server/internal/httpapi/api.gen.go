@@ -338,11 +338,12 @@ type Error struct {
 
 // Event defines model for Event.
 type Event struct {
-	Currency    string             `json:"currency"`
-	Description string             `json:"description"`
-	EndsAt      time.Time          `json:"ends_at"`
-	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
+	AdmitPerMinute *int               `json:"admit_per_minute,omitempty"`
+	Currency       string             `json:"currency"`
+	Description    string             `json:"description"`
+	EndsAt         time.Time          `json:"ends_at"`
+	Id             openapi_types.UUID `json:"id"`
+	Name           string             `json:"name"`
 
 	// Slug The public page is /events/<slug>. It doesn't change when the name does.
 	Slug       string             `json:"slug"`
@@ -355,11 +356,12 @@ type Event struct {
 
 // EventDetail defines model for EventDetail.
 type EventDetail struct {
-	Currency    string             `json:"currency"`
-	Description string             `json:"description"`
-	EndsAt      time.Time          `json:"ends_at"`
-	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
+	AdmitPerMinute *int               `json:"admit_per_minute,omitempty"`
+	Currency       string             `json:"currency"`
+	Description    string             `json:"description"`
+	EndsAt         time.Time          `json:"ends_at"`
+	Id             openapi_types.UUID `json:"id"`
+	Name           string             `json:"name"`
 
 	// Slug The public page is /events/<slug>. It doesn't change when the name does.
 	Slug        string             `json:"slug"`
@@ -373,6 +375,9 @@ type EventDetail struct {
 
 // EventInput defines model for EventInput.
 type EventInput struct {
+	// AdmitPerMinute Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to 100,000, are let in to order. No waiting room when empty.
+	AdmitPerMinute *int `json:"admit_per_minute,omitempty"`
+
 	// Currency ISO 4217 code, such as EUR. Every ticket type is priced in it.
 	Currency string `json:"currency"`
 
@@ -592,6 +597,9 @@ type OrderInput struct {
 
 	// PromoCode In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`.
 	PromoCode *string `json:"promo_code,omitempty"`
+
+	// QueueToken While the event has a waiting room: the token of a buyer let in.
+	QueueToken *string `json:"queue_token,omitempty"`
 }
 
 // OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
@@ -678,6 +686,9 @@ type PublicEvent struct {
 	TicketTypes []PublicTicketType `json:"ticket_types"`
 	TimeZone    string             `json:"time_zone"`
 	Venue       PublicVenue        `json:"venue"`
+
+	// WaitingRoom Buyers join the waiting room before they can order.
+	WaitingRoom bool `json:"waiting_room"`
 }
 
 // PublicEventSummary defines model for PublicEventSummary.
@@ -716,6 +727,46 @@ type PublicVenue struct {
 	City    string `json:"city"`
 	Country string `json:"country"`
 	Name    string `json:"name"`
+}
+
+// QueueChallenge defines model for QueueChallenge.
+type QueueChallenge struct {
+	// Bits How many leading zero bits the hash must have.
+	Bits      int    `json:"bits"`
+	Challenge string `json:"challenge"`
+}
+
+// QueueJoin defines model for QueueJoin.
+type QueueJoin struct {
+	Challenge string `json:"challenge"`
+
+	// Nonce At most 64 characters.
+	Nonce string `json:"nonce"`
+}
+
+// QueuePlace defines model for QueuePlace.
+type QueuePlace struct {
+	// Admitted The buyer may order now.
+	Admitted bool `json:"admitted"`
+
+	// Ahead How many buyers are let in first; 0 once let in.
+	Ahead int    `json:"ahead"`
+	Token string `json:"token"`
+
+	// WaitSeconds About how long until the buyer is let in; 0 once let in.
+	WaitSeconds int `json:"wait_seconds"`
+}
+
+// QueueStatus defines model for QueueStatus.
+type QueueStatus struct {
+	// Admitted The buyer may order now.
+	Admitted bool `json:"admitted"`
+
+	// Ahead How many buyers are let in first; 0 once let in.
+	Ahead int `json:"ahead"`
+
+	// WaitSeconds About how long until the buyer is let in; 0 once let in.
+	WaitSeconds int `json:"wait_seconds"`
 }
 
 // RefundInput defines model for RefundInput.
@@ -929,6 +980,9 @@ type Invalid = Error
 // LastOwner defines model for LastOwner.
 type LastOwner = Error
 
+// NoWaitingRoom defines model for NoWaitingRoom.
+type NoWaitingRoom = Error
+
 // NotFound defines model for NotFound.
 type NotFound = Error
 
@@ -1006,6 +1060,9 @@ type UpdateVenueJSONRequestBody = VenueInput
 
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
+
+// JoinQueueJSONRequestBody defines body for JoinQueue for application/json ContentType.
+type JoinQueueJSONRequestBody = QueueJoin
 
 // TransferOrderTicketJSONRequestBody defines body for TransferOrderTicket for application/json ContentType.
 type TransferOrderTicketJSONRequestBody = TransferInput
@@ -1159,6 +1216,15 @@ type ServerInterface interface {
 	// CreateOrder Order tickets for a published event
 	// (POST /public/events/{slug}/orders)
 	CreateOrder(w http.ResponseWriter, r *http.Request, slug string)
+	// JoinQueue Join an event's waiting room
+	// (POST /public/events/{slug}/queue)
+	JoinQueue(w http.ResponseWriter, r *http.Request, slug string)
+	// CreateQueueChallenge A puzzle to solve before joining an event's waiting room
+	// (POST /public/events/{slug}/queue/challenges)
+	CreateQueueChallenge(w http.ResponseWriter, r *http.Request, slug string)
+	// GetQueuePlace Where a buyer is in an event's waiting room
+	// (GET /public/events/{slug}/queue/{token})
+	GetQueuePlace(w http.ResponseWriter, r *http.Request, slug string, token string)
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(w http.ResponseWriter, r *http.Request, token string)
@@ -2535,6 +2601,93 @@ func (siw *ServerInterfaceWrapper) CreateOrder(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// JoinQueue operation middleware
+func (siw *ServerInterfaceWrapper) JoinQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinQueue(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateQueueChallenge operation middleware
+func (siw *ServerInterfaceWrapper) CreateQueueChallenge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateQueueChallenge(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetQueuePlace operation middleware
+func (siw *ServerInterfaceWrapper) GetQueuePlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetQueuePlace(w, r, slug, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrder operation middleware
 func (siw *ServerInterfaceWrapper) GetOrder(w http.ResponseWriter, r *http.Request) {
 
@@ -2842,6 +2995,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/queue/challenges", wrapper.CreateQueueChallenge)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/queue", wrapper.JoinQueue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}/queue/{token}", wrapper.GetQueuePlace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/orders/{token}", wrapper.GetOrder)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/orders/{token}/tickets/{ticketId}/transfer", wrapper.TransferOrderTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/tickets/{token}", wrapper.GetHeldTicket)
@@ -2858,6 +3014,8 @@ type ForbiddenJSONResponse Error
 type InvalidJSONResponse Error
 
 type LastOwnerJSONResponse Error
+
+type NoWaitingRoomJSONResponse Error
 
 type NotFoundJSONResponse Error
 
@@ -5716,6 +5874,20 @@ func (response CreateOrder201JSONResponse) VisitCreateOrderResponse(w http.Respo
 	return err
 }
 
+type CreateOrder403JSONResponse Error
+
+func (response CreateOrder403JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateOrder404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response CreateOrder404JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
@@ -5754,6 +5926,186 @@ func (response CreateOrder429JSONResponse) VisitCreateOrderResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinQueueRequestObject struct {
+	Slug string `json:"slug"`
+	Body *JoinQueueJSONRequestBody
+}
+
+type JoinQueueResponseObject interface {
+	VisitJoinQueueResponse(w http.ResponseWriter) error
+}
+
+type JoinQueue201JSONResponse QueuePlace
+
+func (response JoinQueue201JSONResponse) VisitJoinQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinQueue404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response JoinQueue404JSONResponse) VisitJoinQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinQueue409JSONResponse struct{ NoWaitingRoomJSONResponse }
+
+func (response JoinQueue409JSONResponse) VisitJoinQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoWaitingRoomJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinQueue422JSONResponse struct{ InvalidJSONResponse }
+
+func (response JoinQueue422JSONResponse) VisitJoinQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateQueueChallengeRequestObject struct {
+	Slug string `json:"slug"`
+}
+
+type CreateQueueChallengeResponseObject interface {
+	VisitCreateQueueChallengeResponse(w http.ResponseWriter) error
+}
+
+type CreateQueueChallenge201JSONResponse QueueChallenge
+
+func (response CreateQueueChallenge201JSONResponse) VisitCreateQueueChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateQueueChallenge404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateQueueChallenge404JSONResponse) VisitCreateQueueChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateQueueChallenge409JSONResponse struct{ NoWaitingRoomJSONResponse }
+
+func (response CreateQueueChallenge409JSONResponse) VisitCreateQueueChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoWaitingRoomJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateQueueChallenge429JSONResponse struct{ TooManyJSONResponse }
+
+func (response CreateQueueChallenge429JSONResponse) VisitCreateQueueChallengeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQueuePlaceRequestObject struct {
+	Slug  string `json:"slug"`
+	Token string `json:"token"`
+}
+
+type GetQueuePlaceResponseObject interface {
+	VisitGetQueuePlaceResponse(w http.ResponseWriter) error
+}
+
+type GetQueuePlace200JSONResponse QueueStatus
+
+func (response GetQueuePlace200JSONResponse) VisitGetQueuePlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQueuePlace404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetQueuePlace404JSONResponse) VisitGetQueuePlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQueuePlace409JSONResponse struct{ NoWaitingRoomJSONResponse }
+
+func (response GetQueuePlace409JSONResponse) VisitGetQueuePlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoWaitingRoomJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6193,6 +6545,15 @@ type StrictServerInterface interface {
 	// CreateOrder Order tickets for a published event
 	// (POST /public/events/{slug}/orders)
 	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
+	// JoinQueue Join an event's waiting room
+	// (POST /public/events/{slug}/queue)
+	JoinQueue(ctx context.Context, request JoinQueueRequestObject) (JoinQueueResponseObject, error)
+	// CreateQueueChallenge A puzzle to solve before joining an event's waiting room
+	// (POST /public/events/{slug}/queue/challenges)
+	CreateQueueChallenge(ctx context.Context, request CreateQueueChallengeRequestObject) (CreateQueueChallengeResponseObject, error)
+	// GetQueuePlace Where a buyer is in an event's waiting room
+	// (GET /public/events/{slug}/queue/{token})
+	GetQueuePlace(ctx context.Context, request GetQueuePlaceRequestObject) (GetQueuePlaceResponseObject, error)
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
@@ -7656,6 +8017,92 @@ func (sh *strictHandler) CreateOrder(w http.ResponseWriter, r *http.Request, slu
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateOrderResponseObject); ok {
 		if err := validResponse.VisitCreateOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinQueue operation middleware
+func (sh *strictHandler) JoinQueue(w http.ResponseWriter, r *http.Request, slug string) {
+	var request JoinQueueRequestObject
+
+	request.Slug = slug
+
+	var body JoinQueueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinQueue(ctx, request.(JoinQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinQueueResponseObject); ok {
+		if err := validResponse.VisitJoinQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateQueueChallenge operation middleware
+func (sh *strictHandler) CreateQueueChallenge(w http.ResponseWriter, r *http.Request, slug string) {
+	var request CreateQueueChallengeRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateQueueChallenge(ctx, request.(CreateQueueChallengeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateQueueChallenge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateQueueChallengeResponseObject); ok {
+		if err := validResponse.VisitCreateQueueChallengeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetQueuePlace operation middleware
+func (sh *strictHandler) GetQueuePlace(w http.ResponseWriter, r *http.Request, slug string, token string) {
+	var request GetQueuePlaceRequestObject
+
+	request.Slug = slug
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetQueuePlace(ctx, request.(GetQueuePlaceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetQueuePlace")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetQueuePlaceResponseObject); ok {
+		if err := validResponse.VisitGetQueuePlaceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

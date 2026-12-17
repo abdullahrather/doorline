@@ -512,6 +512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/orders/{token}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start paying for a pending order
+         * @description Gives the Stripe PaymentIntent's client secret, for Stripe's Payment Element. Asking again for the same order gives the same payment. The order is confirmed when Stripe tells the server the payment succeeded, not by this call.
+         */
+        post: operations["startPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -748,10 +768,14 @@ export interface components {
             }[];
         };
         /**
-         * @description `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+         * @description `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
          * @enum {string}
          */
-        OrderStatus: "pending" | "expired" | "confirmed";
+        OrderStatus: "pending" | "expired" | "confirmed" | "refunded";
+        Payment: {
+            /** @description For Stripe.js; it only completes this payment. */
+            client_secret: string;
+        };
         Order: {
             /** Format: uuid */
             id: string;
@@ -1863,6 +1887,47 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    startPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment to complete. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The order is confirmed, refunded, free or its hold ran out (`code`: `not_payable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This server takes no payments: no Stripe key is set (`code`: `payments_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

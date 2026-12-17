@@ -7,7 +7,7 @@ SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE;
 SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
 FROM order_items
 JOIN orders ON orders.id = order_items.order_id
-WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR orders.expires_at > now())
+WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
 GROUP BY order_items.ticket_type_id;
 
 -- name: CreateOrder :one
@@ -31,3 +31,26 @@ FROM order_items
 JOIN ticket_types ON ticket_types.id = order_items.ticket_type_id
 WHERE order_items.order_id = $1
 ORDER BY ticket_types.id;
+
+-- name: SetPaymentIntent :exec
+UPDATE orders SET payment_intent_id = $2 WHERE id = $1;
+
+-- name: LockOrderByPaymentIntent :one
+SELECT * FROM orders WHERE payment_intent_id = $1 FOR UPDATE;
+
+-- name: ConfirmOrder :exec
+UPDATE orders SET status = 'confirmed', confirmed_at = now() WHERE id = $1;
+
+-- name: MarkOrderRefunded :exec
+UPDATE orders SET status = 'refunded' WHERE id = $1;
+
+-- name: TakenTicketsBesides :many
+-- TakenTickets without one order, to see whether that order's tickets are still free.
+SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+WHERE orders.event_id = $1 AND orders.id <> $2 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
+GROUP BY order_items.ticket_type_id;
+
+-- name: RecordStripeEvent :execrows
+INSERT INTO stripe_events (id, type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING;

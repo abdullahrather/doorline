@@ -17,6 +17,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/config"
 	"github.com/abdullahrather/doorline/server/internal/httpapi"
 	"github.com/abdullahrather/doorline/server/internal/mail"
+	"github.com/abdullahrather/doorline/server/internal/payments"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
 	"github.com/abdullahrather/doorline/server/migrations"
 )
@@ -64,6 +65,11 @@ func run(log *slog.Logger) error {
 		TrustedProxies: cfg.TrustedProxies,
 		WebURL:         cfg.WebURL,
 		Log:            log,
+	}
+	if cfg.StripeSecretKey != "" {
+		api.Payments = payments.NewStripe(cfg.StripeSecretKey, cfg.StripeWebhookSecret, "")
+	} else {
+		log.Warn("STRIPE_SECRET_KEY is not set: paid orders can't be paid")
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

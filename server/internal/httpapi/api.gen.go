@@ -93,6 +93,7 @@ const (
 	Confirmed OrderStatus = "confirmed"
 	Expired   OrderStatus = "expired"
 	Pending   OrderStatus = "pending"
+	Refunded  OrderStatus = "refunded"
 )
 
 // Valid indicates whether the value is a known member of the OrderStatus enum.
@@ -103,6 +104,8 @@ func (e OrderStatus) Valid() bool {
 	case Expired:
 		return true
 	case Pending:
+		return true
+	case Refunded:
 		return true
 	default:
 		return false
@@ -303,7 +306,7 @@ type Order struct {
 	} `json:"items"`
 	Name string `json:"name"`
 
-	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
 	Status     OrderStatus `json:"status"`
 	TotalMinor int64       `json:"total_minor"`
 }
@@ -321,7 +324,7 @@ type OrderInput struct {
 	Name   string  `json:"name"`
 }
 
-// OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.
+// OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
 type OrderStatus string
 
 // Organisation defines model for Organisation.
@@ -337,6 +340,12 @@ type Organisation struct {
 type OrganisationInput struct {
 	// Name 1 to 100 characters.
 	Name string `json:"name"`
+}
+
+// Payment defines model for Payment.
+type Payment struct {
+	// ClientSecret For Stripe.js; it only completes this payment.
+	ClientSecret string `json:"client_secret"`
 }
 
 // PendingInvitation defines model for PendingInvitation.
@@ -699,6 +708,9 @@ type ServerInterface interface {
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(w http.ResponseWriter, r *http.Request, token string)
+	// StartPayment Start paying for a pending order
+	// (POST /public/orders/{token}/payment)
+	StartPayment(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1581,6 +1593,32 @@ func (siw *ServerInterfaceWrapper) GetOrder(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// StartPayment operation middleware
+func (siw *ServerInterfaceWrapper) StartPayment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPayment(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1736,6 +1774,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/orders/{token}", wrapper.GetOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/orders/{token}/payment", wrapper.StartPayment)
 
 	return m
 }
@@ -3800,6 +3839,70 @@ func (response GetOrder404JSONResponse) VisitGetOrderResponse(w http.ResponseWri
 	return err
 }
 
+type StartPaymentRequestObject struct {
+	Token string `json:"token"`
+}
+
+type StartPaymentResponseObject interface {
+	VisitStartPaymentResponse(w http.ResponseWriter) error
+}
+
+type StartPayment200JSONResponse Payment
+
+func (response StartPayment200JSONResponse) VisitStartPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPayment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response StartPayment404JSONResponse) VisitStartPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPayment409JSONResponse Error
+
+func (response StartPayment409JSONResponse) VisitStartPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPayment503JSONResponse Error
+
+func (response StartPayment503JSONResponse) VisitStartPaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ForgotPassword Email a link to choose a new password
@@ -3907,6 +4010,9 @@ type StrictServerInterface interface {
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
+	// StartPayment Start paying for a pending order
+	// (POST /public/orders/{token}/payment)
+	StartPayment(ctx context.Context, request StartPaymentRequestObject) (StartPaymentResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -4967,6 +5073,32 @@ func (sh *strictHandler) GetOrder(w http.ResponseWriter, r *http.Request, token 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
 		if err := validResponse.VisitGetOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPayment operation middleware
+func (sh *strictHandler) StartPayment(w http.ResponseWriter, r *http.Request, token string) {
+	var request StartPaymentRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPayment(ctx, request.(StartPaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPaymentResponseObject); ok {
+		if err := validResponse.VisitStartPaymentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

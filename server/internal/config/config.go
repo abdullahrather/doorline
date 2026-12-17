@@ -24,6 +24,10 @@ type Config struct {
 	// TrustedProxies, from TRUSTED_PROXIES, are the addresses whose X-Forwarded-For header is
 	// believed, such as the website's server: comma-separated, as 10.0.0.5 or 172.16.0.0/12.
 	TrustedProxies []netip.Prefix
+	// StripeSecretKey takes payments (a test-mode key takes test payments); without it, paid
+	// orders can't be paid. StripeWebhookSecret checks Stripe's calls to /stripe/webhook.
+	StripeSecretKey     string
+	StripeWebhookSecret string
 }
 
 // FromEnv reads the settings. DATABASE_URL and REDIS_URL are required.
@@ -35,6 +39,9 @@ func FromEnv() (Config, error) {
 		WebURL:      os.Getenv("WEB_URL"),
 		SMTPAddr:    os.Getenv("SMTP_ADDR"),
 		MailFrom:    os.Getenv("MAIL_FROM"),
+
+		StripeSecretKey:     os.Getenv("STRIPE_SECRET_KEY"),
+		StripeWebhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"),
 	}
 	defaults := map[*string]string{
 		&c.Addr:     ":8200",
@@ -61,6 +68,9 @@ func FromEnv() (Config, error) {
 			prefix = netip.PrefixFrom(addr, addr.BitLen())
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+	}
+	if c.StripeSecretKey != "" && c.StripeWebhookSecret == "" {
+		return c, fmt.Errorf("STRIPE_WEBHOOK_SECRET is not set: without it, paid orders would never be confirmed")
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is not set")

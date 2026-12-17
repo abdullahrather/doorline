@@ -53,18 +53,19 @@ type Membership struct {
 }
 
 type Order struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	TokenHash   []byte
-	Email       string
-	Name        string
-	Locale      string
-	Currency    string
-	TotalMinor  int64
-	Status      string
-	ExpiresAt   time.Time
-	ConfirmedAt *time.Time
-	CreatedAt   time.Time
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	TokenHash       []byte
+	Email           string
+	Name            string
+	Locale          string
+	Currency        string
+	TotalMinor      int64
+	Status          string
+	ExpiresAt       time.Time
+	ConfirmedAt     *time.Time
+	CreatedAt       time.Time
+	PaymentIntentID *string
 }
 
 type OrderItem struct {
@@ -86,6 +87,12 @@ type Session struct {
 	DeviceName string
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
+}
+
+type StripeEvent struct {
+	ID         string
+	Type       string
+	ReceivedAt time.Time
 }
 
 type TicketType struct {

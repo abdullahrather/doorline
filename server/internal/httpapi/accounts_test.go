@@ -100,7 +100,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	if err := migrations.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, "TRUNCATE users, sessions, email_tokens, organisations CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE users, sessions, email_tokens, organisations, stripe_events CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 	opts, err := redis.ParseURL(redisURL)

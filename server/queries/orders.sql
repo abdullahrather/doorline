@@ -23,7 +23,7 @@ SELECT sqlc.embed(orders), events.slug AS event_slug, events.name AS event_name,
     events.ends_at AS event_ends_at, events.time_zone AS event_time_zone
 FROM orders
 JOIN events ON events.id = orders.event_id
-WHERE orders.token_hash = $1;
+WHERE orders.token_hash = $1 OR orders.receipt_token_hash = $1;
 
 -- name: ListOrderItems :many
 SELECT order_items.ticket_type_id, ticket_types.name, order_items.quantity, order_items.price_minor
@@ -54,3 +54,15 @@ GROUP BY order_items.ticket_type_id;
 
 -- name: RecordStripeEvent :execrows
 INSERT INTO stripe_events (id, type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING;
+
+-- name: SetReceiptToken :exec
+UPDATE orders SET receipt_token_hash = $2 WHERE id = $1;
+
+-- name: GetOrderForReceipt :one
+-- An order with its event and venue, for the emails about it.
+SELECT sqlc.embed(orders), events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+FROM orders
+JOIN events ON events.id = orders.event_id
+JOIN venues ON venues.id = events.venue_id
+WHERE orders.id = $1;

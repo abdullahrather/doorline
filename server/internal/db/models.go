@@ -53,19 +53,20 @@ type Membership struct {
 }
 
 type Order struct {
-	ID              uuid.UUID
-	EventID         uuid.UUID
-	TokenHash       []byte
-	Email           string
-	Name            string
-	Locale          string
-	Currency        string
-	TotalMinor      int64
-	Status          string
-	ExpiresAt       time.Time
-	ConfirmedAt     *time.Time
-	CreatedAt       time.Time
-	PaymentIntentID *string
+	ID               uuid.UUID
+	EventID          uuid.UUID
+	TokenHash        []byte
+	Email            string
+	Name             string
+	Locale           string
+	Currency         string
+	TotalMinor       int64
+	Status           string
+	ExpiresAt        time.Time
+	ConfirmedAt      *time.Time
+	CreatedAt        time.Time
+	PaymentIntentID  *string
+	ReceiptTokenHash []byte
 }
 
 type OrderItem struct {

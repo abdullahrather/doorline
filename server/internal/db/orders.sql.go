@@ -45,7 +45,7 @@ func (q *Queries) ConfirmOrder(ctx context.Context, id uuid.UUID) error {
 const createOrder = `-- name: CreateOrder :one
 INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id
+RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash
 `
 
 type CreateOrderParams struct {
@@ -89,16 +89,17 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.ConfirmedAt,
 		&i.CreatedAt,
 		&i.PaymentIntentID,
+		&i.ReceiptTokenHash,
 	)
 	return i, err
 }
 
 const getOrderByToken = `-- name: GetOrderByToken :one
-SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
+SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
     events.ends_at AS event_ends_at, events.time_zone AS event_time_zone
 FROM orders
 JOIN events ON events.id = orders.event_id
-WHERE orders.token_hash = $1
+WHERE orders.token_hash = $1 OR orders.receipt_token_hash = $1
 `
 
 type GetOrderByTokenRow struct {
@@ -127,11 +128,60 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 		&i.Order.ConfirmedAt,
 		&i.Order.CreatedAt,
 		&i.Order.PaymentIntentID,
+		&i.Order.ReceiptTokenHash,
 		&i.EventSlug,
 		&i.EventName,
 		&i.EventStartsAt,
 		&i.EventEndsAt,
 		&i.EventTimeZone,
+	)
+	return i, err
+}
+
+const getOrderForReceipt = `-- name: GetOrderForReceipt :one
+SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+FROM orders
+JOIN events ON events.id = orders.event_id
+JOIN venues ON venues.id = events.venue_id
+WHERE orders.id = $1
+`
+
+type GetOrderForReceiptRow struct {
+	Order         Order
+	EventName     string
+	EventStartsAt time.Time
+	EventTimeZone string
+	VenueName     string
+	VenueAddress  string
+	VenueCity     string
+}
+
+// An order with its event and venue, for the emails about it.
+func (q *Queries) GetOrderForReceipt(ctx context.Context, id uuid.UUID) (GetOrderForReceiptRow, error) {
+	row := q.db.QueryRow(ctx, getOrderForReceipt, id)
+	var i GetOrderForReceiptRow
+	err := row.Scan(
+		&i.Order.ID,
+		&i.Order.EventID,
+		&i.Order.TokenHash,
+		&i.Order.Email,
+		&i.Order.Name,
+		&i.Order.Locale,
+		&i.Order.Currency,
+		&i.Order.TotalMinor,
+		&i.Order.Status,
+		&i.Order.ExpiresAt,
+		&i.Order.ConfirmedAt,
+		&i.Order.CreatedAt,
+		&i.Order.PaymentIntentID,
+		&i.Order.ReceiptTokenHash,
+		&i.EventName,
+		&i.EventStartsAt,
+		&i.EventTimeZone,
+		&i.VenueName,
+		&i.VenueAddress,
+		&i.VenueCity,
 	)
 	return i, err
 }
@@ -177,7 +227,7 @@ func (q *Queries) ListOrderItems(ctx context.Context, orderID uuid.UUID) ([]List
 }
 
 const lockOrderByPaymentIntent = `-- name: LockOrderByPaymentIntent :one
-SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id FROM orders WHERE payment_intent_id = $1 FOR UPDATE
+SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash FROM orders WHERE payment_intent_id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID *string) (Order, error) {
@@ -197,6 +247,7 @@ func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID 
 		&i.ConfirmedAt,
 		&i.CreatedAt,
 		&i.PaymentIntentID,
+		&i.ReceiptTokenHash,
 	)
 	return i, err
 }
@@ -274,6 +325,20 @@ type SetPaymentIntentParams struct {
 
 func (q *Queries) SetPaymentIntent(ctx context.Context, arg SetPaymentIntentParams) error {
 	_, err := q.db.Exec(ctx, setPaymentIntent, arg.ID, arg.PaymentIntentID)
+	return err
+}
+
+const setReceiptToken = `-- name: SetReceiptToken :exec
+UPDATE orders SET receipt_token_hash = $2 WHERE id = $1
+`
+
+type SetReceiptTokenParams struct {
+	ID               uuid.UUID
+	ReceiptTokenHash []byte
+}
+
+func (q *Queries) SetReceiptToken(ctx context.Context, arg SetReceiptTokenParams) error {
+	_, err := q.db.Exec(ctx, setReceiptToken, arg.ID, arg.ReceiptTokenHash)
 	return err
 }
 

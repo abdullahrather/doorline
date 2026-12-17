@@ -576,6 +576,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/entrances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /** The event's entrances, oldest first (all members) */
+        get: operations["listEntrances"];
+        put?: never;
+        /**
+         * Add an entrance (owners and managers)
+         * @description In `fields`: `name` is `taken` when the event has an entrance with that name, and `ticket_type_ids` is `invalid` when one of them isn't the event's.
+         */
+        post: operations["createEntrance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/entrances/{entranceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename an entrance and choose the ticket types it admits (owners and managers)
+         * @description The same `fields` as adding one.
+         */
+        put: operations["updateEntrance"];
+        post?: never;
+        /**
+         * Remove an entrance (owners and managers)
+         * @description Check-ins made at it stay, without an entrance.
+         */
+        delete: operations["deleteEntrance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/door": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Everything a door device needs to check tickets with no signal (all members)
+         * @description The key that checks ticket codes, the entrances, every ticket with its current version and status, and the check-ins so far. A code signed for an older version was replaced when the ticket was sent to someone else. Sync scans from `cursor` on.
+         */
+        get: operations["getDoorList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/door/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a device's scans and get the check-ins made since its cursor (all members)
+         * @description Each ticket is checked in once. When two devices scanned the same ticket, the earlier scan wins, even if it arrives later, and the other gets `already_used`. Sending a scan again gives the same result. A time after now counts as now, and a scan at an entrance removed since counts as one at no entrance. In `fields`: `scans` is `too_many` above 500.
+         */
+        post: operations["syncScans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/door/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /** How many valid tickets are checked in, per ticket type and per entrance (all members) */
+        get: operations["getCheckInCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -1111,6 +1229,122 @@ export interface components {
             algorithm: "Ed25519";
             /** @description The 32-byte public key */
             public_key: string;
+        };
+        EntranceInput: {
+            /** @description 1 to 80 characters. */
+            name: string;
+            /** @description The ticket types it admits; none for every ticket. */
+            ticket_type_ids: string[];
+        };
+        Entrance: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The ticket types it admits; none for every ticket. */
+            ticket_type_ids: string[];
+        };
+        DoorTicket: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ticket_type_id: string;
+            /** @description Only a code signed for this version lets someone in. */
+            version: number;
+            /** @enum {string} */
+            status: "valid" | "cancelled";
+            /** @description Who the ticket is for */
+            holder: string;
+        };
+        CheckIn: {
+            /** Format: uuid */
+            ticket_id: string;
+            /**
+             * Format: uuid
+             * @description The scan that checked the ticket in.
+             */
+            scan_id: string;
+            /** Format: uuid */
+            entrance_id?: string;
+            device_id: string;
+            /** Format: date-time */
+            scanned_at: string;
+        };
+        DoorList: {
+            event: components["schemas"]["Event"];
+            ticket_key: components["schemas"]["TicketKey"];
+            ticket_types: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            entrances: components["schemas"]["Entrance"][];
+            tickets: components["schemas"]["DoorTicket"][];
+            check_ins: components["schemas"]["CheckIn"][];
+            /**
+             * Format: int64
+             * @description Where the next sync starts.
+             */
+            cursor: number;
+        };
+        Scan: {
+            /**
+             * Format: uuid
+             * @description Made by the device; the same scan sent again keeps it.
+             */
+            id: string;
+            /** Format: uuid */
+            ticket_id: string;
+            version: number;
+            /** Format: uuid */
+            entrance_id?: string;
+            /** Format: date-time */
+            scanned_at: string;
+        };
+        ScanSync: {
+            /** @description 1 to 100 characters that tell the device apart. */
+            device_id: string;
+            /**
+             * Format: int64
+             * @description The cursor from the last sync or the door list.
+             */
+            cursor: number;
+            scans: components["schemas"]["Scan"][];
+        };
+        ScanResult: {
+            /** Format: uuid */
+            scan_id: string;
+            /**
+             * @description `already_used`: an earlier scan checked the ticket in, given in `check_in`. `wrong_entrance`: the entrance doesn't admit its ticket type. `invalid`: not one of the event's tickets, cancelled, or a code from before it was sent on.
+             * @enum {string}
+             */
+            result: "checked_in" | "already_used" | "wrong_entrance" | "invalid";
+            check_in?: components["schemas"]["CheckIn"];
+        };
+        ScanSyncResult: {
+            results: components["schemas"]["ScanResult"][];
+            /** @description Check-ins that changed after the cursor sent, this device's included. */
+            check_ins: components["schemas"]["CheckIn"][];
+            /** Format: int64 */
+            cursor: number;
+        };
+        CheckInCounts: {
+            /** @description Valid tickets. */
+            tickets: number;
+            checked_in: number;
+            ticket_types: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                tickets: number;
+                checked_in: number;
+            }[];
+            /** @description Every entrance, and one without an id for check-ins with no entrance, if any. */
+            entrances: {
+                /** Format: uuid */
+                id?: string;
+                name?: string;
+                checked_in: number;
+            }[];
         };
         EventOrder: {
             /** Format: uuid */
@@ -2377,6 +2611,199 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listEntrances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entrances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entrance"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createEntrance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntranceInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entrance"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    updateEntrance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntranceInput"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entrance"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteEntrance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                entranceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDoorList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    syncScans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanSync"];
+            };
+        };
+        responses: {
+            /** @description What became of each scan, and the changes since the cursor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanSyncResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getCheckInCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInCounts"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
         };
     };

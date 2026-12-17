@@ -16,6 +16,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for DoorTicketStatus.
+const (
+	DoorTicketStatusCancelled DoorTicketStatus = "cancelled"
+	DoorTicketStatusValid     DoorTicketStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the DoorTicketStatus enum.
+func (e DoorTicketStatus) Valid() bool {
+	switch e {
+	case DoorTicketStatusCancelled:
+		return true
+	case DoorTicketStatusValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EventStatus.
 const (
 	Draft     EventStatus = "draft"
@@ -72,16 +90,16 @@ func (e HealthRedis) Valid() bool {
 
 // Defines values for HeldTicketStatus.
 const (
-	Cancelled HeldTicketStatus = "cancelled"
-	Valid     HeldTicketStatus = "valid"
+	HeldTicketStatusCancelled HeldTicketStatus = "cancelled"
+	HeldTicketStatusValid     HeldTicketStatus = "valid"
 )
 
 // Valid indicates whether the value is a known member of the HeldTicketStatus enum.
 func (e HeldTicketStatus) Valid() bool {
 	switch e {
-	case Cancelled:
+	case HeldTicketStatusCancelled:
 		return true
-	case Valid:
+	case HeldTicketStatusValid:
 		return true
 	default:
 		return false
@@ -175,6 +193,30 @@ func (e SalesStatus) Valid() bool {
 	}
 }
 
+// Defines values for ScanResultResult.
+const (
+	ScanResultResultAlreadyUsed   ScanResultResult = "already_used"
+	ScanResultResultCheckedIn     ScanResultResult = "checked_in"
+	ScanResultResultInvalid       ScanResultResult = "invalid"
+	ScanResultResultWrongEntrance ScanResultResult = "wrong_entrance"
+)
+
+// Valid indicates whether the value is a known member of the ScanResultResult enum.
+func (e ScanResultResult) Valid() bool {
+	switch e {
+	case ScanResultResultAlreadyUsed:
+		return true
+	case ScanResultResultCheckedIn:
+		return true
+	case ScanResultResultInvalid:
+		return true
+	case ScanResultResultWrongEntrance:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketKeyAlgorithm.
 const (
 	Ed25519 TicketKeyAlgorithm = "Ed25519"
@@ -190,6 +232,38 @@ func (e TicketKeyAlgorithm) Valid() bool {
 	}
 }
 
+// CheckIn defines model for CheckIn.
+type CheckIn struct {
+	DeviceId   string              `json:"device_id"`
+	EntranceId *openapi_types.UUID `json:"entrance_id,omitempty"`
+
+	// ScanId The scan that checked the ticket in.
+	ScanId    openapi_types.UUID `json:"scan_id"`
+	ScannedAt time.Time          `json:"scanned_at"`
+	TicketId  openapi_types.UUID `json:"ticket_id"`
+}
+
+// CheckInCounts defines model for CheckInCounts.
+type CheckInCounts struct {
+	CheckedIn int `json:"checked_in"`
+
+	// Entrances Every entrance, and one without an id for check-ins with no entrance, if any.
+	Entrances []struct {
+		CheckedIn int                 `json:"checked_in"`
+		Id        *openapi_types.UUID `json:"id,omitempty"`
+		Name      *string             `json:"name,omitempty"`
+	} `json:"entrances"`
+	TicketTypes []struct {
+		CheckedIn int                `json:"checked_in"`
+		Id        openapi_types.UUID `json:"id"`
+		Name      string             `json:"name"`
+		Tickets   int                `json:"tickets"`
+	} `json:"ticket_types"`
+
+	// Tickets Valid tickets.
+	Tickets int `json:"tickets"`
+}
+
 // CreatedOrder defines model for CreatedOrder.
 type CreatedOrder struct {
 	Order Order `json:"order"`
@@ -198,10 +272,59 @@ type CreatedOrder struct {
 	Token string `json:"token"`
 }
 
+// DoorList defines model for DoorList.
+type DoorList struct {
+	CheckIns []CheckIn `json:"check_ins"`
+
+	// Cursor Where the next sync starts.
+	Cursor      int64      `json:"cursor"`
+	Entrances   []Entrance `json:"entrances"`
+	Event       Event      `json:"event"`
+	TicketKey   TicketKey  `json:"ticket_key"`
+	TicketTypes []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"ticket_types"`
+	Tickets []DoorTicket `json:"tickets"`
+}
+
+// DoorTicket defines model for DoorTicket.
+type DoorTicket struct {
+	// Holder Who the ticket is for
+	Holder       string             `json:"holder"`
+	Id           openapi_types.UUID `json:"id"`
+	Status       DoorTicketStatus   `json:"status"`
+	TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+
+	// Version Only a code signed for this version lets someone in.
+	Version int `json:"version"`
+}
+
+// DoorTicketStatus defines model for DoorTicket.Status.
+type DoorTicketStatus string
+
 // EmailOnly defines model for EmailOnly.
 type EmailOnly struct {
 	// Email An email address.
 	Email string `json:"email"`
+}
+
+// Entrance defines model for Entrance.
+type Entrance struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// TicketTypeIds The ticket types it admits; none for every ticket.
+	TicketTypeIds []openapi_types.UUID `json:"ticket_type_ids"`
+}
+
+// EntranceInput defines model for EntranceInput.
+type EntranceInput struct {
+	// Name 1 to 80 characters.
+	Name string `json:"name"`
+
+	// TicketTypeIds The ticket types it admits; none for every ticket.
+	TicketTypeIds []openapi_types.UUID `json:"ticket_type_ids"`
 }
 
 // Error defines model for Error.
@@ -617,6 +740,47 @@ type RoleInput struct {
 // SalesStatus `sold_out` when every ticket is sold or held for an order.
 type SalesStatus string
 
+// Scan defines model for Scan.
+type Scan struct {
+	EntranceId *openapi_types.UUID `json:"entrance_id,omitempty"`
+
+	// Id Made by the device; the same scan sent again keeps it.
+	Id        openapi_types.UUID `json:"id"`
+	ScannedAt time.Time          `json:"scanned_at"`
+	TicketId  openapi_types.UUID `json:"ticket_id"`
+	Version   int                `json:"version"`
+}
+
+// ScanResult defines model for ScanResult.
+type ScanResult struct {
+	CheckIn *CheckIn `json:"check_in,omitempty"`
+
+	// Result `already_used`: an earlier scan checked the ticket in, given in `check_in`. `wrong_entrance`: the entrance doesn't admit its ticket type. `invalid`: not one of the event's tickets, cancelled, or a code from before it was sent on.
+	Result ScanResultResult   `json:"result"`
+	ScanId openapi_types.UUID `json:"scan_id"`
+}
+
+// ScanResultResult `already_used`: an earlier scan checked the ticket in, given in `check_in`. `wrong_entrance`: the entrance doesn't admit its ticket type. `invalid`: not one of the event's tickets, cancelled, or a code from before it was sent on.
+type ScanResultResult string
+
+// ScanSync defines model for ScanSync.
+type ScanSync struct {
+	// Cursor The cursor from the last sync or the door list.
+	Cursor int64 `json:"cursor"`
+
+	// DeviceId 1 to 100 characters that tell the device apart.
+	DeviceId string `json:"device_id"`
+	Scans    []Scan `json:"scans"`
+}
+
+// ScanSyncResult defines model for ScanSyncResult.
+type ScanSyncResult struct {
+	// CheckIns Check-ins that changed after the cursor sent, this device's included.
+	CheckIns []CheckIn    `json:"check_ins"`
+	Cursor   int64        `json:"cursor"`
+	Results  []ScanResult `json:"results"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -802,6 +966,15 @@ type CreateEventJSONRequestBody = EventInput
 // UpdateEventJSONRequestBody defines body for UpdateEvent for application/json ContentType.
 type UpdateEventJSONRequestBody = EventInput
 
+// SyncScansJSONRequestBody defines body for SyncScans for application/json ContentType.
+type SyncScansJSONRequestBody = ScanSync
+
+// CreateEntranceJSONRequestBody defines body for CreateEntrance for application/json ContentType.
+type CreateEntranceJSONRequestBody = EntranceInput
+
+// UpdateEntranceJSONRequestBody defines body for UpdateEntrance for application/json ContentType.
+type UpdateEntranceJSONRequestBody = EntranceInput
+
 // RefundOrderJSONRequestBody defines body for RefundOrder for application/json ContentType.
 type RefundOrderJSONRequestBody = RefundInput
 
@@ -897,6 +1070,27 @@ type ServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// GetDoorList Everything a door device needs to check tickets with no signal (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/door)
+	GetDoorList(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// GetCheckInCounts How many valid tickets are checked in, per ticket type and per entrance (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/door/counts)
+	GetCheckInCounts(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// SyncScans Send a device's scans and get the check-ins made since its cursor (all members)
+	// (POST /organisations/{organisationId}/events/{eventId}/door/scans)
+	SyncScans(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// ListEntrances The event's entrances, oldest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/entrances)
+	ListEntrances(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// CreateEntrance Add an entrance (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/entrances)
+	CreateEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// DeleteEntrance Remove an entrance (owners and managers)
+	// (DELETE /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
+	DeleteEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, entranceId openapi_types.UUID)
+	// UpdateEntrance Rename an entrance and choose the ticket types it admits (owners and managers)
+	// (PUT /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
+	UpdateEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, entranceId openapi_types.UUID)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -1368,6 +1562,269 @@ func (siw *ServerInterfaceWrapper) UpdateEvent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateEvent(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDoorList operation middleware
+func (siw *ServerInterfaceWrapper) GetDoorList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDoorList(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCheckInCounts operation middleware
+func (siw *ServerInterfaceWrapper) GetCheckInCounts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCheckInCounts(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncScans operation middleware
+func (siw *ServerInterfaceWrapper) SyncScans(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncScans(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEntrances operation middleware
+func (siw *ServerInterfaceWrapper) ListEntrances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEntrances(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEntrance operation middleware
+func (siw *ServerInterfaceWrapper) CreateEntrance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEntrance(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEntrance operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEntrance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "entranceId" -------------
+	var entranceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entranceId", r.PathValue("entranceId"), &entranceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entranceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEntrance(w, r, organisationId, eventId, entranceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateEntrance operation middleware
+func (siw *ServerInterfaceWrapper) UpdateEntrance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "entranceId" -------------
+	var entranceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entranceId", r.PathValue("entranceId"), &entranceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entranceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateEntrance(w, r, organisationId, eventId, entranceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2370,6 +2827,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.ListPromoCodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.CreatePromoCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end", wrapper.EndPromoCode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/entrances", wrapper.ListEntrances)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/entrances", wrapper.CreateEntrance)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/entrances/{entranceId}", wrapper.DeleteEntrance)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/entrances/{entranceId}", wrapper.UpdateEntrance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door", wrapper.GetDoorList)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/scans", wrapper.SyncScans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/counts", wrapper.GetCheckInCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -3400,6 +3864,446 @@ func (response UpdateEvent404JSONResponse) VisitUpdateEventResponse(w http.Respo
 type UpdateEvent422JSONResponse struct{ InvalidJSONResponse }
 
 func (response UpdateEvent422JSONResponse) VisitUpdateEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDoorListRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type GetDoorListResponseObject interface {
+	VisitGetDoorListResponse(w http.ResponseWriter) error
+}
+
+type GetDoorList200JSONResponse DoorList
+
+func (response GetDoorList200JSONResponse) VisitGetDoorListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDoorList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetDoorList401JSONResponse) VisitGetDoorListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDoorList404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetDoorList404JSONResponse) VisitGetDoorListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCheckInCountsRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type GetCheckInCountsResponseObject interface {
+	VisitGetCheckInCountsResponse(w http.ResponseWriter) error
+}
+
+type GetCheckInCounts200JSONResponse CheckInCounts
+
+func (response GetCheckInCounts200JSONResponse) VisitGetCheckInCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCheckInCounts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetCheckInCounts401JSONResponse) VisitGetCheckInCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCheckInCounts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCheckInCounts404JSONResponse) VisitGetCheckInCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncScansRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Body           *SyncScansJSONRequestBody
+}
+
+type SyncScansResponseObject interface {
+	VisitSyncScansResponse(w http.ResponseWriter) error
+}
+
+type SyncScans200JSONResponse ScanSyncResult
+
+func (response SyncScans200JSONResponse) VisitSyncScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncScans401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SyncScans401JSONResponse) VisitSyncScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncScans404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SyncScans404JSONResponse) VisitSyncScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncScans422JSONResponse struct{ InvalidJSONResponse }
+
+func (response SyncScans422JSONResponse) VisitSyncScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntrancesRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListEntrancesResponseObject interface {
+	VisitListEntrancesResponse(w http.ResponseWriter) error
+}
+
+type ListEntrances200JSONResponse []Entrance
+
+func (response ListEntrances200JSONResponse) VisitListEntrancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntrances401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListEntrances401JSONResponse) VisitListEntrancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntrances404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListEntrances404JSONResponse) VisitListEntrancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntranceRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Body           *CreateEntranceJSONRequestBody
+}
+
+type CreateEntranceResponseObject interface {
+	VisitCreateEntranceResponse(w http.ResponseWriter) error
+}
+
+type CreateEntrance201JSONResponse Entrance
+
+func (response CreateEntrance201JSONResponse) VisitCreateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntrance401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateEntrance401JSONResponse) VisitCreateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntrance403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateEntrance403JSONResponse) VisitCreateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntrance404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateEntrance404JSONResponse) VisitCreateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntrance422JSONResponse struct{ InvalidJSONResponse }
+
+func (response CreateEntrance422JSONResponse) VisitCreateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEntranceRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	EventId        EventId            `json:"eventId"`
+	EntranceId     openapi_types.UUID `json:"entranceId"`
+}
+
+type DeleteEntranceResponseObject interface {
+	VisitDeleteEntranceResponse(w http.ResponseWriter) error
+}
+
+type DeleteEntrance204Response struct {
+}
+
+func (response DeleteEntrance204Response) VisitDeleteEntranceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEntrance401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteEntrance401JSONResponse) VisitDeleteEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEntrance403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteEntrance403JSONResponse) VisitDeleteEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEntrance404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteEntrance404JSONResponse) VisitDeleteEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEntranceRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	EventId        EventId            `json:"eventId"`
+	EntranceId     openapi_types.UUID `json:"entranceId"`
+	Body           *UpdateEntranceJSONRequestBody
+}
+
+type UpdateEntranceResponseObject interface {
+	VisitUpdateEntranceResponse(w http.ResponseWriter) error
+}
+
+type UpdateEntrance200JSONResponse Entrance
+
+func (response UpdateEntrance200JSONResponse) VisitUpdateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEntrance401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateEntrance401JSONResponse) VisitUpdateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEntrance403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateEntrance403JSONResponse) VisitUpdateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEntrance404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateEntrance404JSONResponse) VisitUpdateEntranceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEntrance422JSONResponse struct{ InvalidJSONResponse }
+
+func (response UpdateEntrance422JSONResponse) VisitUpdateEntranceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
@@ -5200,6 +6104,27 @@ type StrictServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(ctx context.Context, request UpdateEventRequestObject) (UpdateEventResponseObject, error)
+	// GetDoorList Everything a door device needs to check tickets with no signal (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/door)
+	GetDoorList(ctx context.Context, request GetDoorListRequestObject) (GetDoorListResponseObject, error)
+	// GetCheckInCounts How many valid tickets are checked in, per ticket type and per entrance (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/door/counts)
+	GetCheckInCounts(ctx context.Context, request GetCheckInCountsRequestObject) (GetCheckInCountsResponseObject, error)
+	// SyncScans Send a device's scans and get the check-ins made since its cursor (all members)
+	// (POST /organisations/{organisationId}/events/{eventId}/door/scans)
+	SyncScans(ctx context.Context, request SyncScansRequestObject) (SyncScansResponseObject, error)
+	// ListEntrances The event's entrances, oldest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/entrances)
+	ListEntrances(ctx context.Context, request ListEntrancesRequestObject) (ListEntrancesResponseObject, error)
+	// CreateEntrance Add an entrance (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/entrances)
+	CreateEntrance(ctx context.Context, request CreateEntranceRequestObject) (CreateEntranceResponseObject, error)
+	// DeleteEntrance Remove an entrance (owners and managers)
+	// (DELETE /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
+	DeleteEntrance(ctx context.Context, request DeleteEntranceRequestObject) (DeleteEntranceResponseObject, error)
+	// UpdateEntrance Rename an entrance and choose the ticket types it admits (owners and managers)
+	// (PUT /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
+	UpdateEntrance(ctx context.Context, request UpdateEntranceRequestObject) (UpdateEntranceResponseObject, error)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error)
@@ -5889,6 +6814,218 @@ func (sh *strictHandler) UpdateEvent(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateEventResponseObject); ok {
 		if err := validResponse.VisitUpdateEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDoorList operation middleware
+func (sh *strictHandler) GetDoorList(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request GetDoorListRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDoorList(ctx, request.(GetDoorListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDoorList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDoorListResponseObject); ok {
+		if err := validResponse.VisitGetDoorListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCheckInCounts operation middleware
+func (sh *strictHandler) GetCheckInCounts(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request GetCheckInCountsRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCheckInCounts(ctx, request.(GetCheckInCountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCheckInCounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCheckInCountsResponseObject); ok {
+		if err := validResponse.VisitGetCheckInCountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncScans operation middleware
+func (sh *strictHandler) SyncScans(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request SyncScansRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	var body SyncScansJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SyncScans(ctx, request.(SyncScansRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncScans")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncScansResponseObject); ok {
+		if err := validResponse.VisitSyncScansResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEntrances operation middleware
+func (sh *strictHandler) ListEntrances(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListEntrancesRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEntrances(ctx, request.(ListEntrancesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEntrances")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEntrancesResponseObject); ok {
+		if err := validResponse.VisitListEntrancesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEntrance operation middleware
+func (sh *strictHandler) CreateEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request CreateEntranceRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	var body CreateEntranceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateEntrance(ctx, request.(CreateEntranceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEntrance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEntranceResponseObject); ok {
+		if err := validResponse.VisitCreateEntranceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEntrance operation middleware
+func (sh *strictHandler) DeleteEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, entranceId openapi_types.UUID) {
+	var request DeleteEntranceRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.EntranceId = entranceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteEntrance(ctx, request.(DeleteEntranceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEntrance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEntranceResponseObject); ok {
+		if err := validResponse.VisitDeleteEntranceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateEntrance operation middleware
+func (sh *strictHandler) UpdateEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, entranceId openapi_types.UUID) {
+	var request UpdateEntranceRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.EntranceId = entranceId
+
+	var body UpdateEntranceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateEntrance(ctx, request.(UpdateEntranceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateEntrance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateEntranceResponseObject); ok {
+		if err := validResponse.VisitUpdateEntranceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

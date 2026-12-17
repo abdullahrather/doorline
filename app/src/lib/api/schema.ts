@@ -438,6 +438,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The event's confirmed and refunded orders, newest first (all members)
+         * @description At most 500.
+         */
+        get: operations["listEventOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send part or all of an order's payment back (owners and managers)
+         * @description Once all of it has gone back the order is refunded and its tickets are free again. The buyer is told by email. `amount_minor` is `out_of_range` unless it is at least 1 and at most what is left.
+         */
+        post: operations["refundOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -768,7 +815,7 @@ export interface components {
             }[];
         };
         /**
-         * @description `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
+         * @description `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
          * @enum {string}
          */
         OrderStatus: "pending" | "expired" | "confirmed" | "refunded";
@@ -785,6 +832,11 @@ export interface components {
             currency: string;
             /** Format: int64 */
             total_minor: number;
+            /**
+             * Format: int64
+             * @description How much of the payment went back.
+             */
+            refunded_minor: number;
             /** Format: date-time */
             expires_at: string;
             /** Format: date-time */
@@ -806,6 +858,35 @@ export interface components {
                 /** Format: int64 */
                 price_minor: number;
             }[];
+        };
+        EventOrder: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["OrderStatus"];
+            email: string;
+            name: string;
+            currency: string;
+            /** Format: int64 */
+            total_minor: number;
+            /**
+             * Format: int64
+             * @description How much of the payment went back.
+             */
+            refunded_minor: number;
+            /** Format: date-time */
+            created_at: string;
+            items: {
+                /** Format: uuid */
+                ticket_type_id: string;
+                name: string;
+                quantity: number;
+                /** Format: int64 */
+                price_minor: number;
+            }[];
+        };
+        RefundInput: {
+            /** Format: int64 */
+            amount_minor: number;
         };
         CreatedOrder: {
             /** @description For the link to the order; keep it secret. */
@@ -1785,6 +1866,81 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description Orders include this ticket type, so it stays (`code`: `has_orders`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listEventOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOrder"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    refundOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundInput"];
+            };
+        };
+        responses: {
+            /** @description The order after the refund. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOrder"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The order is not a confirmed, paid order with money left to refund (`code`: `not_refundable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+            /** @description This server takes no payments: no Stripe key is set (`code`: `payments_unavailable`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

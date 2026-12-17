@@ -18,8 +18,8 @@ type Payments interface {
 	Start(ctx context.Context, orderID uuid.UUID, amountMinor int64, currency string) (intentID, clientSecret string, err error)
 	// ClientSecret gives the client secret of a payment started before.
 	ClientSecret(ctx context.Context, intentID string) (string, error)
-	// Refund sends a payment back in full.
-	Refund(ctx context.Context, intentID string) error
+	// Refund sends amount of a payment back; asking again with the same key refunds once.
+	Refund(ctx context.Context, intentID string, amountMinor int64, key string) error
 	// Event reads a webhook call after checking its signature.
 	Event(payload []byte, signature string) (eventID, eventType, intentID string, err error)
 }
@@ -113,7 +113,7 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 	}
 	if !keep {
 		// Paid after the hold ran out, and the tickets went to someone else.
-		if err := s.Payments.Refund(ctx, intentID); err != nil {
+		if err := s.Payments.Refund(ctx, intentID, order.TotalMinor, "refund-"+intentID); err != nil {
 			return err
 		}
 		if err := q.MarkOrderRefunded(ctx, order.ID); err != nil {

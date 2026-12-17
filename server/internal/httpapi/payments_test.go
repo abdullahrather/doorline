@@ -19,8 +19,14 @@ import (
 type fakePayments struct {
 	mu           sync.Mutex
 	started      map[uuid.UUID]int64
-	refunded     []string
+	refunds      []refund
 	refuseRefund bool
+}
+
+type refund struct {
+	intent string
+	amount int64
+	key    string
 }
 
 func (f *fakePayments) Start(_ context.Context, orderID uuid.UUID, amount int64, currency string) (string, string, error) {
@@ -38,13 +44,13 @@ func (f *fakePayments) ClientSecret(_ context.Context, intentID string) (string,
 	return intentID + "_secret_again", nil
 }
 
-func (f *fakePayments) Refund(_ context.Context, intentID string) error {
+func (f *fakePayments) Refund(_ context.Context, intentID string, amount int64, key string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.refuseRefund {
 		return errors.New("stripe is down")
 	}
-	f.refunded = append(f.refunded, intentID)
+	f.refunds = append(f.refunds, refund{intentID, amount, key})
 	return nil
 }
 
@@ -164,8 +170,8 @@ func TestLatePaymentsKeepFreeTicketsOrAreRefunded(t *testing.T) {
 	if status := a.webhook("signed", "evt_late", "payment_intent.succeeded", "pi_"+lateID); status != 204 {
 		t.Fatalf("status = %d", status)
 	}
-	if got := a.expect("GET", "/public/orders/"+lateToken, "", nil, 200); got["status"] != "confirmed" || len(stripe.refunded) != 0 {
-		t.Fatalf("got = %v, refunded = %v", got, stripe.refunded)
+	if got := a.expect("GET", "/public/orders/"+lateToken, "", nil, 200); got["status"] != "confirmed" || len(stripe.refunds) != 0 {
+		t.Fatalf("got = %v, refunds = %v", got, stripe.refunds)
 	}
 
 	// Paid after the hold ran out, and the tickets went to someone else: the money goes back.
@@ -186,8 +192,8 @@ func TestLatePaymentsKeepFreeTicketsOrAreRefunded(t *testing.T) {
 	if err := a.pool.QueryRow(context.Background(), "SELECT status FROM orders WHERE id = $1", slowID).Scan(&status); err != nil || status != "refunded" {
 		t.Fatalf("status = %q, %v", status, err)
 	}
-	if len(stripe.refunded) != 1 || stripe.refunded[0] != "pi_"+slowID {
-		t.Fatalf("refunded = %v", stripe.refunded)
+	if len(stripe.refunds) != 1 || stripe.refunds[0] != (refund{"pi_" + slowID, 5000, "refund-pi_" + slowID}) {
+		t.Fatalf("refunds = %+v", stripe.refunds)
 	}
 	// One email for the refund, none for the attempt that failed.
 	if sent := a.mail.to("bea@example.com"); len(sent) != 1 || sent[0].Subject != "Zahlung für Summer Jazz zurückerstattet" ||

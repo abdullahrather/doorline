@@ -229,7 +229,7 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event) (Order, e
 	}
 	out := Order{
 		Id: o.ID, Status: orderStatus(o, time.Now()), Email: o.Email, Name: o.Name, Currency: o.Currency,
-		TotalMinor: o.TotalMinor, ExpiresAt: o.ExpiresAt, CreatedAt: o.CreatedAt,
+		TotalMinor: o.TotalMinor, RefundedMinor: o.RefundedMinor, ExpiresAt: o.ExpiresAt, CreatedAt: o.CreatedAt,
 	}
 	out.Event.Slug, out.Event.Name, out.Event.StartsAt, out.Event.EndsAt, out.Event.TimeZone = e.Slug, e.Name, e.StartsAt, e.EndsAt, e.TimeZone
 	for _, item := range items {

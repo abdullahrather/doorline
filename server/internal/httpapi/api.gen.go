@@ -235,6 +235,28 @@ type EventInput struct {
 	VenueId openapi_types.UUID `json:"venue_id"`
 }
 
+// EventOrder defines model for EventOrder.
+type EventOrder struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Currency  string             `json:"currency"`
+	Email     string             `json:"email"`
+	Id        openapi_types.UUID `json:"id"`
+	Items     []struct {
+		Name         string             `json:"name"`
+		PriceMinor   int64              `json:"price_minor"`
+		Quantity     int                `json:"quantity"`
+		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+	} `json:"items"`
+	Name string `json:"name"`
+
+	// RefundedMinor How much of the payment went back.
+	RefundedMinor int64 `json:"refunded_minor"`
+
+	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
+	Status     OrderStatus `json:"status"`
+	TotalMinor int64       `json:"total_minor"`
+}
+
 // EventStatus defines model for EventStatus.
 type EventStatus string
 
@@ -306,7 +328,10 @@ type Order struct {
 	} `json:"items"`
 	Name string `json:"name"`
 
-	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
+	// RefundedMinor How much of the payment went back.
+	RefundedMinor int64 `json:"refunded_minor"`
+
+	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
 	Status     OrderStatus `json:"status"`
 	TotalMinor int64       `json:"total_minor"`
 }
@@ -324,7 +349,7 @@ type OrderInput struct {
 	Name   string  `json:"name"`
 }
 
-// OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final, `refunded` was paid after its hold ran out and its tickets were gone, so the payment went back.
+// OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
 type OrderStatus string
 
 // Organisation defines model for Organisation.
@@ -404,6 +429,11 @@ type PublicVenue struct {
 	City    string `json:"city"`
 	Country string `json:"country"`
 	Name    string `json:"name"`
+}
+
+// RefundInput defines model for RefundInput.
+type RefundInput struct {
+	AmountMinor int64 `json:"amount_minor"`
 }
 
 // ResetPassword defines model for ResetPassword.
@@ -580,6 +610,9 @@ type CreateEventJSONRequestBody = EventInput
 // UpdateEventJSONRequestBody defines body for UpdateEvent for application/json ContentType.
 type UpdateEventJSONRequestBody = EventInput
 
+// RefundOrderJSONRequestBody defines body for RefundOrder for application/json ContentType.
+type RefundOrderJSONRequestBody = RefundInput
+
 // CreateTicketTypeJSONRequestBody defines body for CreateTicketType for application/json ContentType.
 type CreateTicketTypeJSONRequestBody = TicketTypeInput
 
@@ -660,6 +693,12 @@ type ServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/orders)
+	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// RefundOrder Send part or all of an order's payment back (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds)
+	RefundOrder(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, orderId openapi_types.UUID)
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -1090,6 +1129,85 @@ func (siw *ServerInterfaceWrapper) UpdateEvent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateEvent(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEventOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListEventOrders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventOrders(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefundOrder operation middleware
+func (siw *ServerInterfaceWrapper) RefundOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", r.PathValue("orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefundOrder(w, r, organisationId, eventId, orderId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1770,6 +1888,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types", wrapper.CreateTicketType)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.DeleteTicketType)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders", wrapper.ListEventOrders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds", wrapper.RefundOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -2769,6 +2889,166 @@ func (response UpdateEvent422JSONResponse) VisitUpdateEventResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventOrdersRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListEventOrdersResponseObject interface {
+	VisitListEventOrdersResponse(w http.ResponseWriter) error
+}
+
+type ListEventOrders200JSONResponse []EventOrder
+
+func (response ListEventOrders200JSONResponse) VisitListEventOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventOrders401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListEventOrders401JSONResponse) VisitListEventOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventOrders404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListEventOrders404JSONResponse) VisitListEventOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrderRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	EventId        EventId            `json:"eventId"`
+	OrderId        openapi_types.UUID `json:"orderId"`
+	Body           *RefundOrderJSONRequestBody
+}
+
+type RefundOrderResponseObject interface {
+	VisitRefundOrderResponse(w http.ResponseWriter) error
+}
+
+type RefundOrder200JSONResponse EventOrder
+
+func (response RefundOrder200JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RefundOrder401JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RefundOrder403JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RefundOrder404JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder409JSONResponse Error
+
+func (response RefundOrder409JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder422JSONResponse struct{ InvalidJSONResponse }
+
+func (response RefundOrder422JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefundOrder503JSONResponse Error
+
+func (response RefundOrder503JSONResponse) VisitRefundOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3962,6 +4242,12 @@ type StrictServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(ctx context.Context, request UpdateEventRequestObject) (UpdateEventResponseObject, error)
+	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/orders)
+	ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error)
+	// RefundOrder Send part or all of an order's payment back (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds)
+	RefundOrder(ctx context.Context, request RefundOrderRequestObject) (RefundOrderResponseObject, error)
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(ctx context.Context, request PublishEventRequestObject) (PublishEventResponseObject, error)
@@ -4600,6 +4886,68 @@ func (sh *strictHandler) UpdateEvent(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateEventResponseObject); ok {
 		if err := validResponse.VisitUpdateEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEventOrders operation middleware
+func (sh *strictHandler) ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListEventOrdersRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEventOrders(ctx, request.(ListEventOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventOrdersResponseObject); ok {
+		if err := validResponse.VisitListEventOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefundOrder operation middleware
+func (sh *strictHandler) RefundOrder(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, orderId openapi_types.UUID) {
+	var request RefundOrderRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.OrderId = orderId
+
+	var body RefundOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefundOrder(ctx, request.(RefundOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefundOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefundOrderResponseObject); ok {
+		if err := validResponse.VisitRefundOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

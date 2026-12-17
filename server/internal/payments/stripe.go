@@ -54,10 +54,10 @@ func (s *Stripe) ClientSecret(ctx context.Context, intentID string) (string, err
 	return intent.ClientSecret, nil
 }
 
-// Refund sends a payment back in full. Asking twice refunds once.
-func (s *Stripe) Refund(ctx context.Context, intentID string) error {
-	params := &stripe.RefundCreateParams{PaymentIntent: stripe.String(intentID)}
-	params.SetIdempotencyKey("refund-" + intentID)
+// Refund sends amount of a payment back. Asking twice with the same key refunds once.
+func (s *Stripe) Refund(ctx context.Context, intentID string, amountMinor int64, key string) error {
+	params := &stripe.RefundCreateParams{PaymentIntent: stripe.String(intentID), Amount: stripe.Int64(amountMinor)}
+	params.SetIdempotencyKey(key)
 	if _, err := s.client.V1Refunds.Create(ctx, params); err != nil {
 		return fmt.Errorf("stripe: refund: %w", err)
 	}

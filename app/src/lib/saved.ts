@@ -3,10 +3,21 @@ import { File, Paths } from 'expo-file-system';
 import type { MyTicket, User } from './api/client';
 
 /** What the app keeps on the phone so tickets open with no connection. */
-export type Saved = { user?: User; tickets?: MyTicket[]; savedAt?: string };
+export type Saved = {
+  user?: User;
+  tickets?: MyTicket[];
+  savedAt?: string;
+  /** Events whose door lists are on the phone. */
+  doors?: string[];
+  /** This phone's name in check-ins. */
+  deviceId?: string;
+};
 
 // In the app's own documents folder, which only the app can read.
 const file = () => new File(Paths.document, 'doorline-saved.json');
+
+/** Where an event's door list is kept. */
+export const doorFile = (eventId: string) => new File(Paths.document, `doorline-door-${eventId}.json`);
 
 export async function loadSaved(): Promise<Saved> {
   try {
@@ -41,11 +52,24 @@ export function save(patch: Saved, asOf = generation): Promise<void> {
   });
 }
 
-/** Forgets everything saved, as signing out should. */
+/** Saves an event's door list, unless what's saved was cleared since asOf. */
+export function saveDoorList(eventId: string, content: string, asOf = generation): Promise<void> {
+  return inTurn(async () => {
+    if (asOf !== generation) return;
+    await doorFile(eventId).write(content);
+    const saved = await loadSaved();
+    const doors = saved.doors ?? [];
+    if (!doors.includes(eventId)) await file().write(JSON.stringify({ ...saved, doors: [...doors, eventId] }));
+  });
+}
+
+/** Forgets everything saved, door lists included, as signing out should. */
 export function clearSaved(): Promise<void> {
   generation++;
   return inTurn(async () => {
-    const f = file();
-    if (f.exists) f.delete();
+    const { doors = [] } = await loadSaved();
+    for (const f of [file(), ...doors.map(doorFile)]) {
+      if (f.exists) f.delete();
+    }
   });
 }

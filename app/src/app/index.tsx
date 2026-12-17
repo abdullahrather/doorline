@@ -8,6 +8,7 @@ import type { MyTicket } from '@/lib/api/client';
 import { formatWhen } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useMyTickets } from '@/lib/tickets';
+import { useCanScan } from '@/lib/use-door';
 import { colors, fonts } from '@/theme';
 
 /** The signed-in person's tickets, soonest event first. They stay on the phone for use offline. */
@@ -16,6 +17,7 @@ export default function MyTickets() {
   const t = dictionary(locale);
   const { user, signOut } = useSession();
   const { tickets, savedAt, offline, refreshing, refresh } = useMyTickets();
+  const canScan = useCanScan();
   const time = savedAt ? new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(savedAt)) : '';
 
   return (
@@ -25,9 +27,22 @@ export default function MyTickets() {
           <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
           <Text style={styles.title}>{t.tickets.title}</Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={signOut} hitSlop={8}>
-          <Text style={styles.signOut}>{t.account.signOut}</Text>
-        </Pressable>
+        <View style={styles.actions}>
+          {canScan && (
+            <Link href="/door" asChild>
+              <Pressable>
+                {({ pressed }) => (
+                  <View style={[styles.scan, pressed && styles.pressed]}>
+                    <Text style={styles.scanText}>{t.door.open}</Text>
+                  </View>
+                )}
+              </Pressable>
+            </Link>
+          )}
+          <Pressable accessibilityRole="button" onPress={signOut} hitSlop={8}>
+            <Text style={styles.signOut}>{t.account.signOut}</Text>
+          </Pressable>
+        </View>
       </View>
       {offline && tickets && (
         <View style={styles.offline} accessibilityRole="alert">
@@ -62,22 +77,26 @@ export default function MyTickets() {
 function Row({ ticket, label, locale }: { ticket: MyTicket; label: string; locale: 'en' | 'de' }) {
   return (
     <Link href={{ pathname: '/tickets/[id]', params: { id: ticket.id } }} asChild>
-      <Pressable accessibilityHint={label} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <View style={styles.stub}>
-          <Text style={styles.stubText}>{ticket.name.slice(0, 1).toUpperCase()}</Text>
-        </View>
-        <View style={styles.rowText}>
-          <Text style={styles.event} numberOfLines={1}>
-            {ticket.event.name}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {ticket.name} · {formatWhen(ticket.event.starts_at, ticket.event.time_zone, locale)}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {ticket.event.venue.name}, {ticket.event.venue.city}
-          </Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
+      <Pressable accessibilityHint={label}>
+        {({ pressed }) => (
+          <View style={[styles.row, pressed && styles.pressed]}>
+            <View style={styles.stub}>
+              <Text style={styles.stubText}>{ticket.name.slice(0, 1).toUpperCase()}</Text>
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.event} numberOfLines={1}>
+                {ticket.event.name}
+              </Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {ticket.name} · {formatWhen(ticket.event.starts_at, ticket.event.time_zone, locale)}
+              </Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {ticket.event.venue.name}, {ticket.event.venue.city}
+              </Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+        )}
       </Pressable>
     </Link>
   );
@@ -89,6 +108,9 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 32, height: 32 },
   title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, letterSpacing: -0.4 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  scan: { backgroundColor: colors.night, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  scanText: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.mint },
   signOut: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary },
   offline: { marginHorizontal: 20, marginBottom: 4, borderRadius: 12, backgroundColor: '#FEF3C7', padding: 12 },
   offlineText: { fontFamily: fonts.text, fontSize: 14, color: '#78350F' },

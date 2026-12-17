@@ -14,3 +14,10 @@ export const webURL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3000'
 
 export type User = components['schemas']['User'];
 export type MyTicket = components['schemas']['MyTicket'];
+export type DoorList = components['schemas']['DoorList'];
+export type DoorTicket = components['schemas']['DoorTicket'];
+export type CheckIn = components['schemas']['CheckIn'];
+export type Scan = components['schemas']['Scan'];
+export type ScanSyncResult = components['schemas']['ScanSyncResult'];
+export type Organisation = components['schemas']['Organisation'];
+export type Event = components['schemas']['Event'];

@@ -26,6 +26,8 @@ function Screens() {
       <Stack.Protected guard={user !== null}>
         <Stack.Screen name="index" />
         <Stack.Screen name="tickets/[id]" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: colors.night } }} />
+        <Stack.Screen name="door/index" options={{ contentStyle: { backgroundColor: colors.night } }} />
+        <Stack.Screen name="door/[event]" options={{ animation: 'fade', contentStyle: { backgroundColor: colors.night } }} />
       </Stack.Protected>
       <Stack.Protected guard={user === null}>
         <Stack.Screen name="sign-in" />

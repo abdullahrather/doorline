@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, type MyTicket } from './api/client';
-import { loadSaved, save } from './saved';
+import { loadSaved, save, savedGeneration } from './saved';
 import { useSession } from './session';
 
 export type Tickets = {
@@ -25,11 +25,12 @@ export function useMyTickets(): Tickets {
 
   const fetchTickets = useCallback(async () => {
     if (!token) return;
+    const asOf = savedGeneration();
     try {
       const { data, response } = await api.GET('/me/tickets', { headers: { Authorization: `Bearer ${token}` } });
       if (data) {
         const savedAt = new Date().toISOString();
-        await save({ tickets: data, savedAt });
+        await save({ tickets: data, savedAt }, asOf);
         return setState({ tickets: data, savedAt, offline: false, refreshing: false });
       }
       if (response.status === 401) return signOut();

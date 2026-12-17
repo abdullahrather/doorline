@@ -116,3 +116,29 @@ test('an expired session met while fetching tickets signs out', async () => {
   await act(async () => undefined);
   expect(mockStore.size).toBe(0);
 });
+
+test('tickets that arrive after signing out are not kept', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = false;
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]], '/auth/logout': [204] });
+  const answer = globalThis.fetch as jest.Mock;
+  globalThis.fetch = jest.fn(async (request: Request) => {
+    if (new URL(request.url).pathname === '/me/tickets') {
+      asked = true;
+      await held;
+    }
+    return answer(request);
+  }) as jest.Mock;
+  await renderRouter('./src/app');
+  await waitFor(() => expect(asked).toBe(true));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+  // Timers are fake here, so the late answer is let through promise by promise.
+  await act(async () => {
+    release();
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+  });
+  expect(files.size).toBe(0);
+});

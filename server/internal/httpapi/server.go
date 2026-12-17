@@ -18,6 +18,7 @@ import (
 
 	"github.com/abdullahrather/doorline/server/internal/db"
 	"github.com/abdullahrather/doorline/server/internal/mail"
+	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
 )
 
@@ -44,6 +45,10 @@ type Server struct {
 	EmailLimit ratelimit.Limiter
 	// Orders per network address.
 	OrderLimit ratelimit.Limiter
+	// Waiting room challenges per network address.
+	QueueLimit ratelimit.Limiter
+	// Queue is the waiting room for events that have one.
+	Queue queue.Room
 	// TrustedProxies are the addresses, such as the website's server, whose X-Forwarded-For
 	// header names the caller they ask for. Anyone else's is ignored.
 	TrustedProxies []netip.Prefix

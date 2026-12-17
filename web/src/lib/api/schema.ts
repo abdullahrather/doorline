@@ -751,6 +751,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/events/{slug}/queue/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A puzzle to solve before joining an event's waiting room
+         * @description The buyer's device finds a `nonce` such that the SHA-256 of `challenge` followed by `nonce` starts with `bits` zero bits, then sends both to join. Each challenge works once, within 5 minutes. 409 (`code`: `no_waiting_room`) when the event has no waiting room.
+         */
+        post: operations["createQueueChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/events/{slug}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join an event's waiting room
+         * @description Buyers are let in in the order they join, at the rate the organiser set. Once let in, the token lets the buyer order (`queue_token`) for 15 minutes. `fields.nonce` is `invalid` when the challenge is unknown, used, for another event, or not solved.
+         */
+        post: operations["joinQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/events/{slug}/queue/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a buyer is in an event's waiting room
+         * @description 404 when the token is unknown or has run out.
+         */
+        get: operations["getQueuePlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/orders/{token}": {
         parameters: {
             query?: never;
@@ -993,6 +1053,8 @@ export interface components {
             currency: string;
             /** @description The tax on the tickets in millionths, from 0 (none, the default) to 500000: 70000 is 7 %. In the US and Canada it is added at checkout; elsewhere ticket prices include it. */
             tax_rate_ppm?: number;
+            /** @description Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to 100,000, are let in to order. No waiting room when empty. */
+            admit_per_minute?: number;
         };
         /** @enum {string} */
         EventStatus: "draft" | "published";
@@ -1013,6 +1075,7 @@ export interface components {
             time_zone: string;
             currency: string;
             tax_rate_ppm: number;
+            admit_per_minute?: number;
         };
         EventDetail: components["schemas"]["Event"] & {
             ticket_types: components["schemas"]["TicketType"][];
@@ -1078,9 +1141,32 @@ export interface components {
             tax_rate_ppm: number;
             /** @description Whether ticket prices include the tax; if not, it is added at checkout. */
             tax_included: boolean;
+            /** @description Buyers join the waiting room before they can order. */
+            waiting_room: boolean;
             organisation_name: string;
             venue: components["schemas"]["PublicVenue"];
             ticket_types: components["schemas"]["PublicTicketType"][];
+        };
+        QueueChallenge: {
+            challenge: string;
+            /** @description How many leading zero bits the hash must have. */
+            bits: number;
+        };
+        QueueJoin: {
+            challenge: string;
+            /** @description At most 64 characters. */
+            nonce: string;
+        };
+        QueueStatus: {
+            /** @description The buyer may order now. */
+            admitted: boolean;
+            /** @description How many buyers are let in first; 0 once let in. */
+            ahead: number;
+            /** @description About how long until the buyer is let in; 0 once let in. */
+            wait_seconds: number;
+        };
+        QueuePlace: components["schemas"]["QueueStatus"] & {
+            token: string;
         };
         OrderInput: {
             email: string;
@@ -1088,6 +1174,8 @@ export interface components {
             locale?: components["schemas"]["Locale"];
             /** @description In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`. */
             promo_code?: string;
+            /** @description While the event has a waiting room: the token of a buyer let in. */
+            queue_token?: string;
             /** @description At most one entry per ticket type. */
             items: {
                 /** Format: uuid */
@@ -1527,6 +1615,15 @@ export interface components {
         };
         /** @description Too many attempts; try again later (`code`: `rate_limited`). */
         TooMany: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The event has no waiting room (`code`: `no_waiting_room`). */
+        NoWaitingRoom: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2878,9 +2975,97 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedOrder"];
                 };
             };
+            /** @description The event has a waiting room and `queue_token` isn't one let in (`code`: `waiting_room`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
             429: components["responses"]["TooMany"];
+        };
+    };
+    createQueueChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueChallenge"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoWaitingRoom"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    joinQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueJoin"];
+            };
+        };
+        responses: {
+            /** @description The buyer's place, with the token to check it. The token is shown only here. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuePlace"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoWaitingRoom"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getQueuePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The buyer's place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueStatus"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoWaitingRoom"];
         };
     };
     getOrder: {

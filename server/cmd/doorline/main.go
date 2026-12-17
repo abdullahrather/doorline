@@ -18,6 +18,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/httpapi"
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/payments"
+	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
 	"github.com/abdullahrather/doorline/server/migrations"
 )
@@ -62,6 +63,8 @@ func run(log *slog.Logger) error {
 		LoginLimit:     ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		EmailLimit:     ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
 		OrderLimit:     ratelimit.Limiter{Redis: rdb, Limit: 20, Window: 15 * time.Minute},
+		QueueLimit:     ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
+		Queue:          queue.Room{Redis: rdb, ProofBits: cfg.QueueProofBits, PassFor: 15 * time.Minute},
 		TrustedProxies: cfg.TrustedProxies,
 		WebURL:         cfg.WebURL,
 		Log:            log,

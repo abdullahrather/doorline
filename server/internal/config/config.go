@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,9 @@ type Config struct {
 	// orders can't be paid. StripeWebhookSecret checks Stripe's calls to /stripe/webhook.
 	StripeSecretKey     string
 	StripeWebhookSecret string
+	// QueueProofBits, from QUEUE_PROOF_BITS, is how hard the puzzle to join a waiting room is:
+	// 16 by default (about 65,000 hashes, a second or two on a phone); lower for load tests.
+	QueueProofBits int
 }
 
 // FromEnv reads the settings. DATABASE_URL and REDIS_URL are required.
@@ -68,6 +72,14 @@ func FromEnv() (Config, error) {
 			prefix = netip.PrefixFrom(addr, addr.BitLen())
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+	}
+	c.QueueProofBits = 16
+	if v := os.Getenv("QUEUE_PROOF_BITS"); v != "" {
+		bits, err := strconv.Atoi(v)
+		if err != nil || bits < 0 || bits > 32 {
+			return c, fmt.Errorf("QUEUE_PROOF_BITS: %q is not a number from 0 to 32", v)
+		}
+		c.QueueProofBits = bits
 	}
 	if c.StripeSecretKey != "" && c.StripeWebhookSecret == "" {
 		return c, fmt.Errorf("STRIPE_WEBHOOK_SECRET is not set: without it, paid orders would never be confirmed")

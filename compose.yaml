@@ -14,6 +14,7 @@ services:
       # Your own Stripe test keys, from .env next to this file; without them paid orders can't be paid.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      QUEUE_PROOF_BITS: ${QUEUE_PROOF_BITS:-16}
     ports:
       - '8200:8200'
     depends_on:

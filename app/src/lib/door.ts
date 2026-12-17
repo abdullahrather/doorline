@@ -67,9 +67,16 @@ export function admit(door: Door, entry: Entry, deviceId: string, now = new Date
   return { ...door, checkIns: { ...door.checkIns, [entry.id]: checkIn }, pending: [...door.pending, scan] };
 }
 
-/** How many people are in, and how many valid tickets there are. */
+/**
+ * How many people are in, and how many valid tickets there are. A ticket let in that the list
+ * doesn't have yet (bought after it came) counts in both; one cancelled after it came in, in neither.
+ */
 export function counts(door: Door): { inside: number; tickets: number } {
-  return { inside: Object.keys(door.checkIns).length, tickets: door.list.tickets.filter((t) => t.status === 'valid').length };
+  const status = new Map(door.list.tickets.map((t) => [t.id, t.status]));
+  const valid = door.list.tickets.filter((t) => t.status === 'valid').length;
+  const ids = Object.keys(door.checkIns);
+  const unlisted = ids.filter((id) => !status.has(id)).length;
+  return { inside: ids.filter((id) => status.get(id) !== 'cancelled').length, tickets: valid + unlisted };
 }
 
 const plain = (text: string) =>

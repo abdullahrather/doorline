@@ -111,6 +111,14 @@ describe('counts', () => {
     expect(counts(door())).toEqual({ inside: 0, tickets: 3 });
     expect(counts(admit(door(), entry(tickets[0]), 'phone-a'))).toEqual({ inside: 1, tickets: 3 });
   });
+
+  it('counts a ticket bought after the list came, and not one cancelled after it came in', () => {
+    const newer = ticket(5);
+    const d = admit(admit(door(), entry(newer), 'phone-a'), entry(tickets[0]), 'phone-a');
+    expect(counts(d)).toEqual({ inside: 2, tickets: 4 });
+    const cancelled = { ...d, list: { ...d.list, tickets: d.list.tickets.map((t) => (t.id === tickets[0].id ? { ...t, status: 'cancelled' as const } : t)) } };
+    expect(counts(cancelled)).toEqual({ inside: 1, tickets: 3 });
+  });
 });
 
 describe('applySync', () => {

@@ -27,6 +27,7 @@ const {
   deleteVenue,
   inviteMember,
   publishEvent,
+  refundOrder,
   removeMember,
   saveEvent,
   saveTicketType,
@@ -280,5 +281,42 @@ describe("acceptInvitation", () => {
     jar.set("doorline_session", "expired");
     apiAnswers(401, { code: "unauthenticated", message: "…" });
     await expect(acceptInvitation({}, form({ lang: "en", token: "a+b" }))).rejects.toEqual(back);
+  });
+});
+
+describe("refundOrder", () => {
+  const orderId = "0193a000-0000-7000-8000-000000000009";
+  const refund = (amount: string, lang = "en") =>
+    form({ lang, organisation: org, event: eventId, order: orderId, currency: "EUR", amount });
+
+  it("sends the amount in minor units and shows the change", async () => {
+    apiAnswers(200, { id: orderId });
+    expect(await refundOrder({}, refund("12,50"))).toEqual({ done: true });
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        path: `/organisations/${org}/events/${eventId}/orders/${orderId}/refunds`,
+        body: { amount_minor: 1250 },
+      }),
+    ]);
+    expect(revalidated.at(-1)).toBe("/[lang]/dashboard layout");
+  });
+
+  it("refuses an amount that isn't one before asking", async () => {
+    apiAnswers(200, {});
+    for (const amount of ["0", "", "abc", "1.234"]) {
+      const state = await refundOrder({}, refund(amount));
+      expect(state.fields).toEqual({ amount: "Enter an amount above 0, up to what is left." });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("puts the API's reasons next to the amount or above the form", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { amount_minor: "out_of_range" } });
+    expect((await refundOrder({}, refund("99", "de"))).fields).toEqual({ amount: "Geben Sie einen Betrag über 0 ein, höchstens den Rest." });
+    apiAnswers(409, { code: "not_refundable", message: "Nothing left." });
+    expect((await refundOrder({}, refund("1"))).error).toBe("There is nothing left to refund on this order.");
+    apiAnswers(503, { code: "payments_unavailable", message: "No payments." });
+    expect((await refundOrder({}, refund("1"))).error).toBe("This server takes no payments, so it can't refund either.");
   });
 });

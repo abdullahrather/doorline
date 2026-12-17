@@ -59,7 +59,7 @@ describe("placeOrder", () => {
   it("asks for a ticket before calling the API", async () => {
     apiAnswers(201, {});
     const state = await placeOrder({}, form({ ...buyer, [`quantity.${standing}`]: "0" }));
-    expect(state.error).toBe("Wähle mindestens ein Ticket.");
+    expect(state.error).toBe("Wählen Sie mindestens ein Ticket.");
     expect(state.values).toEqual({ name: "Lena Vogt", email: "lena@example.com" });
     expect(sent).toEqual([]);
   });

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, type Event } from './api/client';
+import { api, type DoorTicket, type Event } from './api/client';
 import {
   admit,
   applyDownload,
   applySync,
   check,
+  checkTicket,
   deviceId,
   download,
   loadDoor,
@@ -31,8 +32,12 @@ export type DoorState = {
   gone: boolean;
   /** This phone's name in check-ins. */
   deviceId: string;
-  /** Checks a scanned code and, when it lets someone in, records the check-in. */
-  scan(code: string, entranceId?: string): Verdict | null;
+  /** Checks a scanned code at the entrance chosen and, when it lets someone in, records the check-in. */
+  scan(code: string): Verdict | null;
+  /** The same for a ticket found by name. */
+  letIn(ticket: DoorTicket): Verdict | null;
+  /** The entrance this phone checks tickets at; undefined for all of them. */
+  chooseEntrance(entranceId: string | undefined): void;
 };
 
 /**
@@ -112,12 +117,11 @@ export function useDoor(organisationId: string, eventId: string): DoorState {
     };
   }, [eventId, refresh]);
 
-  const scan = useCallback(
-    (code: string, entranceId?: string) => {
-      if (!latest.current) return null;
-      const verdict = check(latest.current, code, entranceId);
-      if (verdict.kind === 'in') {
-        keep(admit(latest.current, code, entranceId, device.current));
+  /** Records the check-in when the verdict lets someone in. */
+  const settle = useCallback(
+    (verdict: Verdict) => {
+      if (verdict.kind === 'in' && latest.current) {
+        keep(admit(latest.current, verdict.entry, device.current));
         void refresh(false);
       }
       return verdict;
@@ -125,7 +129,16 @@ export function useDoor(organisationId: string, eventId: string): DoorState {
     [keep, refresh],
   );
 
-  return { door, online, gone, deviceId: shownDevice, scan };
+  const scan = useCallback((code: string) => (latest.current ? settle(check(latest.current, code)) : null), [settle]);
+  const letIn = useCallback((ticket: DoorTicket) => (latest.current ? settle(checkTicket(latest.current, ticket)) : null), [settle]);
+  const chooseEntrance = useCallback(
+    (entranceId: string | undefined) => {
+      if (latest.current) keep({ ...latest.current, entranceId });
+    },
+    [keep],
+  );
+
+  return { door, online, gone, deviceId: shownDevice, scan, letIn, chooseEntrance };
 }
 
 export type DoorEvent = { organisationId: string; organisation: string; event: Event };

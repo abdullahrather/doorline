@@ -10,5 +10,6 @@ export { View };
 export const FadeIn = animation;
 export const FadeInDown = animation;
 export const FadeInUp = animation;
+export const SlideInDown = animation;
 export const ZoomIn = animation;
 export const useReducedMotion = () => false;

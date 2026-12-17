@@ -15,42 +15,87 @@ export type Door = {
   cursor: number;
   /** When the list or a sync last came from the server. */
   syncedAt: string;
+  /** The entrance this phone checks tickets at; none for all of them. */
+  entranceId?: string;
 };
+
+/** The ticket a code or a name stands for. */
+export type Entry = { id: string; ticketTypeId: string; version: number };
 
 /** What scanning a code means for the person at the door. */
 export type Verdict =
-  | { kind: 'in'; ticket: DoorTicket | undefined; typeName: string | undefined }
+  | { kind: 'in'; ticket: DoorTicket | undefined; typeName: string | undefined; entry: Entry }
   | { kind: 'used'; ticket: DoorTicket | undefined; typeName: string | undefined; checkIn: CheckIn }
   | { kind: 'wrong_entrance'; ticket: DoorTicket | undefined; typeName: string | undefined }
   | { kind: 'invalid'; reason: 'not_a_ticket' | 'other_event' | 'cancelled' | 'replaced' };
 
 /**
- * Checks a scanned code against the door list, with no connection. A code signed with the event's
- * key for a ticket the list doesn't have yet was bought after the list came, so it lets them in.
+ * Checks a scanned code against the door list, with no connection, at the entrance chosen. A code
+ * signed with the event's key for a ticket the list doesn't have yet was bought after the list
+ * came, so it lets them in.
  */
-export function check(door: Door, code: string, entranceId: string | undefined): Verdict {
+export function check(door: Door, code: string): Verdict {
   const read = readCode(code, door.list.ticket_key.public_key);
   if (!read) return { kind: 'invalid', reason: 'not_a_ticket' };
   if (read.eventId !== door.list.event.id) return { kind: 'invalid', reason: 'other_event' };
-  const ticket = door.list.tickets.find((t) => t.id === read.id);
-  if (ticket?.status === 'cancelled') return { kind: 'invalid', reason: 'cancelled' };
-  if (ticket && read.version < ticket.version) return { kind: 'invalid', reason: 'replaced' };
-  const typeName = door.list.ticket_types.find((t) => t.id === read.ticketTypeId)?.name;
-  const entrance = door.list.entrances.find((e) => e.id === entranceId);
-  if (entrance && entrance.ticket_type_ids.length > 0 && !entrance.ticket_type_ids.includes(read.ticketTypeId)) {
-    return { kind: 'wrong_entrance', ticket, typeName };
-  }
-  const checkIn = door.checkIns[read.id];
-  if (checkIn) return { kind: 'used', ticket, typeName, checkIn };
-  return { kind: 'in', ticket, typeName };
+  return verdictFor(door, { id: read.id, ticketTypeId: read.ticketTypeId, version: read.version });
 }
 
-/** Lets the ticket in a code in: a check-in here at once, and a scan to send. */
-export function admit(door: Door, code: string, entranceId: string | undefined, deviceId: string, now = new Date()): Door {
-  const read = readCode(code, door.list.ticket_key.public_key)!;
-  const scan: Scan = { id: Crypto.randomUUID(), ticket_id: read.id, version: read.version, scanned_at: now.toISOString(), entrance_id: entranceId };
-  const checkIn: CheckIn = { ticket_id: read.id, scan_id: scan.id, entrance_id: entranceId, device_id: deviceId, scanned_at: scan.scanned_at };
-  return { ...door, checkIns: { ...door.checkIns, [read.id]: checkIn }, pending: [...door.pending, scan] };
+/** Checks a ticket found by name, as if its current code were scanned. */
+export function checkTicket(door: Door, ticket: DoorTicket): Verdict {
+  return verdictFor(door, { id: ticket.id, ticketTypeId: ticket.ticket_type_id, version: ticket.version });
+}
+
+function verdictFor(door: Door, entry: Entry): Verdict {
+  const ticket = door.list.tickets.find((t) => t.id === entry.id);
+  if (ticket?.status === 'cancelled') return { kind: 'invalid', reason: 'cancelled' };
+  if (ticket && entry.version < ticket.version) return { kind: 'invalid', reason: 'replaced' };
+  const typeName = door.list.ticket_types.find((t) => t.id === entry.ticketTypeId)?.name;
+  const entrance = door.list.entrances.find((e) => e.id === door.entranceId);
+  if (entrance && entrance.ticket_type_ids.length > 0 && !entrance.ticket_type_ids.includes(entry.ticketTypeId)) {
+    return { kind: 'wrong_entrance', ticket, typeName };
+  }
+  const checkIn = door.checkIns[entry.id];
+  if (checkIn) return { kind: 'used', ticket, typeName, checkIn };
+  return { kind: 'in', ticket, typeName, entry };
+}
+
+/** Lets a ticket in: a check-in here at once, and a scan to send. */
+export function admit(door: Door, entry: Entry, deviceId: string, now = new Date()): Door {
+  const scan: Scan = { id: Crypto.randomUUID(), ticket_id: entry.id, version: entry.version, scanned_at: now.toISOString(), entrance_id: door.entranceId };
+  const checkIn: CheckIn = { ticket_id: entry.id, scan_id: scan.id, entrance_id: door.entranceId, device_id: deviceId, scanned_at: scan.scanned_at };
+  return { ...door, checkIns: { ...door.checkIns, [entry.id]: checkIn }, pending: [...door.pending, scan] };
+}
+
+/**
+ * How many people are in, and how many valid tickets there are. A ticket let in that the list
+ * doesn't have yet (bought after it came) counts in both; one cancelled after it came in, in neither.
+ */
+export function counts(door: Door): { inside: number; tickets: number } {
+  const status = new Map(door.list.tickets.map((t) => [t.id, t.status]));
+  const valid = door.list.tickets.filter((t) => t.status === 'valid').length;
+  const ids = Object.keys(door.checkIns);
+  const unlisted = ids.filter((id) => !status.has(id)).length;
+  return { inside: ids.filter((id) => status.get(id) !== 'cancelled').length, tickets: valid + unlisted };
+}
+
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** Tickets whose holder's name has every word of query, ignoring case and accents; at most 50. */
+export function findTickets(door: Door, query: string): DoorTicket[] {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return door.list.tickets
+    .filter((t) => {
+      const name = plain(t.holder);
+      return words.every((w) => name.includes(w));
+    })
+    .sort((a, b) => a.holder.localeCompare(b.holder))
+    .slice(0, 50);
 }
 
 export async function loadDoor(eventId: string): Promise<Door | null> {
@@ -102,7 +147,9 @@ export async function download(token: string, organisationId: string, eventId: s
 export function applyDownload(organisationId: string, list: DoorList, kept: Door | null): Door {
   const checkIns = Object.fromEntries(list.check_ins.map((c) => [c.ticket_id, c]));
   for (const scan of kept?.pending ?? []) checkIns[scan.ticket_id] ??= kept!.checkIns[scan.ticket_id];
-  return { organisationId, list, checkIns, pending: kept?.pending ?? [], cursor: list.cursor, syncedAt: new Date().toISOString() };
+  // The entrance chosen here stays, unless the organiser removed it.
+  const entranceId = list.entrances.some((e) => e.id === kept?.entranceId) ? kept?.entranceId : undefined;
+  return { organisationId, list, checkIns, pending: kept?.pending ?? [], cursor: list.cursor, syncedAt: new Date().toISOString(), entranceId };
 }
 
 export type Synced = { sent: Scan[]; result: ScanSyncResult };

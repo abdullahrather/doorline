@@ -44,3 +44,13 @@ export async function startPayment(token: string): Promise<PaymentStart> {
   if (response.status === 409) return { unavailable: "not_payable" };
   throw new Error(`POST /public/orders/{token}/payment answered ${response.status}`);
 }
+
+export type HeldTicket = components["schemas"]["HeldTicket"];
+
+/** A ticket someone was sent, by the token in their link, or null when the link doesn't work. */
+export async function heldTicket(token: string): Promise<HeldTicket | null> {
+  const { data, response } = await api.GET("/public/tickets/{token}", { params: { path: { token } } });
+  if (response.status === 404) return null;
+  if (!data) throw new Error(`GET /public/tickets/{token} answered ${response.status}`);
+  return data;
+}

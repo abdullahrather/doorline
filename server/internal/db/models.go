@@ -32,6 +32,7 @@ type Event struct {
 	Currency       string
 	PublishedAt    *time.Time
 	CreatedAt      time.Time
+	TaxRatePpm     int32
 }
 
 type Invitation struct {
@@ -70,6 +71,9 @@ type Order struct {
 	RefundedMinor    int64
 	PromoCodeID      *uuid.UUID
 	DiscountMinor    int64
+	TaxRatePpm       int32
+	TaxMinor         int64
+	TaxIncluded      bool
 }
 
 type OrderItem struct {

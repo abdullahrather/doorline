@@ -131,6 +131,11 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 		return CreateOrder422JSONResponse{invalid(fields)}, nil
 	}
 	total -= discount
+	included := !taxAdded(row.Venue.Country)
+	tax := taxOn(total, event.TaxRatePpm, included)
+	if !included {
+		total += tax
+	}
 
 	token, hash, err := auth.NewToken()
 	if err != nil {
@@ -139,6 +144,7 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	params := db.CreateOrderParams{
 		EventID: event.ID, TokenHash: hash, Email: email, Name: name, Locale: string(locale),
 		Currency: event.Currency, TotalMinor: total, Status: "pending", ExpiresAt: now.Add(holdFor), DiscountMinor: discount,
+		TaxRatePpm: event.TaxRatePpm, TaxMinor: tax, TaxIncluded: included,
 	}
 	if promo != nil {
 		params.PromoCodeID = &promo.ID
@@ -163,7 +169,7 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	if order.Status == "confirmed" {
 		s.sendReceipt(ctx, order.ID, token)
 	}
-	out, err := s.orderOut(ctx, order, row.Event)
+	out, err := s.orderOut(ctx, order, row.Event, row.Venue.Country)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +221,7 @@ func (s *Server) GetOrder(ctx context.Context, request GetOrderRequestObject) (G
 		return nil, err
 	}
 	event := db.Event{Slug: row.EventSlug, Name: row.EventName, StartsAt: row.EventStartsAt, EndsAt: row.EventEndsAt, TimeZone: row.EventTimeZone}
-	out, err := s.orderOut(ctx, row.Order, event)
+	out, err := s.orderOut(ctx, row.Order, event, row.VenueCountry)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +254,7 @@ func orderStatus(o db.Order, now time.Time) OrderStatus {
 	return Pending
 }
 
-func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event) (Order, error) {
+func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event, country string) (Order, error) {
 	items, err := s.queries().ListOrderItems(ctx, o.ID)
 	if err != nil {
 		return Order{}, err
@@ -256,6 +262,7 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event) (Order, e
 	out := Order{
 		Id: o.ID, Status: orderStatus(o, time.Now()), Email: o.Email, Name: o.Name, Currency: o.Currency,
 		TotalMinor: o.TotalMinor, DiscountMinor: o.DiscountMinor, RefundedMinor: o.RefundedMinor, ExpiresAt: o.ExpiresAt, CreatedAt: o.CreatedAt,
+		TaxMinor: o.TaxMinor, TaxRatePpm: int(o.TaxRatePpm), TaxIncluded: o.TaxIncluded,
 	}
 	if o.PromoCodeID != nil {
 		promo, err := s.queries().GetPromoCode(ctx, *o.PromoCodeID)
@@ -265,6 +272,7 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event) (Order, e
 		out.PromoCode = &promo.Code
 	}
 	out.Event.Slug, out.Event.Name, out.Event.StartsAt, out.Event.EndsAt, out.Event.TimeZone = e.Slug, e.Name, e.StartsAt, e.EndsAt, e.TimeZone
+	out.Event.Country = country
 	for _, item := range items {
 		out.Items = append(out.Items, struct {
 			Name         string    `json:"name"`

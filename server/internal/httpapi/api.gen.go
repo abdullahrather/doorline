@@ -189,11 +189,12 @@ type Event struct {
 	Name        string             `json:"name"`
 
 	// Slug The public page is /events/<slug>. It doesn't change when the name does.
-	Slug     string             `json:"slug"`
-	StartsAt time.Time          `json:"starts_at"`
-	Status   EventStatus        `json:"status"`
-	TimeZone string             `json:"time_zone"`
-	VenueId  openapi_types.UUID `json:"venue_id"`
+	Slug       string             `json:"slug"`
+	StartsAt   time.Time          `json:"starts_at"`
+	Status     EventStatus        `json:"status"`
+	TaxRatePpm int                `json:"tax_rate_ppm"`
+	TimeZone   string             `json:"time_zone"`
+	VenueId    openapi_types.UUID `json:"venue_id"`
 }
 
 // EventDetail defines model for EventDetail.
@@ -208,6 +209,7 @@ type EventDetail struct {
 	Slug        string             `json:"slug"`
 	StartsAt    time.Time          `json:"starts_at"`
 	Status      EventStatus        `json:"status"`
+	TaxRatePpm  int                `json:"tax_rate_ppm"`
 	TicketTypes []TicketType       `json:"ticket_types"`
 	TimeZone    string             `json:"time_zone"`
 	VenueId     openapi_types.UUID `json:"venue_id"`
@@ -227,6 +229,9 @@ type EventInput struct {
 	// Name 1 to 150 characters.
 	Name     string    `json:"name"`
 	StartsAt time.Time `json:"starts_at"`
+
+	// TaxRatePpm The tax on the tickets in millionths, from 0 (none, the default) to 500000: 70000 is 7 %. In the US and Canada it is added at checkout; elsewhere ticket prices include it.
+	TaxRatePpm *int `json:"tax_rate_ppm,omitempty"`
 
 	// TimeZone IANA time zone the event's times are shown in, such as Europe/Berlin.
 	TimeZone string `json:"time_zone"`
@@ -257,8 +262,13 @@ type EventOrder struct {
 	RefundedMinor int64 `json:"refunded_minor"`
 
 	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
-	Status     OrderStatus `json:"status"`
-	TotalMinor int64       `json:"total_minor"`
+	Status      OrderStatus `json:"status"`
+	TaxIncluded bool        `json:"tax_included"`
+
+	// TaxMinor The tax in total_minor, whether the prices included it or it was added.
+	TaxMinor   int64 `json:"tax_minor"`
+	TaxRatePpm int   `json:"tax_rate_ppm"`
+	TotalMinor int64 `json:"total_minor"`
 }
 
 // EventStatus defines model for EventStatus.
@@ -319,6 +329,8 @@ type Order struct {
 	DiscountMinor int64  `json:"discount_minor"`
 	Email         string `json:"email"`
 	Event         struct {
+		// Country The venue's country, which names the tax.
+		Country  string    `json:"country"`
 		EndsAt   time.Time `json:"ends_at"`
 		Name     string    `json:"name"`
 		Slug     string    `json:"slug"`
@@ -340,8 +352,13 @@ type Order struct {
 	RefundedMinor int64 `json:"refunded_minor"`
 
 	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
-	Status     OrderStatus `json:"status"`
-	TotalMinor int64       `json:"total_minor"`
+	Status      OrderStatus `json:"status"`
+	TaxIncluded bool        `json:"tax_included"`
+
+	// TaxMinor The tax in total_minor, whether the prices included it or it was added.
+	TaxMinor   int64 `json:"tax_minor"`
+	TaxRatePpm int   `json:"tax_rate_ppm"`
+	TotalMinor int64 `json:"total_minor"`
 }
 
 // OrderInput defines model for OrderInput.
@@ -428,16 +445,22 @@ type PromoCodeInput struct {
 
 // PublicEvent defines model for PublicEvent.
 type PublicEvent struct {
-	Currency         string             `json:"currency"`
-	Description      string             `json:"description"`
-	EndsAt           time.Time          `json:"ends_at"`
-	Name             string             `json:"name"`
-	OrganisationName string             `json:"organisation_name"`
-	Slug             string             `json:"slug"`
-	StartsAt         time.Time          `json:"starts_at"`
-	TicketTypes      []PublicTicketType `json:"ticket_types"`
-	TimeZone         string             `json:"time_zone"`
-	Venue            PublicVenue        `json:"venue"`
+	Currency         string    `json:"currency"`
+	Description      string    `json:"description"`
+	EndsAt           time.Time `json:"ends_at"`
+	Name             string    `json:"name"`
+	OrganisationName string    `json:"organisation_name"`
+	Slug             string    `json:"slug"`
+	StartsAt         time.Time `json:"starts_at"`
+
+	// TaxIncluded Whether ticket prices include the tax; if not, it is added at checkout.
+	TaxIncluded bool `json:"tax_included"`
+
+	// TaxRatePpm The tax in millionths; 0 for none.
+	TaxRatePpm  int                `json:"tax_rate_ppm"`
+	TicketTypes []PublicTicketType `json:"ticket_types"`
+	TimeZone    string             `json:"time_zone"`
+	Venue       PublicVenue        `json:"venue"`
 }
 
 // PublicEventSummary defines model for PublicEventSummary.

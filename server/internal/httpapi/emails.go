@@ -72,6 +72,9 @@ func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webU
 		}
 		fmt.Fprintf(&lines, "%s (%s)  -%s\n", label, *r.PromoCode, formatMoney(o.DiscountMinor, o.Currency, de))
 	}
+	if o.TaxRatePpm > 0 {
+		fmt.Fprintf(&lines, "%s: %s\n", taxLine(r.VenueCountry, o.TaxRatePpm, o.TaxIncluded, de), formatMoney(o.TaxMinor, o.Currency, de))
+	}
 	total, number := formatMoney(o.TotalMinor, o.Currency, de), orderNumber(o)
 	if de {
 		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Ihre Tickets für %s", r.EventName), Body: fmt.Sprintf(
@@ -165,4 +168,30 @@ func organiserRefundEmail(r db.GetOrderForReceiptRow, amount int64) mail.Message
 	return mail.Message{To: o.Email, Subject: fmt.Sprintf("Refund for %s", r.EventName), Body: fmt.Sprintf(
 		"Hi %s,\n\nthe organiser refunded %s of your order %s for %s. %s Depending on your bank, the money is back in your account within a few days.\n\nDoorline",
 		o.Name, refunded, number, r.EventName, after)}
+}
+
+// taxLine names an order's tax as buyers in the venue's country know it, with its rate, such as
+// "Includes VAT 7%", "Sales tax 8.875%" or "Enthält 7 % MwSt.".
+func taxLine(country string, ratePpm int32, included, de bool) string {
+	rate := strconv.FormatFloat(float64(ratePpm)/10_000, 'f', -1, 64)
+	if de {
+		rate = strings.ReplaceAll(rate, ".", ",")
+		if included {
+			return "Enthält " + rate + " % MwSt."
+		}
+		return "Steuer " + rate + " %"
+	}
+	name := "VAT"
+	switch country {
+	case "US":
+		name = "Sales tax"
+	case "CA":
+		name = "Tax"
+	case "AU", "NZ", "SG", "IN":
+		name = "GST"
+	}
+	if included {
+		return "Includes " + name + " " + rate + "%"
+	}
+	return name + " " + rate + "%"
 }

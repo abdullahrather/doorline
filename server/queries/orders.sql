@@ -64,7 +64,7 @@ UPDATE orders SET receipt_token_hash = $2 WHERE id = $1;
 -- name: GetOrderForReceipt :one
 -- An order with its event and venue, for the emails about it.
 SELECT sqlc.embed(orders), events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
-    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, venues.country AS venue_country, promo_codes.code AS promo_code
+    events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, venues.country AS venue_country, promo_codes.code AS promo_code
 FROM orders
 JOIN events ON events.id = orders.event_id
 JOIN venues ON venues.id = events.venue_id

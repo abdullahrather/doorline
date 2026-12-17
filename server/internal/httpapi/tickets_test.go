@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +116,42 @@ func TestAFullRefundCancelsTheTickets(t *testing.T) {
 	a.expect("POST", refunds, e.owner, map[string]any{"amount_minor": 4000}, 200)
 	if n := len(a.orderTickets(token)); n != 0 {
 		t.Fatalf("after a full refund: %d tickets", n)
+	}
+}
+
+func TestTheReceiptCarriesTheTicketsAsAPDF(t *testing.T) {
+	a := newTestAPI(t)
+	a.server.Payments = &fakePayments{}
+	e := a.publishedEvent(
+		map[string]any{"name": "Standing", "price_minor": 2500, "quantity": 10, "max_per_order": 4},
+		map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 10, "max_per_order": 4},
+	)
+	pages := regexp.MustCompile(`/Type /Page\b[^s]`)
+
+	// A free order's receipt, in German as the buyer asked.
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("ada@example.com", e.types["Guest list"], 2), 201)
+	receipt := a.mail.to("ada@example.com")[0]
+	if len(receipt.Attachments) != 1 {
+		t.Fatalf("attachments = %d", len(receipt.Attachments))
+	}
+	pdf := receipt.Attachments[0]
+	if !strings.HasPrefix(pdf.Name, "doorline-tickets-") || pdf.ContentType != "application/pdf" || !bytes.HasPrefix(pdf.Data, []byte("%PDF-")) {
+		t.Fatalf("attachment %q %q", pdf.Name, pdf.ContentType)
+	}
+	if n := len(pages.FindAll(pdf.Data, -1)); n != 2 {
+		t.Fatalf("%d pages, want 2", n)
+	}
+	if !strings.Contains(receipt.Body, "Ihre Tickets hängen als PDF an") {
+		t.Fatalf("body = %s", receipt.Body)
+	}
+
+	// A paid order's receipt comes with the webhook.
+	paid := a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("bea@example.com", e.types["Standing"], 3), 201)
+	token, orderID := paid["token"].(string), paid["order"].(map[string]any)["id"].(string)
+	a.expect("POST", "/public/orders/"+token+"/payment", "", nil, 200)
+	a.webhook("signed", "evt_"+orderID, "payment_intent.succeeded", "pi_"+orderID)
+	sent := a.mail.to("bea@example.com")
+	if len(sent) != 1 || len(sent[0].Attachments) != 1 || len(pages.FindAll(sent[0].Attachments[0].Data, -1)) != 3 {
+		t.Fatalf("paid receipt: %d mails", len(sent))
 	}
 }

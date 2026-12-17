@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 
 	"github.com/abdullahrather/doorline/server/internal/db"
+	"github.com/abdullahrather/doorline/server/internal/ticketpdf"
 	"github.com/abdullahrather/doorline/server/internal/tickets"
 )
 
@@ -39,4 +40,21 @@ func (s *Server) orderTickets(ctx context.Context, o db.Order, seed []byte) ([]T
 		out = append(out, Ticket{Id: r.ID, TicketTypeId: r.TicketTypeID, Name: r.TicketTypeName, Code: code})
 	}
 	return out, nil
+}
+
+// ticketsPDF draws a confirmed order's tickets for the receipt, in the buyer's language.
+func (s *Server) ticketsPDF(ctx context.Context, r db.GetOrderForReceiptRow) ([]byte, error) {
+	list, err := s.orderTickets(ctx, r.Order, r.EventTicketKeySeed)
+	if err != nil {
+		return nil, err
+	}
+	de := r.Order.Locale == "de"
+	doc := ticketpdf.Doc{
+		German: de, Event: r.EventName, When: formatWhen(r.EventStartsAt, r.EventTimeZone, de),
+		Venue: r.VenueName + ", " + r.VenueAddress + ", " + r.VenueCity, Buyer: r.Order.Name, Order: orderNumber(r.Order),
+	}
+	for _, t := range list {
+		doc.Tickets = append(doc.Tickets, ticketpdf.Ticket{Name: t.Name, Code: t.Code})
+	}
+	return ticketpdf.Render(doc)
 }

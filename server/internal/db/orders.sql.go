@@ -210,7 +210,7 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 
 const getOrderForReceipt = `-- name: GetOrderForReceipt :one
 SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
-    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, venues.country AS venue_country, promo_codes.code AS promo_code
+    events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, venues.country AS venue_country, promo_codes.code AS promo_code
 FROM orders
 JOIN events ON events.id = orders.event_id
 JOIN venues ON venues.id = events.venue_id
@@ -219,15 +219,16 @@ WHERE orders.id = $1
 `
 
 type GetOrderForReceiptRow struct {
-	Order         Order
-	EventName     string
-	EventStartsAt time.Time
-	EventTimeZone string
-	VenueName     string
-	VenueAddress  string
-	VenueCity     string
-	VenueCountry  string
-	PromoCode     *string
+	Order              Order
+	EventName          string
+	EventStartsAt      time.Time
+	EventTimeZone      string
+	EventTicketKeySeed []byte
+	VenueName          string
+	VenueAddress       string
+	VenueCity          string
+	VenueCountry       string
+	PromoCode          *string
 }
 
 // An order with its event and venue, for the emails about it.
@@ -258,6 +259,7 @@ func (q *Queries) GetOrderForReceipt(ctx context.Context, id uuid.UUID) (GetOrde
 		&i.EventName,
 		&i.EventStartsAt,
 		&i.EventTimeZone,
+		&i.EventTicketKeySeed,
 		&i.VenueName,
 		&i.VenueAddress,
 		&i.VenueCity,

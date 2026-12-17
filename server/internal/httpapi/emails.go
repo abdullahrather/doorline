@@ -57,7 +57,8 @@ func invitationEmail(to, locale, inviter, organisation, webURL, token string) ma
 // The order emails, in the buyer's language.
 
 // receiptEmail confirms an order. The link opens the order, where the tickets are.
-func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webURL, token string) mail.Message {
+// receiptEmail confirms an order, with its tickets attached as a PDF when there is one.
+func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webURL, token string, pdf []byte) mail.Message {
 	o, de := r.Order, r.Order.Locale == "de"
 	link := webURL + "/" + o.Locale + "/orders/" + url.PathEscape(token)
 	when := formatWhen(r.EventStartsAt, r.EventTimeZone, de)
@@ -77,13 +78,30 @@ func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webU
 	}
 	total, number := formatMoney(o.TotalMinor, o.Currency, de), orderNumber(o)
 	if de {
-		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Ihre Tickets für %s", r.EventName), Body: fmt.Sprintf(
-			"Hallo %s,\n\nIhre Bestellung für %s ist bestätigt.\n\n%s\n%s, %s, %s\n\n%sGesamt: %s\nBestellung %s\n\nIhre Bestellung und später Ihre Einlasscodes finden Sie hier:\n\n%s\n\nGeben Sie den Link nicht weiter: Wer ihn hat, sieht Ihre Tickets.\n\nDoorline",
-			o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, link)}
+		where := "Ihre Bestellung und Ihre Einlasscodes finden Sie hier:"
+		if pdf != nil {
+			where = "Ihre Tickets hängen als PDF an, ein Ticket pro Seite. Ihre Bestellung und Ihre Einlasscodes finden Sie auch hier:"
+		}
+		m := mail.Message{To: o.Email, Subject: fmt.Sprintf("Ihre Tickets für %s", r.EventName), Body: fmt.Sprintf(
+			"Hallo %s,\n\nIhre Bestellung für %s ist bestätigt.\n\n%s\n%s, %s, %s\n\n%sGesamt: %s\nBestellung %s\n\n%s\n\n%s\n\nGeben Sie den Link nicht weiter: Wer ihn hat, sieht Ihre Tickets.\n\nDoorline",
+			o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, where, link)}
+		return withTickets(m, pdf, number)
 	}
-	return mail.Message{To: o.Email, Subject: fmt.Sprintf("Your tickets for %s", r.EventName), Body: fmt.Sprintf(
-		"Hi %s,\n\nyour order for %s is confirmed.\n\n%s\n%s, %s, %s\n\n%sTotal: %s\nOrder %s\n\nYour order, and later your entry codes, are here:\n\n%s\n\nDon't share the link: anyone who has it can see your tickets.\n\nDoorline",
-		o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, link)}
+	where := "Your order and entry codes are here:"
+	if pdf != nil {
+		where = "Your tickets are attached as a PDF, one ticket per page. Your order and entry codes are also here:"
+	}
+	m := mail.Message{To: o.Email, Subject: fmt.Sprintf("Your tickets for %s", r.EventName), Body: fmt.Sprintf(
+		"Hi %s,\n\nyour order for %s is confirmed.\n\n%s\n%s, %s, %s\n\n%sTotal: %s\nOrder %s\n\n%s\n\n%s\n\nDon't share the link: anyone who has it can see your tickets.\n\nDoorline",
+		o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, where, link)}
+	return withTickets(m, pdf, number)
+}
+
+func withTickets(m mail.Message, pdf []byte, number string) mail.Message {
+	if pdf != nil {
+		m.Attachments = []mail.Attachment{{Name: "doorline-tickets-" + number + ".pdf", ContentType: "application/pdf", Data: pdf}}
+	}
+	return m
 }
 
 // refundEmail tells a buyer that a payment came after the hold ran out and the tickets had gone,

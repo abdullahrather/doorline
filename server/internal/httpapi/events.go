@@ -467,7 +467,7 @@ func (s *Server) DeleteTicketType(ctx context.Context, request DeleteTicketTypeR
 	}
 	deleted, err := s.queries().DeleteTicketType(ctx, db.DeleteTicketTypeParams{EventID: event.ID, ID: request.TicketTypeId})
 	if isForeignKeyViolation(err) {
-		return DeleteTicketType409JSONResponse{Code: "in_use", Message: "Orders include this ticket type."}, nil
+		return DeleteTicketType409JSONResponse{Code: "has_orders", Message: "Orders include this ticket type."}, nil
 	}
 	if err != nil {
 		return nil, err

@@ -119,7 +119,7 @@ func TestOrdersHoldTicketsUntilTheyExpire(t *testing.T) {
 	}
 
 	// A ticket type that orders include stays.
-	if body = a.expect("DELETE", e.base+"/events/"+e.id+"/ticket-types/"+standing, e.owner, nil, 409); errorCode(body) != "in_use" {
+	if body = a.expect("DELETE", e.base+"/events/"+e.id+"/ticket-types/"+standing, e.owner, nil, 409); errorCode(body) != "has_orders" {
 		t.Fatalf("body = %v", body)
 	}
 	a.expect("DELETE", e.base+"/events/"+e.id+"/ticket-types/"+late, e.owner, nil, 204)

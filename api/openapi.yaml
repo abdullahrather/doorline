@@ -590,7 +590,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: 'Orders include this ticket type, so it stays (`code`: `in_use`).'
+          description: 'Orders include this ticket type, so it stays (`code`: `has_orders`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

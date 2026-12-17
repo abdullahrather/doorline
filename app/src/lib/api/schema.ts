@@ -630,6 +630,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/orders/{token}/tickets/{ticketId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one of the order's tickets to someone else
+         * @description The ticket gets a new version, so its old code stops working, and the recipient gets an email with a link of their own and the ticket as a PDF. The order lists it under `sent_tickets` from then on. `code` is `not_transferable` (409) when the ticket was cancelled, already sent on, or its event has ended.
+         */
+        post: operations["transferOrderTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/tickets/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A ticket someone was sent, by the token from their link
+         * @description The link stops working once they send the ticket on.
+         */
+        get: operations["getHeldTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/tickets/{token}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a ticket one was sent on to someone else
+         * @description As for an order's ticket; this link stops working.
+         */
+        post: operations["transferHeldTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/orders/{token}/payment": {
         parameters: {
             query?: never;
@@ -953,8 +1013,17 @@ export interface components {
                 /** Format: int64 */
                 price_minor: number;
             }[];
-            /** @description One per admission once the order is confirmed; none after a full refund. */
+            /** @description One per admission once the order is confirmed, besides those sent to someone else; none after a full refund. */
             tickets: components["schemas"]["Ticket"][];
+            /** @description Tickets sent to someone else, without their codes. */
+            sent_tickets: {
+                /** Format: uuid */
+                id: string;
+                /** @description The ticket type's name. */
+                name: string;
+                /** @description The email address it was sent to. */
+                sent_to: string;
+            }[];
         };
         Ticket: {
             /** Format: uuid */
@@ -965,6 +1034,34 @@ export interface components {
             name: string;
             /** @description For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those 53 bytes with the event's key. */
             code: string;
+        };
+        TransferInput: {
+            email: string;
+            name: string;
+            locale?: components["schemas"]["Locale"];
+        };
+        HeldTicket: {
+            /** Format: uuid */
+            id: string;
+            /** @description The ticket type's name. */
+            name: string;
+            /**
+             * @description A full refund of its order cancels it.
+             * @enum {string}
+             */
+            status: "valid" | "cancelled";
+            /** @description As in `Ticket`; only while it is valid. */
+            code?: string;
+            holder_name: string;
+            event: {
+                slug: string;
+                name: string;
+                /** Format: date-time */
+                starts_at: string;
+                /** Format: date-time */
+                ends_at: string;
+                time_zone: string;
+            };
         };
         TicketKey: {
             /** @enum {string} */
@@ -2312,6 +2409,104 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    transferOrderTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferInput"];
+            };
+        };
+        responses: {
+            /** @description The order, after the transfer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The ticket can't be sent (`code`: `not_transferable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    getHeldTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldTicket"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    transferHeldTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferInput"];
+            };
+        };
+        responses: {
+            /** @description Sent. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The ticket can't be sent (`code`: `not_transferable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
         };
     };
     startPayment: {

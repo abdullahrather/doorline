@@ -823,6 +823,94 @@ paths:
               schema: { $ref: '#/components/schemas/Order' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /public/orders/{token}/tickets/{ticketId}/transfer:
+    post:
+      tags: [Public]
+      operationId: transferOrderTicket
+      summary: Send one of the order's tickets to someone else
+      description: >-
+        The ticket gets a new version, so its old code stops working, and the recipient gets an
+        email with a link of their own and the ticket as a PDF. The order lists it under
+        `sent_tickets` from then on. `code` is `not_transferable` (409) when the ticket was
+        cancelled, already sent on, or its event has ended.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferInput' }
+      responses:
+        '200':
+          description: The order, after the transfer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'The ticket can''t be sent (`code`: `not_transferable`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /public/tickets/{token}:
+    get:
+      tags: [Public]
+      operationId: getHeldTicket
+      summary: A ticket someone was sent, by the token from their link
+      description: The link stops working once they send the ticket on.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HeldTicket' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/tickets/{token}/transfer:
+    post:
+      tags: [Public]
+      operationId: transferHeldTicket
+      summary: Send a ticket one was sent on to someone else
+      description: As for an order's ticket; this link stops working.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferInput' }
+      responses:
+        '204': { description: Sent. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'The ticket can''t be sent (`code`: `not_transferable`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
   /public/orders/{token}/payment:
     post:
       tags: [Public]
@@ -1196,7 +1284,7 @@ components:
 
     Order:
       type: object
-      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items, tickets]
+      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items, tickets, sent_tickets]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1234,8 +1322,18 @@ components:
               price_minor: { type: integer, format: int64 }
         tickets:
           type: array
-          description: One per admission once the order is confirmed; none after a full refund.
+          description: One per admission once the order is confirmed, besides those sent to someone else; none after a full refund.
           items: { $ref: '#/components/schemas/Ticket' }
+        sent_tickets:
+          type: array
+          description: Tickets sent to someone else, without their codes.
+          items:
+            type: object
+            required: [id, name, sent_to]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string, description: "The ticket type's name." }
+              sent_to: { type: string, description: The email address it was sent to. }
 
     Ticket:
       type: object
@@ -1250,6 +1348,33 @@ components:
             For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the
             event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes,
             big-endian), then the Ed25519 signature of those 53 bytes with the event's key.
+
+    TransferInput:
+      type: object
+      required: [email, name]
+      properties:
+        email: { type: string }
+        name: { type: string }
+        locale: { $ref: '#/components/schemas/Locale' }
+
+    HeldTicket:
+      type: object
+      required: [id, name, status, holder_name, event]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "The ticket type's name." }
+        status: { type: string, enum: [valid, cancelled], description: A full refund of its order cancels it. }
+        code: { type: string, description: 'As in `Ticket`; only while it is valid.' }
+        holder_name: { type: string }
+        event:
+          type: object
+          required: [slug, name, starts_at, ends_at, time_zone]
+          properties:
+            slug: { type: string }
+            name: { type: string }
+            starts_at: { type: string, format: date-time }
+            ends_at: { type: string, format: date-time }
+            time_zone: { type: string }
 
     TicketKey:
       type: object

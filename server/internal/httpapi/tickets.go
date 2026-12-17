@@ -7,6 +7,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/db"
 	"github.com/abdullahrather/doorline/server/internal/ticketpdf"
 	"github.com/abdullahrather/doorline/server/internal/tickets"
+	"github.com/google/uuid"
 )
 
 func (s *Server) GetTicketKey(ctx context.Context, request GetTicketKeyRequestObject) (GetTicketKeyResponseObject, error) {
@@ -28,23 +29,35 @@ func (s *Server) GetTicketKey(ctx context.Context, request GetTicketKeyRequestOb
 	return GetTicketKey200JSONResponse{Algorithm: Ed25519, PublicKey: key}, nil
 }
 
-// orderTickets lists an order's valid tickets, each with its code signed with the event's key.
-func (s *Server) orderTickets(ctx context.Context, o db.Order, seed []byte) ([]Ticket, error) {
+// sentTicket is one of an order's tickets that went to someone else.
+type sentTicket = struct {
+	Id     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	SentTo string    `json:"sent_to"`
+}
+
+// orderTickets lists an order's valid tickets: those still with the buyer, each with its code signed
+// with the event's key, and those sent to someone else, without.
+func (s *Server) orderTickets(ctx context.Context, o db.Order, seed []byte) ([]Ticket, []sentTicket, error) {
 	rows, err := s.queries().ListOrderTickets(ctx, o.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]Ticket, 0, len(rows))
+	mine, sent := make([]Ticket, 0, len(rows)), []sentTicket{}
 	for _, r := range rows {
+		if r.HolderEmail != nil {
+			sent = append(sent, sentTicket{Id: r.ID, Name: r.TicketTypeName, SentTo: *r.HolderEmail})
+			continue
+		}
 		code := tickets.Sign(seed, tickets.Ticket{ID: r.ID, EventID: r.EventID, TicketTypeID: r.TicketTypeID, Version: uint32(r.Version)})
-		out = append(out, Ticket{Id: r.ID, TicketTypeId: r.TicketTypeID, Name: r.TicketTypeName, Code: code})
+		mine = append(mine, Ticket{Id: r.ID, TicketTypeId: r.TicketTypeID, Name: r.TicketTypeName, Code: code})
 	}
-	return out, nil
+	return mine, sent, nil
 }
 
 // ticketsPDF draws a confirmed order's tickets for the receipt, in the buyer's language.
 func (s *Server) ticketsPDF(ctx context.Context, r db.GetOrderForReceiptRow) ([]byte, error) {
-	list, err := s.orderTickets(ctx, r.Order, r.EventTicketKeySeed)
+	list, _, err := s.orderTickets(ctx, r.Order, r.EventTicketKeySeed)
 	if err != nil {
 		return nil, err
 	}

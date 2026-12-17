@@ -1,0 +1,118 @@
+import * as Brightness from 'expo-brightness';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+
+import { files } from '../test/fake-file-system';
+
+const mockStore = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async (key: string) => mockStore.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => void mockStore.set(key, value)),
+  deleteItemAsync: jest.fn(async (key: string) => void mockStore.delete(key)),
+}));
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: 'en' }] }));
+jest.mock('expo-device', () => ({ deviceName: 'Mira’s Pixel', modelName: 'Pixel 9' }));
+jest.mock('expo-file-system', () => jest.requireActual('../test/fake-file-system'));
+// The testing library's own mock of Reanimated comes out empty here, and is already loaded.
+Object.assign(jest.requireMock('react-native-reanimated'), jest.requireActual('../test/fake-reanimated'));
+jest.mock('expo-brightness', () => ({
+  getBrightnessAsync: jest.fn(async () => 0.4),
+  setBrightnessAsync: jest.fn(async () => undefined),
+  restoreSystemBrightnessAsync: jest.fn(async () => undefined),
+}));
+
+const mira = { id: '0193', email: 'mira@example.com', name: 'Mira', locale: 'en', email_verified: true };
+const ticket = {
+  id: '01a2-ticket',
+  name: 'Standing',
+  code: 'AQGihfYz4H9avu1ifHyYMa4BooP2M9t62y2MjHyYMa4BooP2M9t62y2MjHyYMa4BooP2M9t62y2MjAAAAAQ',
+  holder_name: 'Mira Kowalski',
+  event: {
+    slug: 'summer-jazz-abcdefgh',
+    name: 'Summer Jazz',
+    starts_at: '2027-07-01T17:00:00Z',
+    ends_at: '2027-07-01T20:00:00Z',
+    time_zone: 'Europe/Berlin',
+    venue: { name: 'Harbour Hall', address: 'Kai 1', city: 'Hamburg' },
+  },
+};
+
+let paths: string[];
+
+/** Answers each API path with a status and body; null makes the call fail as with no connection. */
+function api(answers: Record<string, [number, unknown?] | null>) {
+  globalThis.fetch = jest.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    paths.push(path);
+    const answer = answers[path];
+    if (answer === null) throw new TypeError('Network request failed');
+    const [status, body] = answer ?? [500];
+    return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  }) as jest.Mock;
+}
+
+const saved = () => JSON.parse([...files.values()][0] ?? '{}');
+
+beforeEach(() => {
+  mockStore.clear();
+  files.clear();
+  paths = [];
+  jest.clearAllMocks();
+  mockStore.set('doorline.session', 'stored-token');
+});
+
+test('lists the tickets, keeps them on the phone, and shows one at full brightness', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]] });
+  await renderRouter('./src/app');
+
+  expect(await screen.findByText('Summer Jazz')).toBeOnTheScreen();
+  expect(screen.getByText('Harbour Hall, Hamburg')).toBeOnTheScreen();
+  await waitFor(() => expect(saved().tickets).toEqual([ticket]));
+  expect(saved().user).toEqual(mira);
+
+  await fireEvent.press(screen.getByRole('link', { name: /Summer Jazz/ }));
+  expect(await screen.findByText('For Mira Kowalski')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Entry code')).toBeOnTheScreen();
+  await waitFor(() => expect(Brightness.setBrightnessAsync).toHaveBeenCalledWith(1));
+
+  // Leaving the ticket gives the screen its brightness back (Jest runs as iOS: the level from before).
+  await fireEvent.press(screen.getByRole('button', { name: /Back/ }));
+  await waitFor(() => expect(Brightness.setBrightnessAsync).toHaveBeenLastCalledWith(0.4));
+});
+
+test('without a connection, the saved tickets open and say how old they are', async () => {
+  files.set('file:///documents/doorline-saved.json', JSON.stringify({ user: mira, tickets: [ticket], savedAt: '2027-06-30T08:00:00Z' }));
+  api({ '/me': null, '/me/tickets': null });
+  await renderRouter('./src/app');
+
+  expect(await screen.findByText('Summer Jazz')).toBeOnTheScreen();
+  expect(await screen.findByText(/No connection. These are your tickets as of/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('link', { name: /Summer Jazz/ }));
+  expect(await screen.findByLabelText('Entry code')).toBeOnTheScreen();
+});
+
+test('says where tickets come from when there are none', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [200, []] });
+  await renderRouter('./src/app');
+
+  expect(await screen.findByText('No tickets yet')).toBeOnTheScreen();
+  expect(screen.getByText(/Tickets you buy with mira@example.com/)).toBeOnTheScreen();
+});
+
+test('signing out forgets the saved tickets', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]], '/auth/logout': [204] });
+  await renderRouter('./src/app');
+  await waitFor(() => expect(saved().tickets).toHaveLength(1));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+  expect(files.size).toBe(0);
+});
+
+test('an expired session met while fetching tickets signs out', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [401, { code: 'unauthenticated', message: '…' }], '/auth/logout': [401] });
+  await renderRouter('./src/app');
+
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+  await act(async () => undefined);
+  expect(mockStore.size).toBe(0);
+});

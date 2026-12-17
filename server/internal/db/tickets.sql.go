@@ -96,6 +96,81 @@ func (q *Queries) IssueTickets(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const listAccountTickets = `-- name: ListAccountTickets :many
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
+    events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at, events.ends_at AS event_ends_at,
+    events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+FROM tickets
+JOIN orders ON orders.id = tickets.order_id
+JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
+JOIN events ON events.id = tickets.event_id
+JOIN venues ON venues.id = events.venue_id
+WHERE tickets.status = 'valid' AND events.ends_at > now()
+    AND (tickets.holder_email = $1 OR (tickets.holder_email IS NULL AND orders.email = $1))
+ORDER BY events.starts_at, tickets.ticket_type_id, tickets.id
+`
+
+type ListAccountTicketsRow struct {
+	Ticket             Ticket
+	TicketTypeName     string
+	Holder             string
+	EventSlug          string
+	EventName          string
+	EventStartsAt      time.Time
+	EventEndsAt        time.Time
+	EventTimeZone      string
+	EventTicketKeySeed []byte
+	VenueName          string
+	VenueAddress       string
+	VenueCity          string
+}
+
+// The valid tickets held under an email address for events that haven't ended: those sent to it,
+// and those it bought and hasn't sent on.
+func (q *Queries) ListAccountTickets(ctx context.Context, email *string) ([]ListAccountTicketsRow, error) {
+	rows, err := q.db.Query(ctx, listAccountTickets, email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountTicketsRow
+	for rows.Next() {
+		var i ListAccountTicketsRow
+		if err := rows.Scan(
+			&i.Ticket.ID,
+			&i.Ticket.OrderID,
+			&i.Ticket.EventID,
+			&i.Ticket.TicketTypeID,
+			&i.Ticket.Version,
+			&i.Ticket.Status,
+			&i.Ticket.CreatedAt,
+			&i.Ticket.HolderName,
+			&i.Ticket.HolderEmail,
+			&i.Ticket.HolderLocale,
+			&i.Ticket.HolderTokenHash,
+			&i.TicketTypeName,
+			&i.Holder,
+			&i.EventSlug,
+			&i.EventName,
+			&i.EventStartsAt,
+			&i.EventEndsAt,
+			&i.EventTimeZone,
+			&i.EventTicketKeySeed,
+			&i.VenueName,
+			&i.VenueAddress,
+			&i.VenueCity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrderTickets = `-- name: ListOrderTickets :many
 SELECT tickets.id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.holder_email, ticket_types.name AS ticket_type_name
 FROM tickets

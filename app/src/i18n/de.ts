@@ -19,6 +19,19 @@ const de: Dictionary = {
     signUp: 'Konto anlegen',
   },
   account: { signedInAs: 'Angemeldet als', signOut: 'Abmelden' },
+  tickets: {
+    title: 'Meine Tickets',
+    loading: 'Ihre Tickets werden geladen …',
+    emptyTitle: 'Noch keine Tickets',
+    empty: 'Hier erscheinen Tickets, die Sie mit {email} kaufen, und Tickets, die Ihnen an diese Adresse geschickt werden.',
+    offline: 'Keine Verbindung. Das sind Ihre Tickets vom {time}.',
+    open: 'Ticket öffnen',
+    for: 'Für {name}',
+    atDoor: 'Zeigen Sie diesen Code am Einlass. Solange er zu sehen ist, leuchtet der Bildschirm mit voller Helligkeit.',
+    back: 'Zurück',
+    gone: 'Dieses Ticket ist nicht mehr auf diesem Telefon. Gehen Sie zurück und ziehen Sie die Liste nach unten, um sie neu zu laden.',
+    qr: 'Einlasscode',
+  },
 };
 
 export default de;

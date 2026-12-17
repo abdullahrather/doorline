@@ -171,6 +171,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's tickets for events that haven't ended
+         * @description Tickets are linked by email: those sent to the account's address, and those its address bought and hasn't sent on. Soonest event first; for the app, which keeps them for use offline.
+         */
+        get: operations["listMyTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations": {
         parameters: {
             query?: never;
@@ -1040,6 +1060,29 @@ export interface components {
             name: string;
             locale?: components["schemas"]["Locale"];
         };
+        MyTicket: {
+            /** Format: uuid */
+            id: string;
+            /** @description The ticket type's name. */
+            name: string;
+            /** @description As in `Ticket`. */
+            code: string;
+            holder_name: string;
+            event: {
+                slug: string;
+                name: string;
+                /** Format: date-time */
+                starts_at: string;
+                /** Format: date-time */
+                ends_at: string;
+                time_zone: string;
+                venue: {
+                    name: string;
+                    address: string;
+                    city: string;
+                };
+            };
+        };
         HeldTicket: {
             /** Format: uuid */
             id: string;
@@ -1490,6 +1533,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    listMyTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTicket"][];
                 };
             };
             401: components["responses"]["Unauthenticated"];

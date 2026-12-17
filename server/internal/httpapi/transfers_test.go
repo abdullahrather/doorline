@@ -201,3 +201,48 @@ func TestARefundCancelsSentTicketsToo(t *testing.T) {
 	}
 	a.expect("POST", "/public/tickets/"+bea+"/transfer", "", to("cleo@example.com", "Cleo", "en"), 409)
 }
+
+func TestAccountsSeeTheirTicketsByEmail(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(guestList())
+	ada := a.signUpVerified("ada@example.com", "ada password")
+	bea := a.signUpVerified("bea@example.com", "bea password")
+	key := a.ticketKey(e, e.owner)
+	mine := func(token string) []map[string]any { return a.list("/me/tickets", token) }
+
+	// Bought with the address in another case, before or after signing up, it's the same person.
+	buyer, _ := a.freeOrder(e, "Ada@Example.com", 2)
+	got := mine(ada)
+	if len(got) != 2 || got[0]["holder_name"] != "Ada Buyer" || got[0]["event"].(map[string]any)["venue"].(map[string]any)["city"] != "Hamburg" {
+		t.Fatalf("ada = %v", got)
+	}
+	if _, err := tickets.Verify(key, got[0]["code"].(string)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sent on, a ticket moves to the account of the address it went to, with its new code.
+	id := got[0]["id"].(string)
+	a.expect("POST", "/public/orders/"+buyer+"/tickets/"+id+"/transfer", "", to("bea@example.com", "Bea", "en"), 200)
+	if got := mine(ada); len(got) != 1 || got[0]["id"] == id {
+		t.Fatalf("ada = %v", got)
+	}
+	got = mine(bea)
+	if len(got) != 1 || got[0]["id"] != id || got[0]["holder_name"] != "Bea" {
+		t.Fatalf("bea = %v", got)
+	}
+	if now, err := tickets.Verify(key, got[0]["code"].(string)); err != nil || now.Version != 2 {
+		t.Fatalf("bea's code: %+v (%v)", now, err)
+	}
+
+	// Nobody else sees them, and nothing shows once the event is over.
+	if got := mine(a.signUpVerified("eve@example.com", "eve password")); len(got) != 0 {
+		t.Fatalf("eve = %v", got)
+	}
+	a.expect("GET", "/me/tickets", "", nil, 401)
+	if _, err := a.pool.Exec(context.Background(), "UPDATE events SET starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour' WHERE id = $1", e.id); err != nil {
+		t.Fatal(err)
+	}
+	if got := mine(ada); len(got) != 0 {
+		t.Fatalf("after the event: %v", got)
+	}
+}

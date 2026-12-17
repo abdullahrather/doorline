@@ -13,6 +13,9 @@ let mockLanguage = 'en';
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: mockLanguage }] }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-device', () => ({ deviceName: 'Mira’s Pixel', modelName: 'Pixel 9' }));
+jest.mock('expo-file-system', () => jest.requireActual('../test/fake-file-system'));
+// The testing library's own mock of Reanimated comes out empty here, and is already loaded.
+Object.assign(jest.requireMock('react-native-reanimated'), jest.requireActual('../test/fake-reanimated'));
 
 const mira = { id: '0193', email: 'mira@example.com', name: 'Mira', locale: 'en', email_verified: true };
 
@@ -51,13 +54,13 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test('signs in, keeps the token in secure storage and shows the account', async () => {
-  api({ '/auth/login': [200, { token: 'session-token', expires_at: '2027-01-13T10:00:00Z', user: mira }] });
+test('signs in, keeps the token in secure storage and shows their tickets', async () => {
+  api({ '/auth/login': [200, { token: 'session-token', expires_at: '2027-01-13T10:00:00Z', user: mira }], '/me/tickets': [200, []] });
   await renderRouter('./src/app');
   await signInWith(' mira@example.com ', 'long enough pw');
 
-  expect(await screen.findByText('Mira')).toBeOnTheScreen();
-  expect(screen.getByText('mira@example.com')).toBeOnTheScreen();
+  expect(await screen.findByText('My tickets')).toBeOnTheScreen();
+  expect(await screen.findByText(/Tickets you buy with mira@example.com/)).toBeOnTheScreen();
   expect(calls[0]).toMatchObject({
     path: '/auth/login',
     body: { email: 'mira@example.com', password: 'long enough pw', device_name: 'Mira’s Pixel' },
@@ -116,17 +119,17 @@ test('opens creating an account on the website in the phone’s language', async
   expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('http://localhost:3000/de/sign-up');
 });
 
-test('a stored session opens the account; signing out ends it', async () => {
+test('a stored session opens the tickets; signing out ends it', async () => {
   mockStore.set('doorline.session', 'stored-token');
-  api({ '/me': [200, mira], '/auth/logout': [204] });
+  api({ '/me': [200, mira], '/me/tickets': [200, []], '/auth/logout': [204] });
   await renderRouter('./src/app');
 
-  expect(await screen.findByText('Mira')).toBeOnTheScreen();
+  expect(await screen.findByText('My tickets')).toBeOnTheScreen();
   expect(calls[0]).toMatchObject({ path: '/me', authorization: 'Bearer stored-token' });
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
-  expect(calls[1]).toMatchObject({ path: '/auth/logout', authorization: 'Bearer stored-token' });
+  expect(calls.find((c) => c.path === '/auth/logout')).toMatchObject({ authorization: 'Bearer stored-token' });
   expect(mockStore.size).toBe(0);
 });
 

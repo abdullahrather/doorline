@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { getDictionary } from "@/i18n/dictionaries";
 import { locales, type Locale } from "@/i18n/locales";
@@ -86,6 +87,8 @@ async function Account({ lang }: { lang: Locale }) {
   try {
     user = await currentUser();
   } catch (error) {
+    // Next's own signals, such as the one that stops prerendering at cookies(), go on up.
+    unstable_rethrow(error);
     // The header shouldn't take the page down with it when the API is unreachable.
     console.error("Doorline API unreachable", error);
   }

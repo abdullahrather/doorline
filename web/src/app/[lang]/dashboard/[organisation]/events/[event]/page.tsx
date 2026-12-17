@@ -14,7 +14,7 @@ import { deleteEvent, deleteTicketType } from "@/lib/organisers";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { ActionButton, EventForm, PublishForm, TicketTypeForm } from "../../../forms";
-import { Badge, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
+import { Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
@@ -31,8 +31,8 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Link href={`/${lang}/dashboard/${organisation.id}`} className="text-sm text-muted hover:underline">
-          {t.dashboard.events.back}
+        <Link href={`/${lang}/dashboard/${organisation.id}`} className="self-start text-sm text-muted transition-colors hover:text-foreground">
+          ← {t.dashboard.events.back}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <PageTitle>{event.name}</PageTitle>
@@ -56,12 +56,11 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {event.ticket_types.map((ticketType) => (
-              <li key={ticketType.id} className="flex flex-col gap-2 py-3">
+              <li key={ticketType.id} className="flex flex-col gap-2 py-4 first:pt-0">
                 <TicketTypeSummary t={t} lang={lang} event={event} ticketType={ticketType} />
                 {manage && (
-                  <details className="flex flex-col gap-3">
-                    <summary className="cursor-pointer text-sm font-medium text-primary">{t.dashboard.edit}</summary>
-                    <div className="flex max-w-xl flex-col gap-4 pt-3">
+                  <Disclosure label={t.dashboard.edit}>
+                    <div className="flex max-w-xl flex-col gap-4">
                       <TicketTypeForm
                         t={t}
                         lang={lang}
@@ -88,16 +87,15 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                         danger
                       />
                     </div>
-                  </details>
+                  </Disclosure>
                 )}
               </li>
             ))}
           </ul>
         )}
         {manage && (
-          <details className="flex flex-col gap-3" open={event.ticket_types.length === 0}>
-            <summary className="cursor-pointer font-medium text-primary">{t.dashboard.ticketTypes.add}</summary>
-            <div className="max-w-xl pt-3">
+          <Disclosure label={t.dashboard.ticketTypes.add} open={event.ticket_types.length === 0}>
+            <div className="max-w-xl">
               <TicketTypeForm
                 t={t}
                 lang={lang}
@@ -107,7 +105,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                 currency={event.currency}
               />
             </div>
-          </details>
+          </Disclosure>
         )}
       </Section>
 
@@ -169,7 +167,7 @@ function TicketTypeSummary({
     <div className="flex flex-col gap-0.5">
       <p className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-medium">{ticketType.name}</span>
-        <span className="font-medium">{price}</span>
+        <span className="rounded-full bg-surface-2 px-2.5 py-0.5 font-medium tabular-nums">{price}</span>
       </p>
       {ticketType.description && <p className="text-sm text-muted">{ticketType.description}</p>}
       <p className="text-sm text-muted">

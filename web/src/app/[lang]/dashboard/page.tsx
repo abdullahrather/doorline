@@ -3,7 +3,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { organisations, signedInUser } from "@/lib/dashboard";
 import { localeOf } from "../locale";
 import { CreateOrganisationForm } from "./forms";
-import { Badge, PageTitle, Section } from "./ui";
+import { Avatar, Badge, Chevron, PageTitle, Section, listClass, rowLinkClass } from "./ui";
 
 export default async function OrganisationsPage({ params }: PageProps<"/[lang]/dashboard">) {
   const lang = await localeOf(params);
@@ -17,17 +17,16 @@ export default async function OrganisationsPage({ params }: PageProps<"/[lang]/d
         <p className="text-muted">{t.dashboard.intro}</p>
       </div>
       {list.length === 0 ? (
-        <p>{t.dashboard.none}</p>
+        <p className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t.dashboard.none}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+        <ul className={listClass}>
           {list.map((organisation) => (
             <li key={organisation.id}>
-              <Link
-                href={`/${lang}/dashboard/${organisation.id}`}
-                className="flex items-center justify-between gap-4 px-5 py-4 font-medium hover:bg-line/40"
-              >
-                {organisation.name}
+              <Link href={`/${lang}/dashboard/${organisation.id}`} className={rowLinkClass}>
+                <Avatar name={organisation.name} />
+                <span className="font-medium">{organisation.name}</span>
                 <Badge>{t.dashboard.roles[organisation.role]}</Badge>
+                <Chevron />
               </Link>
             </li>
           ))}

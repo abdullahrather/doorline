@@ -11,7 +11,7 @@ const variants: Record<Variant, string> = {
 
 export function buttonClass(variant: Variant = "primary", size: "md" | "sm" = "md"): string {
   const sizes = size === "sm" ? "h-9 px-3 text-sm" : "h-11 px-5";
-  return `inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 ${sizes} ${variants[variant]}`;
+  return `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 ${sizes} ${variants[variant]}`;
 }
 
 export const linkClass = "font-medium text-primary underline-offset-4 hover:underline";

@@ -4,6 +4,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
 import { localeOf } from "../../../../locale";
 import { EventForm } from "../../../forms";
+import { linkClass } from "../../../../styles";
 import { PageTitle, currencyOptions, timeZoneOptions } from "../../../ui";
 
 export default async function NewEventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/new">) {
@@ -18,19 +19,21 @@ export default async function NewEventPage({ params }: PageProps<"/[lang]/dashbo
       {venues.length === 0 ? (
         <p>
           {t.dashboard.events.noVenues}{" "}
-          <Link href={`/${lang}/dashboard/${organisation.id}/venues`} className="font-medium text-primary underline">
+          <Link href={`/${lang}/dashboard/${organisation.id}/venues`} className={linkClass}>
             {t.dashboard.events.addVenue}
           </Link>
         </p>
       ) : (
-        <EventForm
-          t={t}
-          lang={lang}
-          organisation={organisation.id}
-          venues={venues.map((venue) => ({ value: venue.id, label: `${venue.name}, ${venue.city}` }))}
-          timeZones={timeZoneOptions()}
-          currencies={currencyOptions(lang)}
-        />
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <EventForm
+            t={t}
+            lang={lang}
+            organisation={organisation.id}
+            venues={venues.map((venue) => ({ value: venue.id, label: `${venue.name}, ${venue.city}` }))}
+            timeZones={timeZoneOptions()}
+            currencies={currencyOptions(lang)}
+          />
+        </div>
       )}
     </div>
   );

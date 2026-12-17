@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useLayoutEffect, useRef } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import type { FormState } from "@/lib/form-data";
@@ -18,8 +18,8 @@ import {
   saveVenue,
   setMemberRole,
 } from "@/lib/organisers";
-import { Done, Message, Submit } from "../forms";
-import { inputClass } from "../styles";
+import { Done, Message, Spinner, Submit } from "../forms";
+import { buttonClass, inputClass } from "../styles";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;
 type Option = { value: string; label: string };
@@ -104,14 +104,40 @@ function Field({
 
 export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: boolean }) {
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
   const tabs = [
     { href: base, label: t.dashboard.tabs.events, current: pathname === base || pathname.startsWith(`${base}/events`) },
     { href: `${base}/venues`, label: t.dashboard.tabs.venues },
     { href: `${base}/members`, label: t.dashboard.tabs.members },
     ...(owner ? [{ href: `${base}/settings`, label: t.dashboard.tabs.settings }] : []),
   ];
+
+  // The pill under the current tab glides to the next one. It's placed by hand, as the tabs' widths
+  // depend on the language and the font.
+  useLayoutEffect(() => {
+    const place = () => {
+      const current = nav.current?.querySelector<HTMLElement>("[aria-current=page]");
+      if (!pill.current) return;
+      pill.current.style.opacity = current ? "1" : "0";
+      if (current) {
+        pill.current.style.width = `${current.offsetWidth}px`;
+        pill.current.style.transform = `translateX(${current.offsetLeft}px)`;
+      }
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (nav.current) observer.observe(nav.current);
+    return () => observer.disconnect();
+  }, [pathname]);
+
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b border-line text-sm">
+    <nav ref={nav} className="relative flex self-start overflow-x-auto rounded-xl border border-line bg-surface-2 p-1 text-sm">
+      <span
+        ref={pill}
+        aria-hidden
+        className="absolute top-1 bottom-1 left-0 rounded-lg bg-surface opacity-0 shadow-card transition-[transform,width] duration-300 ease-(--ease-out-soft)"
+      />
       {tabs.map((tab) => {
         const current = tab.current ?? pathname === tab.href;
         return (
@@ -119,7 +145,7 @@ export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: b
             key={tab.href}
             href={tab.href}
             aria-current={current ? "page" : undefined}
-            className="-mb-px border-b-2 border-transparent px-3 py-2 font-medium text-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+            className="relative rounded-lg px-4 py-1.5 font-medium whitespace-nowrap text-muted transition-colors hover:text-foreground aria-[current=page]:text-foreground"
           >
             {tab.label}
           </Link>
@@ -156,8 +182,9 @@ export function ActionButton({
       <button
         type="submit"
         disabled={pending}
-        className={`self-start text-sm font-medium underline disabled:opacity-60 ${danger ? "text-danger" : "text-primary"}`}
+        className={`self-start ${buttonClass(danger ? "danger" : "secondary", "sm")}`}
       >
+        {pending && <Spinner />}
         {label}
       </button>
       <Message state={state} />
@@ -226,14 +253,15 @@ export function RoleForm({ t, lang, organisation, user, role }: Common & { organ
         <label htmlFor={id} className="sr-only">
           {t.dashboard.fields.role}
         </label>
-        <select id={id} name="role" defaultValue={role} className="rounded-md border border-input bg-transparent px-2 py-1 text-sm">
+        <select id={id} name="role" defaultValue={role} className={`${inputClass} w-auto py-1.5 text-sm`}>
           {roleOptions(t).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
-        <button type="submit" disabled={pending} className="text-sm font-medium text-primary underline disabled:opacity-60">
+        <button type="submit" disabled={pending} className={buttonClass("secondary", "sm")}>
+          {pending && <Spinner />}
           {t.dashboard.members.changeRole}
         </button>
       </div>

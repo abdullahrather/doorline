@@ -2,7 +2,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { members as getMembers, organisation as getOrganisation, signedInUser } from "@/lib/dashboard";
 import { localeOf } from "../../../locale";
 import { InviteForm, RemoveMemberButton, RoleForm } from "../../forms";
-import { Badge, PageTitle, Section } from "../../ui";
+import { Avatar, Badge, PageTitle, Section, listClass } from "../../ui";
 
 export default async function MembersPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/members">) {
   const lang = await localeOf(params);
@@ -19,17 +19,20 @@ export default async function MembersPage({ params }: PageProps<"/[lang]/dashboa
   return (
     <>
       <PageTitle>{m.title}</PageTitle>
-      <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+      <ul className={listClass}>
         {members.map((member) => {
           const self = member.user_id === me.id;
           return (
             <li key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-              <div>
-                <p className="font-medium">
-                  {member.name}
-                  {self && <span className="font-normal text-muted"> ({m.you})</span>}
-                </p>
-                <p className="text-sm text-muted">{member.email}</p>
+              <div className="flex min-w-0 items-center gap-4">
+                <Avatar name={member.name} />
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {member.name}
+                    {self && <span className="font-normal text-muted"> ({m.you})</span>}
+                  </p>
+                  <p className="truncate text-sm text-muted">{member.email}</p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 {owner ? (

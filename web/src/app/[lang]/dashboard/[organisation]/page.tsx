@@ -3,7 +3,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { canManage, events as getEvents, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
 import { localeOf } from "../../locale";
 import { buttonClass } from "../../styles";
-import { Badge, PageTitle, ReadOnlyNote, formatWhen } from "../ui";
+import { Badge, CalendarTile, Chevron, PageTitle, ReadOnlyNote, formatWhen, listClass, rowLinkClass } from "../ui";
 
 export default async function EventsPage({ params }: PageProps<"/[lang]/dashboard/[organisation]">) {
   const lang = await localeOf(params);
@@ -24,21 +24,25 @@ export default async function EventsPage({ params }: PageProps<"/[lang]/dashboar
       </div>
       {!canManage(organisation.role) && <ReadOnlyNote t={t} />}
       {events.length === 0 ? (
-        <p className="text-muted">{t.dashboard.events.none}</p>
+        <p className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t.dashboard.events.none}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+        <ul className={listClass}>
           {events.map((event) => (
             <li key={event.id}>
-              <Link href={`${base}/events/${event.id}`} className="flex flex-col gap-1 px-5 py-4 hover:bg-line/40">
-                <span className="flex flex-wrap items-center gap-2 font-medium">
-                  {event.name}
-                  <Badge tone={event.status === "published" ? "success" : "muted"}>
-                    {t.dashboard.events.status[event.status]}
-                  </Badge>
+              <Link href={`${base}/events/${event.id}`} className={rowLinkClass}>
+                <CalendarTile iso={event.starts_at} timeZone={event.time_zone} lang={lang} />
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2 font-medium">
+                    {event.name}
+                    <Badge tone={event.status === "published" ? "success" : "muted"}>
+                      {t.dashboard.events.status[event.status]}
+                    </Badge>
+                  </span>
+                  <span className="text-sm text-muted">
+                    {formatWhen(event.starts_at, event.time_zone, lang)} · {venueName.get(event.venue_id)}
+                  </span>
                 </span>
-                <span className="text-sm text-muted">
-                  {formatWhen(event.starts_at, event.time_zone, lang)} · {venueName.get(event.venue_id)}
-                </span>
+                <Chevron />
               </Link>
             </li>
           ))}

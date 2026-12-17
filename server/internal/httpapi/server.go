@@ -40,6 +40,9 @@ type Server struct {
 	LoginLimit ratelimit.Limiter
 	// Emails asked for (confirmation, password reset) per address.
 	EmailLimit ratelimit.Limiter
+	// Orders per buyer email address. The website asks for every buyer, so the network address
+	// can't tell buyers apart.
+	OrderLimit ratelimit.Limiter
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger

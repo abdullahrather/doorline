@@ -1,0 +1,33 @@
+-- name: LockTicketTypes :many
+-- The event's ticket types, locked until the transaction ends, so two orders can't both take the last tickets.
+SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE;
+
+-- name: TakenTickets :many
+-- How many tickets of each of the event's ticket types are confirmed or held by an order that hasn't expired.
+SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR orders.expires_at > now())
+GROUP BY order_items.ticket_type_id;
+
+-- name: CreateOrder :one
+INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING *;
+
+-- name: AddOrderItem :exec
+INSERT INTO order_items (order_id, ticket_type_id, quantity, price_minor) VALUES ($1, $2, $3, $4);
+
+-- name: GetOrderByToken :one
+SELECT sqlc.embed(orders), events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
+    events.ends_at AS event_ends_at, events.time_zone AS event_time_zone
+FROM orders
+JOIN events ON events.id = orders.event_id
+WHERE orders.token_hash = $1;
+
+-- name: ListOrderItems :many
+SELECT order_items.ticket_type_id, ticket_types.name, order_items.quantity, order_items.price_minor
+FROM order_items
+JOIN ticket_types ON ticket_types.id = order_items.ticket_type_id
+WHERE order_items.order_id = $1
+ORDER BY ticket_types.id;

@@ -3,9 +3,13 @@ package httpapi
 import (
 	"fmt"
 	"net/url"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/abdullahrather/doorline/server/internal/db"
 	"github.com/abdullahrather/doorline/server/internal/mail"
+	"golang.org/x/text/currency"
 )
 
 // The account emails, in the person's language. Links open the website in that language too.
@@ -48,4 +52,86 @@ func invitationEmail(to, locale, inviter, organisation, webURL, token string) ma
 	}
 	return mail.Message{To: to, Subject: fmt.Sprintf("Join %s on Doorline", organisation), Body: fmt.Sprintf(
 		"Hi,\n\n%s invited you to join %s on Doorline. Accept the invitation with this link:\n\n%s\n\nSign in with this email address, or create an account for it. The link works for 7 days. If you didn't expect this invitation, you can ignore this email.\n\nDoorline", inviter, organisation, link)}
+}
+
+// The order emails, in the buyer's language.
+
+// receiptEmail confirms an order. The link opens the order, where the tickets are.
+func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webURL, token string) mail.Message {
+	o, de := r.Order, r.Order.Locale == "de"
+	link := webURL + "/" + o.Locale + "/orders/" + url.PathEscape(token)
+	when := formatWhen(r.EventStartsAt, r.EventTimeZone, de)
+	var lines strings.Builder
+	for _, item := range items {
+		fmt.Fprintf(&lines, "%d × %s  %s\n", item.Quantity, item.Name, formatMoney(item.PriceMinor*int64(item.Quantity), o.Currency, de))
+	}
+	total, number := formatMoney(o.TotalMinor, o.Currency, de), orderNumber(o)
+	if de {
+		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Ihre Tickets für %s", r.EventName), Body: fmt.Sprintf(
+			"Hallo %s,\n\nIhre Bestellung für %s ist bestätigt.\n\n%s\n%s, %s, %s\n\n%sGesamt: %s\nBestellung %s\n\nIhre Bestellung und später Ihre Einlasscodes finden Sie hier:\n\n%s\n\nGeben Sie den Link nicht weiter: Wer ihn hat, sieht Ihre Tickets.\n\nDoorline",
+			o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, link)}
+	}
+	return mail.Message{To: o.Email, Subject: fmt.Sprintf("Your tickets for %s", r.EventName), Body: fmt.Sprintf(
+		"Hi %s,\n\nyour order for %s is confirmed.\n\n%s\n%s, %s, %s\n\n%sTotal: %s\nOrder %s\n\nYour order, and later your entry codes, are here:\n\n%s\n\nDon't share the link: anyone who has it can see your tickets.\n\nDoorline",
+		o.Name, r.EventName, when, r.VenueName, r.VenueAddress, r.VenueCity, lines.String(), total, number, link)}
+}
+
+// refundEmail tells a buyer that a payment came after the hold ran out and the tickets had gone,
+// so it went back.
+func refundEmail(r db.GetOrderForReceiptRow) mail.Message {
+	o, de := r.Order, r.Order.Locale == "de"
+	total, number := formatMoney(o.TotalMinor, o.Currency, de), orderNumber(o)
+	if de {
+		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Zahlung für %s zurückerstattet", r.EventName), Body: fmt.Sprintf(
+			"Hallo %s,\n\nIhre Zahlung von %s für %s (Bestellung %s) kam erst nach Ablauf der Reservierung an, und die Tickets waren inzwischen vergeben. Wir haben das Geld daher zurückerstattet; je nach Bank ist es in einigen Tagen wieder auf Ihrem Konto.\n\nDoorline",
+			o.Name, total, r.EventName, number)}
+	}
+	return mail.Message{To: o.Email, Subject: fmt.Sprintf("Payment for %s refunded", r.EventName), Body: fmt.Sprintf(
+		"Hi %s,\n\nyour payment of %s for %s (order %s) arrived after the hold ran out, and the tickets had gone in the meantime. So the money was sent back; depending on your bank it is back in your account within a few days.\n\nDoorline",
+		o.Name, total, r.EventName, number)}
+}
+
+// orderNumber is the short form of an order's ID that the website shows too.
+func orderNumber(o db.Order) string {
+	return strings.ToUpper(o.ID.String()[:8])
+}
+
+// formatMoney writes an amount in minor units with its currency code, such as "53.00 EUR", or
+// "53,00 EUR" in German.
+func formatMoney(minor int64, code string, de bool) string {
+	digits := 2
+	if unit, err := currency.ParseISO(code); err == nil {
+		digits, _ = currency.Standard.Rounding(unit)
+	}
+	sign := ""
+	if minor < 0 {
+		sign, minor = "-", -minor
+	}
+	text := strconv.FormatInt(minor, 10)
+	if digits > 0 {
+		text = strings.Repeat("0", max(0, digits+1-len(text))) + text
+		separator := "."
+		if de {
+			separator = ","
+		}
+		text = text[:len(text)-digits] + separator + text[len(text)-digits:]
+	}
+	return sign + text + " " + code
+}
+
+var (
+	germanDays   = [...]string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}
+	germanMonths = [...]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
+)
+
+// formatWhen writes when an event starts in its own time zone, such as "Saturday 24 April 2027,
+// 17:00 CEST", or "Samstag, 24. April 2027, 17:00 Uhr CEST" in German.
+func formatWhen(at time.Time, timeZone string, de bool) string {
+	if loc, err := time.LoadLocation(timeZone); err == nil {
+		at = at.In(loc)
+	}
+	if de {
+		return fmt.Sprintf("%s, %d. %s %d, %s Uhr %s", germanDays[at.Weekday()], at.Day(), germanMonths[at.Month()-1], at.Year(), at.Format("15:04"), at.Format("MST"))
+	}
+	return at.Format("Monday 2 January 2006, 15:04 MST")
 }

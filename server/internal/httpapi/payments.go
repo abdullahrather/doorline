@@ -111,19 +111,36 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 	if err != nil {
 		return err
 	}
-	if keep {
-		err = q.ConfirmOrder(ctx, order.ID)
-	} else {
+	if !keep {
 		// Paid after the hold ran out, and the tickets went to someone else.
 		if err := s.Payments.Refund(ctx, intentID); err != nil {
 			return err
 		}
-		err = q.MarkOrderRefunded(ctx, order.ID)
+		if err := q.MarkOrderRefunded(ctx, order.ID); err != nil {
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		s.sendRefundNotice(ctx, order.ID)
+		return nil
 	}
+	if err := q.ConfirmOrder(ctx, order.ID); err != nil {
+		return err
+	}
+	// The buyer's first token is only kept as a hash, so the receipt gets a token of its own.
+	token, hash, err := auth.NewToken()
 	if err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := q.SetReceiptToken(ctx, db.SetReceiptTokenParams{ID: order.ID, ReceiptTokenHash: hash}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.sendReceipt(ctx, order.ID, token)
+	return nil
 }
 
 // stillHeld reports whether a paid order can have its tickets: its hold is running, or the tickets

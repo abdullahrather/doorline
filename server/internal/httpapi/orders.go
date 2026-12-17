@@ -134,11 +134,41 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if order.Status == "confirmed" {
+		s.sendReceipt(ctx, order.ID, token)
+	}
 	out, err := s.orderOut(ctx, order, row.Event)
 	if err != nil {
 		return nil, err
 	}
 	return CreateOrder201JSONResponse{Token: token, Order: out}, nil
+}
+
+// sendReceipt emails the receipt for a confirmed order, with a link that opens it with token.
+// A failure is logged: the order stands either way.
+func (s *Server) sendReceipt(ctx context.Context, orderID uuid.UUID, token string) {
+	q := s.queries()
+	r, err := q.GetOrderForReceipt(ctx, orderID)
+	if err != nil {
+		s.Log.Error("receipt not sent", "order", orderID, "err", err)
+		return
+	}
+	items, err := q.ListOrderItems(ctx, orderID)
+	if err != nil {
+		s.Log.Error("receipt not sent", "order", orderID, "err", err)
+		return
+	}
+	s.send(ctx, receiptEmail(r, items, s.WebURL, token))
+}
+
+// sendRefundNotice tells the buyer that a late payment went back.
+func (s *Server) sendRefundNotice(ctx context.Context, orderID uuid.UUID) {
+	r, err := s.queries().GetOrderForReceipt(ctx, orderID)
+	if err != nil {
+		s.Log.Error("refund email not sent", "order", orderID, "err", err)
+		return
+	}
+	s.send(ctx, refundEmail(r))
 }
 
 func (in *OrderInput) quantityOf(id uuid.UUID) int {

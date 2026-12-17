@@ -1,38 +1,53 @@
 @import "tailwindcss";
 
-/* Doorline's colours: night blue, and the green that means a valid ticket. */
+/* Doorline's colours: night blue, and the green that means a valid ticket. Surfaces are layered,
+ * so cards and menus stand off the page in both schemes. */
 :root {
-  --background: #ffffff;
+  --background: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
   --foreground: #0b1220;
   --muted: #4b5563;
-  --line: #e5e7eb;
+  --line: #e3e7ee;
   --input: #6b7280;
   --primary: #15803d;
   --primary-hover: #166534;
   --on-primary: #ffffff;
   --danger: #b91c1c;
-  --success-bg: #f0fdf4;
+  --danger-bg: #fef2f2;
+  --success-bg: #ecfdf3;
   --success-fg: #14532d;
+  --night: #0b1220;
+  --mint: #34d399;
+  --shadow-color: 220 30% 15%;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0b1220;
+    --surface: #111a2c;
+    --surface-2: #172238;
     --foreground: #f3f4f6;
     --muted: #a7b0c0;
-    --line: #263248;
+    --line: #233049;
     --input: #6b7a93;
     --primary: #34d399;
     --primary-hover: #6ee7b7;
     --on-primary: #0b1220;
     --danger: #f87171;
-    --success-bg: #12382b;
+    --danger-bg: #2a1215;
+    --success-bg: #10352a;
     --success-fg: #d1fae5;
+    --shadow-color: 222 60% 2%;
+    color-scheme: dark;
   }
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-line: var(--line);
@@ -41,13 +56,67 @@
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
   --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
   --color-success-bg: var(--success-bg);
   --color-success-fg: var(--success-fg);
+  --color-night: var(--night);
+  --color-mint: var(--mint);
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
+  --shadow-card: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 4px 16px -4px hsl(var(--shadow-color) / 0.08);
+  --shadow-pop: 0 2px 6px hsl(var(--shadow-color) / 0.08), 0 16px 40px -8px hsl(var(--shadow-color) / 0.25);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-enter: enter 360ms var(--ease-out-soft) both;
+  --animate-pop: pop 160ms var(--ease-out-soft) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-scan: scan 2.8s ease-in-out infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(-4px);
+    }
+  }
+  @keyframes float {
+    50% {
+      transform: translateY(-8px) rotate(-1deg);
+    }
+  }
+  @keyframes scan {
+    0%,
+    100% {
+      top: 12%;
+    }
+    50% {
+      top: 82%;
+    }
+  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Motion is decoration here: people who ask for less get none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

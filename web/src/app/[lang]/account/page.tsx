@@ -6,14 +6,15 @@ import type { Locale } from "@/i18n/locales";
 import { signOut } from "@/lib/accounts";
 import { currentUser } from "@/lib/session";
 import { localeOf } from "../locale";
+import { buttonClass, initials } from "../styles";
 import { FormPage } from "../ui";
 
 export default async function AccountPage({ params }: PageProps<"/[lang]/account">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.account.title}>
-      <Suspense fallback={<p className="text-muted">{t.account.loading}</p>}>
+    <FormPage lang={lang} title={t.account.title}>
+      <Suspense fallback={<div role="status" aria-label={t.account.loading} className="h-[98px] animate-pulse rounded-2xl bg-surface-2" />}>
         <Account t={t} lang={lang} />
       </Suspense>
     </FormPage>
@@ -25,20 +26,30 @@ async function Account({ t, lang }: { t: Dictionary; lang: Locale }) {
   if (!user) redirect(`/${lang}/sign-in`);
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <p className="text-sm text-muted">{t.account.signedInAs}</p>
-        <p className="font-medium">{user.name}</p>
-        <p className="text-muted">{user.email}</p>
+      <div className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <span
+          aria-hidden
+          className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary font-display text-xl font-bold text-on-primary"
+        >
+          {initials(user.name)}
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm text-muted">{t.account.signedInAs}</p>
+          <p className="truncate font-medium">{user.name}</p>
+          <p className="truncate text-sm text-muted">{user.email}</p>
+        </div>
       </div>
-      <Link href={`/${lang}/dashboard`} className="font-medium text-primary underline">
-        {t.account.dashboard}
-      </Link>
-      <form action={signOut}>
-        <input type="hidden" name="lang" value={lang} />
-        <button type="submit" className="font-medium text-primary underline">
-          {t.account.signOut}
-        </button>
-      </form>
+      <div className="flex flex-wrap gap-3">
+        <Link href={`/${lang}/dashboard`} className={buttonClass()}>
+          {t.account.dashboard}
+        </Link>
+        <form action={signOut}>
+          <input type="hidden" name="lang" value={lang} />
+          <button type="submit" className={buttonClass("secondary")}>
+            {t.account.signOut}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

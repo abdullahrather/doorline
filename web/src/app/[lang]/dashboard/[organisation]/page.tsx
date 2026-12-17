@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDictionary } from "@/i18n/dictionaries";
 import { canManage, events as getEvents, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
 import { localeOf } from "../../locale";
+import { buttonClass } from "../../styles";
 import { Badge, PageTitle, ReadOnlyNote, formatWhen } from "../ui";
 
 export default async function EventsPage({ params }: PageProps<"/[lang]/dashboard/[organisation]">) {
@@ -16,10 +17,7 @@ export default async function EventsPage({ params }: PageProps<"/[lang]/dashboar
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{t.dashboard.events.title}</PageTitle>
         {canManage(organisation.role) && (
-          <Link
-            href={`${base}/events/new`}
-            className="rounded-md bg-primary px-4 py-2 font-medium text-on-primary hover:bg-primary-hover"
-          >
+          <Link href={`${base}/events/new`} className={buttonClass()}>
             {t.dashboard.events.new}
           </Link>
         )}

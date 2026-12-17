@@ -19,13 +19,11 @@ import {
   setMemberRole,
 } from "@/lib/organisers";
 import { Done, Message, Submit } from "../forms";
+import { inputClass } from "../styles";
 
 type Action = (state: FormState, form: FormData) => Promise<FormState>;
 type Option = { value: string; label: string };
 type Common = { t: Dictionary; lang: Locale };
-
-const inputClass =
-  "w-full rounded-md border border-input bg-transparent px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 aria-invalid:border-danger";
 
 /** Hidden inputs that say what a form is about, such as the organisation and the event. */
 function Hidden({ fields }: { fields: Record<string, string> }) {

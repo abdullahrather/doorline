@@ -3,10 +3,13 @@ import { Inter, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getDictionary } from "@/i18n/dictionaries";
-import { locales } from "@/i18n/locales";
+import { locales, type Locale } from "@/i18n/locales";
+import { currentUser } from "@/lib/session";
+import { AccountMenu } from "./account-menu";
 import { LanguageSwitch } from "./language-switch";
 import { localeOf } from "./locale";
 import { LogoMark } from "./logo";
+import { buttonClass } from "./styles";
 import "./globals.css";
 
 const inter = Inter({
@@ -40,33 +43,61 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <header className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-6 py-5">
-          <Link
-            href={`/${lang}`}
-            aria-label={t.nav.home}
-            className="flex items-center gap-2 font-display text-xl font-bold tracking-tight"
-          >
-            <LogoMark size={32} />
-            Doorline
-          </Link>
-          <nav className="flex items-center gap-5 text-sm">
-            <Link href={`/${lang}/sign-in`} className="hover:underline">
-              {t.nav.signIn}
-            </Link>
-            {/* The switch reads the address, which pages with IDs in it only know when they're asked for. */}
-            <Suspense
-              fallback={
-                <Link href={`/${lang === "de" ? "en" : "de"}`} className="hover:underline">
-                  {t.nav.otherLanguage}
-                </Link>
-              }
+        <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
+            <Link
+              href={`/${lang}`}
+              aria-label={t.nav.home}
+              className="group flex items-center gap-2 font-display text-xl font-bold tracking-tight"
             >
-              <LanguageSwitch label={t.nav.otherLanguage} />
-            </Suspense>
-          </nav>
+              <span className="transition-transform duration-300 ease-out group-hover:-rotate-6">
+                <LogoMark size={30} />
+              </span>
+              Doorline
+            </Link>
+            <nav className="flex items-center gap-2 text-sm">
+              {/* The switch reads the address, which pages with IDs in it only know when they're asked for. */}
+              <Suspense
+                fallback={
+                  <Link href={`/${lang === "de" ? "en" : "de"}`} className={buttonClass("ghost", "sm")}>
+                    {t.nav.otherLanguage}
+                  </Link>
+                }
+              >
+                <LanguageSwitch label={t.nav.otherLanguage} className={buttonClass("ghost", "sm")} />
+              </Suspense>
+              {/* Who is signed in is known per request; the rest of the header is drawn ahead. */}
+              <Suspense fallback={<span className="size-9" />}>
+                <Account lang={lang} />
+              </Suspense>
+            </nav>
+          </div>
         </header>
         {children}
       </body>
     </html>
+  );
+}
+
+/** The avatar menu when someone is signed in, otherwise the ways to sign in. */
+async function Account({ lang }: { lang: Locale }) {
+  const t = getDictionary(lang);
+  let user = null;
+  try {
+    user = await currentUser();
+  } catch (error) {
+    // The header shouldn't take the page down with it when the API is unreachable.
+    console.error("Doorline API unreachable", error);
+  }
+  if (user) return <AccountMenu t={t} lang={lang} name={user.name} email={user.email} />;
+  return (
+    <>
+      <Link href={`/${lang}/sign-in`} className={buttonClass("ghost", "sm")}>
+        {t.nav.signIn}
+      </Link>
+      <Link href={`/${lang}/sign-up`} className={`${buttonClass("primary", "sm")} max-sm:hidden`}>
+        {t.nav.signUp}
+      </Link>
+    </>
   );
 }

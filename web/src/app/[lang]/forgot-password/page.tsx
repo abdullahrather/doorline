@@ -7,7 +7,7 @@ export default async function ForgotPasswordPage({ params }: PageProps<"/[lang]/
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.forgot.title} intro={t.forgot.intro}>
+    <FormPage lang={lang} title={t.forgot.title} intro={t.forgot.intro}>
       <ForgotPasswordForm t={t} lang={lang} />
     </FormPage>
   );

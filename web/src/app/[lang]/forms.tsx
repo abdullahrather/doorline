@@ -13,6 +13,7 @@ import {
   verifyEmail,
   type FormState,
 } from "@/lib/accounts";
+import { buttonClass, inputClass, linkClass } from "./styles";
 
 type FormProps = { t: Dictionary; lang: Locale };
 
@@ -47,7 +48,7 @@ function Field({
         defaultValue={state.values?.[name]}
         aria-invalid={error ? true : undefined}
         aria-describedby={described || undefined}
-        className="rounded-md border border-input bg-transparent px-3 py-2 outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 aria-invalid:border-danger"
+        className={inputClass}
       />
       {hint && (
         <p id={`${name}-hint`} className="text-sm text-muted">
@@ -55,7 +56,7 @@ function Field({
         </p>
       )}
       {error && (
-        <p id={`${name}-error`} className="text-sm text-danger">
+        <p id={`${name}-error`} className="animate-enter text-sm text-danger">
           {error}
         </p>
       )}
@@ -65,19 +66,25 @@ function Field({
 
 export function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="rounded-md bg-primary px-4 py-2 font-medium text-on-primary hover:bg-primary-hover disabled:opacity-60"
-    >
+    <button type="submit" disabled={pending} aria-busy={pending || undefined} className={buttonClass()}>
+      {pending && <Spinner />}
       {children}
     </button>
   );
 }
 
+export function Spinner() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-4 animate-spin" fill="none">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function Message({ state }: { state: FormState }) {
   return (
-    <p role="alert" className="text-sm text-danger empty:hidden">
+    <p role="alert" className="animate-enter rounded-lg bg-danger-bg px-3 py-2.5 text-sm text-danger empty:hidden">
       {state.error}
     </p>
   );
@@ -85,9 +92,13 @@ export function Message({ state }: { state: FormState }) {
 
 export function Done({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">
-      {children}
-    </p>
+    <div role="status" className="flex animate-enter items-start gap-3 rounded-xl bg-success-bg p-4 text-success-fg">
+      <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="10" cy="10" r="8.25" />
+        <path d="m6.5 10.25 2.25 2.25 4.75-5" />
+      </svg>
+      <p>{children}</p>
+    </div>
   );
 }
 
@@ -103,7 +114,7 @@ function ResendLink({ t, lang, email }: FormProps & { email: string }) {
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="email" value={email} />
       <span>{t.resend.question}</span>
-      <button type="submit" disabled={pending} className="font-medium text-primary underline disabled:opacity-60">
+      <button type="submit" disabled={pending} className={`${linkClass} disabled:opacity-60`}>
         {t.resend.submit}
       </button>
       <Message state={state} />
@@ -136,9 +147,9 @@ export function SignUpForm({ t, lang }: FormProps) {
       />
       <Message state={state} />
       <Submit pending={pending}>{t.signUp.submit}</Submit>
-      <p className="text-sm">
+      <p className="mt-2 border-t border-line pt-6 text-center text-sm text-muted">
         {t.signUp.haveAccount}{" "}
-        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
+        <Link href={`/${lang}/sign-in`} className={linkClass}>
           {t.nav.signIn}
         </Link>
       </p>
@@ -160,13 +171,13 @@ export function SignInForm({ t, lang, next = "" }: FormProps & { next?: string }
       </form>
       {state.unverified && <ResendLink t={t} lang={lang} email={state.values?.email ?? ""} />}
       <p className="text-sm">
-        <Link href={`/${lang}/forgot-password`} className="font-medium text-primary underline">
+        <Link href={`/${lang}/forgot-password`} className={linkClass}>
           {t.signIn.forgot}
         </Link>
       </p>
-      <p className="text-sm">
+      <p className="border-t border-line pt-6 text-center text-sm text-muted">
         {t.signIn.noAccount}{" "}
-        <Link href={`/${lang}/sign-up`} className="font-medium text-primary underline">
+        <Link href={`/${lang}/sign-up`} className={linkClass}>
           {t.nav.signUp}
         </Link>
       </p>
@@ -180,7 +191,7 @@ export function VerifyEmailForm({ t, lang, token }: FormProps & { token: string 
     return (
       <div className="flex flex-col gap-4">
         <Done>{t.verify.done}</Done>
-        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
+        <Link href={`/${lang}/sign-in`} className={linkClass}>
           {t.nav.signIn}
         </Link>
       </div>
@@ -215,7 +226,7 @@ export function ResetPasswordForm({ t, lang, token }: FormProps & { token: strin
     return (
       <div className="flex flex-col gap-4">
         <Done>{t.reset.done}</Done>
-        <Link href={`/${lang}/sign-in`} className="font-medium text-primary underline">
+        <Link href={`/${lang}/sign-in`} className={linkClass}>
           {t.nav.signIn}
         </Link>
       </div>
@@ -238,7 +249,7 @@ export function ResetPasswordForm({ t, lang, token }: FormProps & { token: strin
         <Submit pending={pending}>{t.reset.submit}</Submit>
       </form>
       {state.error && (
-        <Link href={`/${lang}/forgot-password`} className="text-sm font-medium text-primary underline">
+        <Link href={`/${lang}/forgot-password`} className={`text-sm ${linkClass}`}>
           {t.reset.requestNew}
         </Link>
       )}

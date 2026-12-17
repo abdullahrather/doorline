@@ -11,7 +11,7 @@ export default async function VerifyEmailPage({ params, searchParams }: PageProp
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.verify.title} intro={t.verify.intro}>
+    <FormPage lang={lang} title={t.verify.title} intro={t.verify.intro}>
       <Suspense>
         <WithToken t={t} lang={lang} searchParams={searchParams} />
       </Suspense>

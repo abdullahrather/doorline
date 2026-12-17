@@ -590,6 +590,22 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /public/events:
+    get:
+      tags: [Public]
+      operationId: listPublicEvents
+      summary: Published events that haven't ended, soonest first, for the home page
+      description: At most 24 events.
+      security: []
+      responses:
+        '200':
+          description: The events.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PublicEventSummary' }
+
   /public/events/{slug}:
     get:
       tags: [Public]
@@ -905,6 +921,23 @@ components:
         organisation_name: { type: string }
         venue: { $ref: '#/components/schemas/PublicVenue' }
         ticket_types: { type: array, items: { $ref: '#/components/schemas/PublicTicketType' } }
+
+    PublicEventSummary:
+      type: object
+      required: [slug, name, starts_at, ends_at, time_zone, currency, organisation_name, venue, price_from_minor]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        time_zone: { type: string }
+        currency: { type: string }
+        organisation_name: { type: string }
+        venue: { $ref: '#/components/schemas/PublicVenue' }
+        price_from_minor:
+          type: integer
+          format: int64
+          description: The lowest ticket price, in the currency's minor unit. 0 when a ticket type is free.
 
     PublicVenue:
       type: object

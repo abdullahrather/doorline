@@ -563,6 +563,69 @@ func (q *Queries) ListTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 	return items, nil
 }
 
+const listUpcomingPublishedEvents = `-- name: ListUpcomingPublishedEvents :many
+SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name, prices.price_from_minor
+FROM events
+JOIN venues ON venues.id = events.venue_id
+JOIN organisations ON organisations.id = events.organisation_id
+JOIN (
+    SELECT event_id, min(price_minor)::bigint AS price_from_minor FROM ticket_types GROUP BY event_id
+) AS prices ON prices.event_id = events.id
+WHERE events.published_at IS NOT NULL AND events.ends_at > now()
+ORDER BY events.starts_at, events.id
+LIMIT 24
+`
+
+type ListUpcomingPublishedEventsRow struct {
+	Event            Event
+	Venue            Venue
+	OrganisationName string
+	PriceFromMinor   int64
+}
+
+// The events on the home page: published, not ended, with a ticket type to buy, soonest first.
+func (q *Queries) ListUpcomingPublishedEvents(ctx context.Context) ([]ListUpcomingPublishedEventsRow, error) {
+	rows, err := q.db.Query(ctx, listUpcomingPublishedEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUpcomingPublishedEventsRow
+	for rows.Next() {
+		var i ListUpcomingPublishedEventsRow
+		if err := rows.Scan(
+			&i.Event.ID,
+			&i.Event.OrganisationID,
+			&i.Event.VenueID,
+			&i.Event.Slug,
+			&i.Event.Name,
+			&i.Event.Description,
+			&i.Event.StartsAt,
+			&i.Event.EndsAt,
+			&i.Event.TimeZone,
+			&i.Event.Currency,
+			&i.Event.PublishedAt,
+			&i.Event.CreatedAt,
+			&i.Venue.ID,
+			&i.Venue.OrganisationID,
+			&i.Venue.Name,
+			&i.Venue.Address,
+			&i.Venue.City,
+			&i.Venue.Country,
+			&i.Venue.CreatedAt,
+			&i.OrganisationName,
+			&i.PriceFromMinor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserOrganisations = `-- name: ListUserOrganisations :many
 SELECT organisations.id, organisations.name, organisations.created_at, memberships.role FROM memberships
 JOIN organisations ON organisations.id = memberships.organisation_id

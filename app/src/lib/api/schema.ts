@@ -438,6 +438,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published events that haven't ended, soonest first, for the home page
+         * @description At most 24 events.
+         */
+        get: operations["listPublicEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events/{slug}": {
         parameters: {
             query?: never;
@@ -675,6 +695,23 @@ export interface components {
             organisation_name: string;
             venue: components["schemas"]["PublicVenue"];
             ticket_types: components["schemas"]["PublicTicketType"][];
+        };
+        PublicEventSummary: {
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+            currency: string;
+            organisation_name: string;
+            venue: components["schemas"]["PublicVenue"];
+            /**
+             * Format: int64
+             * @description The lowest ticket price, in the currency's minor unit. 0 when a ticket type is free.
+             */
+            price_from_minor: number;
         };
         PublicVenue: {
             name: string;
@@ -1630,6 +1667,26 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPublicEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventSummary"][];
+                };
+            };
         };
     };
     getPublicEvent: {

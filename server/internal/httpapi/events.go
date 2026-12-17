@@ -550,6 +550,23 @@ func apiTicketType(t db.TicketType) TicketType {
 
 // Public
 
+func (s *Server) ListPublicEvents(ctx context.Context, _ ListPublicEventsRequestObject) (ListPublicEventsResponseObject, error) {
+	rows, err := s.queries().ListUpcomingPublishedEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(ListPublicEvents200JSONResponse, 0, len(rows))
+	for _, row := range rows {
+		e, v := row.Event, row.Venue
+		out = append(out, PublicEventSummary{
+			Slug: e.Slug, Name: e.Name, StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency,
+			OrganisationName: row.OrganisationName, PriceFromMinor: row.PriceFromMinor,
+			Venue: PublicVenue{Name: v.Name, Address: v.Address, City: v.City, Country: v.Country},
+		})
+	}
+	return out, nil
+}
+
 func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventRequestObject) (GetPublicEventResponseObject, error) {
 	q := s.queries()
 	row, err := q.GetPublishedEvent(ctx, request.Slug)

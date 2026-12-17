@@ -32,6 +32,7 @@ var publicOperations = map[string]bool{
 	"LogIn":              true,
 	"ForgotPassword":     true,
 	"ResetPassword":      true,
+	"ListPublicEvents":   true,
 	"GetPublicEvent":     true,
 }
 

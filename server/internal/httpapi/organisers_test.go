@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -308,6 +310,52 @@ func TestEventsFromDraftToPublicPage(t *testing.T) {
 	a.expect("PUT", "/organisations/"+otherOrg+"/venues/"+venueID, otherOwner, map[string]any{"name": "Mine", "address": "Kai 1", "city": "Hamburg", "country": "DE"}, 404)
 	a.expect("DELETE", "/organisations/"+otherOrg+"/venues/"+venueID, otherOwner, nil, 404)
 	a.expect("PUT", "/organisations/"+otherOrg+"/events/"+eventID+"/ticket-types/"+standing, otherOwner, ticket, 404)
+}
+
+func TestPublicEventsListUpcomingPublishedOnes(t *testing.T) {
+	a := newTestAPI(t)
+	owner := a.signUpVerified("owner@example.com", "owner password")
+	org := a.createOrganisation(owner, "Night Owl Concerts")
+	base := "/organisations/" + org
+	venue := a.expect("POST", base+"/venues", owner, map[string]any{"name": "Harbour Hall", "address": "Kai 1", "city": "Hamburg", "country": "DE"}, 201)["id"].(string)
+
+	// event creates an event starting in days, with tickets at these prices, and publishes it when asked.
+	event := func(name string, days int, publish bool, prices ...int) (id, slug string) {
+		starts := time.Now().Add(time.Duration(days) * 24 * time.Hour).UTC().Truncate(time.Second)
+		created := a.expect("POST", base+"/events", owner, map[string]any{
+			"venue_id": venue, "name": name, "starts_at": starts, "ends_at": starts.Add(3 * time.Hour), "time_zone": "Europe/Berlin", "currency": "EUR",
+		}, 201)
+		id, slug = created["id"].(string), created["slug"].(string)
+		for i, price := range prices {
+			a.expect("POST", base+"/events/"+id+"/ticket-types", owner, map[string]any{"name": fmt.Sprint("Ticket ", i), "price_minor": price, "quantity": 10, "max_per_order": 2}, 201)
+		}
+		if publish {
+			a.expect("POST", base+"/events/"+id+"/publish", owner, nil, 200)
+		}
+		return id, slug
+	}
+	_, later := event("Later", 20, true, 3000, 1800, 2500)
+	_, sooner := event("Sooner", 5, true, 0, 1200)
+	event("Draft", 2, false, 1000)
+	ended, _ := event("Ended", 3, true, 1000)
+	if _, err := a.pool.Exec(context.Background(), "UPDATE events SET starts_at = now() - interval '2 days', ends_at = now() - interval '1 second' WHERE id = $1", ended); err != nil {
+		t.Fatal(err)
+	}
+	// A published event whose ticket types were all deleted has nothing to sell, and no price to show.
+	emptied, _ := event("Emptied", 4, true, 1000)
+	ticketTypes := a.expect("GET", base+"/events/"+emptied, owner, nil, 200)["ticket_types"].([]any)
+	a.expect("DELETE", base+"/events/"+emptied+"/ticket-types/"+ticketTypes[0].(map[string]any)["id"].(string), owner, nil, 204)
+
+	list := a.list("/public/events", "")
+	if len(list) != 2 || list[0]["slug"] != sooner || list[1]["slug"] != later {
+		t.Fatalf("list = %v", list)
+	}
+	if list[0]["price_from_minor"] != float64(0) || list[1]["price_from_minor"] != float64(1800) {
+		t.Fatalf("prices = %v, %v", list[0]["price_from_minor"], list[1]["price_from_minor"])
+	}
+	if list[1]["organisation_name"] != "Night Owl Concerts" || list[1]["venue"].(map[string]any)["city"] != "Hamburg" || list[1]["time_zone"] != "Europe/Berlin" {
+		t.Fatalf("list[1] = %v", list[1])
+	}
 }
 
 func TestDoorStaffOnlyLook(t *testing.T) {

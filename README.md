@@ -65,6 +65,14 @@ docker compose --profile payments up -d
 
 The `stripe` service forwards Stripe's events to the server's `/stripe/webhook`, which confirms an order when its payment succeeds. Without the keys everything else works, and free tickets still do; paying answers `payments_unavailable`.
 
+The checkout page shows Stripe's payment form with the account's test publishable key, read by the website when a page is asked for:
+
+```bash
+echo 'STRIPE_PUBLISHABLE_KEY=pk_test_…' >> web/.env.local
+```
+
+Stripe's test cards, such as `4242 4242 4242 4242` with any future date and any CVC, pay without charging anything.
+
 To run the API server from source instead of Docker:
 
 ```bash

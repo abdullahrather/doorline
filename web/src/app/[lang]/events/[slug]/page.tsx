@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
-import { formatPrice } from "@/lib/money";
 import { publicEvent, type PublicEvent } from "@/lib/public";
 import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
 import EventLoading from "./loading";
+import { TicketPicker, type PickerTicket } from "./ticket-picker";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/events/[slug]">): Promise<Metadata> {
   const lang = await localeOf(params);
@@ -96,32 +96,32 @@ async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params:
 
 function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: PublicEvent }) {
   const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
+  const tickets: PickerTicket[] = event.ticket_types.map((ticket) => ({
+    id: ticket.id,
+    name: ticket.name,
+    price_minor: ticket.price_minor,
+    max: ticket.sales_status === "on_sale" ? ticket.max_per_order : 0,
+    details: (
+      <>
+        {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <Badge tone={ticket.sales_status === "on_sale" ? "success" : "muted"}>
+            {t.event.status[ticket.sales_status].replace("{date}", ticket.sales_start ? when(ticket.sales_start) : "")}
+          </Badge>
+          {ticket.sales_status === "on_sale" && ticket.sales_end && (
+            <span>{t.event.salesEnd.replace("{date}", when(ticket.sales_end))}</span>
+          )}
+        </div>
+        {ticket.sales_status === "on_sale" && (
+          <p className="text-xs text-muted">{t.event.perOrder.replace("{count}", String(ticket.max_per_order))}</p>
+        )}
+      </>
+    ),
+  }));
   return (
     <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
-      <h2 className="font-display text-xl font-bold tracking-tight">{t.event.tickets}</h2>
-      <ul className="flex flex-col divide-y divide-line">
-        {event.ticket_types.map((ticket) => (
-          <li key={ticket.id} className="flex flex-col gap-1.5 py-4 first:pt-0">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="font-medium">{ticket.name}</span>
-              <span className="font-display text-lg font-bold tabular-nums">
-                {ticket.price_minor === 0 ? t.home.free : formatPrice(ticket.price_minor, event.currency, lang)}
-              </span>
-            </div>
-            {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <Badge tone={ticket.sales_status === "on_sale" ? "success" : "muted"}>
-                {t.event.status[ticket.sales_status].replace("{date}", ticket.sales_start ? when(ticket.sales_start) : "")}
-              </Badge>
-              {ticket.sales_status === "on_sale" && ticket.sales_end && (
-                <span>{t.event.salesEnd.replace("{date}", when(ticket.sales_end))}</span>
-              )}
-            </div>
-            <p className="text-xs text-muted">{t.event.perOrder.replace("{count}", String(ticket.max_per_order))}</p>
-          </li>
-        ))}
-      </ul>
-      <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{t.event.checkoutSoon}</p>
+      <h2 className="font-display text-xl font-bold tracking-tight">{t.checkout.choose}</h2>
+      <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} />
     </aside>
   );
 }

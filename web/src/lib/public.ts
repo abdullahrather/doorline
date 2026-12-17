@@ -22,3 +22,25 @@ export const publicEvent = cache(async (slug: string): Promise<PublicEvent | nul
   if (!data) throw new Error(`GET /public/events/{slug} answered ${response.status}`);
   return data;
 });
+
+export type Order = components["schemas"]["Order"];
+export type OrderStatus = components["schemas"]["OrderStatus"];
+
+/** An order by the secret token in the buyer's link, or null when there is none. */
+export async function orderByToken(token: string): Promise<Order | null> {
+  const { data, response } = await api.GET("/public/orders/{token}", { params: { path: { token } } });
+  if (response.status === 404) return null;
+  if (!data) throw new Error(`GET /public/orders/{token} answered ${response.status}`);
+  return data;
+}
+
+/** What the payment form needs to take the order's payment: Stripe's client secret, or why there is none. */
+export type PaymentStart = { clientSecret: string } | { unavailable: "no_payments" | "not_payable" };
+
+export async function startPayment(token: string): Promise<PaymentStart> {
+  const { data, response } = await api.POST("/public/orders/{token}/payment", { params: { path: { token } } });
+  if (data) return { clientSecret: data.client_secret };
+  if (response.status === 503) return { unavailable: "no_payments" };
+  if (response.status === 409) return { unavailable: "not_payable" };
+  throw new Error(`POST /public/orders/{token}/payment answered ${response.status}`);
+}

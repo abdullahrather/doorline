@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { publicEvent, upcomingEvents } from "./public";
+import { orderByToken, publicEvent, startPayment, upcomingEvents } from "./public";
 
 let asked: string[];
 
@@ -46,5 +46,28 @@ describe("upcomingEvents", () => {
   it("fails loudly when the API fails", async () => {
     apiAnswers(503);
     await expect(upcomingEvents()).rejects.toThrow("answered 503");
+  });
+});
+
+describe("orderByToken", () => {
+  it("is null for a token with no order, and keeps the token one path segment", async () => {
+    apiAnswers(404, { code: "not_found", message: "Not found." });
+    await expect(orderByToken("a/b")).resolves.toBeNull();
+    expect(asked).toEqual(["/public/orders/a%2Fb"]);
+  });
+});
+
+describe("startPayment", () => {
+  it("hands over Stripe's client secret", async () => {
+    apiAnswers(200, { client_secret: "pi_1_secret_2" });
+    await expect(startPayment("token")).resolves.toEqual({ clientSecret: "pi_1_secret_2" });
+    expect(asked).toEqual(["/public/orders/token/payment"]);
+  });
+
+  it("says why there is nothing to pay", async () => {
+    apiAnswers(503, { code: "payments_unavailable", message: "No payments." });
+    await expect(startPayment("token")).resolves.toEqual({ unavailable: "no_payments" });
+    apiAnswers(409, { code: "not_payable", message: "Not payable." });
+    await expect(startPayment("token")).resolves.toEqual({ unavailable: "not_payable" });
   });
 });

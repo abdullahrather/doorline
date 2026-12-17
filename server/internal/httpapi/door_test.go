@@ -247,7 +247,6 @@ func TestScansCheckTicketsInOnce(t *testing.T) {
 		field, want string
 	}{
 		{map[string]any{"device_id": " ", "cursor": 0, "scans": []any{}}, "device_id", "required"},
-		{map[string]any{"device_id": "A", "cursor": 0, "scans": []any{scan(guest2, now, uuid.NewString())}}, "entrance_id", "invalid"},
 		{map[string]any{"device_id": "A", "cursor": 0, "scans": make([]map[string]any, 501)}, "scans", "too_many"},
 	} {
 		body := a.expect("POST", path, door, c.body, 422)
@@ -300,5 +299,30 @@ func TestConcurrentSyncsAgree(t *testing.T) {
 		if c["scan_id"] != firstScan[c["ticket_id"].(string)] || c["device_id"] != "A" {
 			t.Errorf("check-in = %v, want scan %s", c, firstScan[c["ticket_id"].(string)])
 		}
+	}
+}
+
+// A device that scanned offline at an entrance the organiser removed since still gets its scans in.
+func TestScansAtARemovedEntranceStillCount(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(guestList())
+	a.freeOrder(e, "ada@example.com", 2)
+	entrances := e.base + "/events/" + e.id + "/entrances"
+	side := a.expect("POST", entrances, e.owner, map[string]any{"name": "Side door", "ticket_type_ids": []string{}}, 201)["id"].(string)
+	_, tickets := a.doorList(e, e.owner)
+	var both []map[string]any
+	for _, ticket := range tickets {
+		both = append(both, ticket)
+	}
+	now := time.Now().UTC()
+	atSide, atNone := scan(both[0], now.Add(-time.Minute), side), scan(both[1], now, nil)
+	a.expect("DELETE", entrances+"/"+side, e.owner, nil, 204)
+
+	got := a.sync(e, e.owner, "A", 0, atSide, atNone)
+	if r := results(got); r[0] != "checked_in" || r[1] != "checked_in" {
+		t.Fatalf("results = %v", got)
+	}
+	if c := got["results"].([]any)[0].(map[string]any)["check_in"].(map[string]any); c["entrance_id"] != nil {
+		t.Fatalf("check-in = %v, want no entrance", c)
 	}
 }

@@ -157,12 +157,25 @@ func (s *Server) DeleteEntrance(ctx context.Context, request DeleteEntranceReque
 	case eventForbidden:
 		return DeleteEntrance403JSONResponse{forbidden()}, nil
 	}
-	n, err := s.queries().DeleteEntrance(ctx, db.DeleteEntranceParams{ID: request.EntranceId, EventID: event.ID})
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	// The lock syncs take, so an entrance doesn't go while scans at it are recorded.
+	if err := q.LockEventCheckIns(ctx, event.ID.String()); err != nil {
+		return nil, err
+	}
+	n, err := q.DeleteEntrance(ctx, db.DeleteEntranceParams{ID: request.EntranceId, EventID: event.ID})
 	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
 		return DeleteEntrance404JSONResponse{notFound()}, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	return DeleteEntrance204Response{}, nil
 }
@@ -240,19 +253,6 @@ func (s *Server) SyncScans(ctx context.Context, request SyncScansRequestObject) 
 	if len(in.Scans) > maxScansPerSync {
 		fields["scans"] = "too_many"
 	}
-	entrances, err := s.entrances(ctx, s.queries(), event.ID)
-	if err != nil {
-		return nil, err
-	}
-	admits := map[uuid.UUID][]uuid.UUID{}
-	for _, e := range entrances {
-		admits[e.Id] = e.TicketTypeIds
-	}
-	for _, scan := range in.Scans {
-		if _, ok := admits[derefUUID(scan.EntranceId)]; scan.EntranceId != nil && !ok {
-			fields["entrance_id"] = "invalid"
-		}
-	}
 	if len(fields) > 0 {
 		return SyncScans422JSONResponse{invalid(fields)}, nil
 	}
@@ -265,6 +265,15 @@ func (s *Server) SyncScans(ctx context.Context, request SyncScansRequestObject) 
 	q := db.New(tx)
 	if err := q.LockEventCheckIns(ctx, event.ID.String()); err != nil {
 		return nil, err
+	}
+	// Read under the lock, which removing an entrance takes too, so none goes while scans are recorded.
+	entrances, err := s.entrances(ctx, q, event.ID)
+	if err != nil {
+		return nil, err
+	}
+	admits := map[uuid.UUID][]uuid.UUID{}
+	for _, e := range entrances {
+		admits[e.Id] = e.TicketTypeIds
 	}
 	now := time.Now()
 	results := make([]ScanResult, 0, len(in.Scans))
@@ -299,7 +308,11 @@ func (s *Server) checkIn(ctx context.Context, q *db.Queries, eventID uuid.UUID, 
 		return result, nil
 	}
 	if scan.EntranceId != nil {
-		if types := admits[*scan.EntranceId]; len(types) > 0 && !slices.Contains(types, t.TicketTypeID) {
+		types, ok := admits[*scan.EntranceId]
+		if !ok {
+			// Removed since the device scanned offline: the scan counts, at no entrance.
+			scan.EntranceId = nil
+		} else if len(types) > 0 && !slices.Contains(types, t.TicketTypeID) {
 			result.Result = ScanResultResultWrongEntrance
 			return result, nil
 		}

@@ -665,7 +665,7 @@ export interface paths {
         put?: never;
         /**
          * Send a device's scans and get the check-ins made since its cursor (all members)
-         * @description Each ticket is checked in once. When two devices scanned the same ticket, the earlier scan wins, even if it arrives later, and the other gets `already_used`. Sending a scan again gives the same result. A time after now counts as now. In `fields`: `scans` is `too_many` above 500, and `entrance_id` is `invalid` when the event has no such entrance.
+         * @description Each ticket is checked in once. When two devices scanned the same ticket, the earlier scan wins, even if it arrives later, and the other gets `already_used`. Sending a scan again gives the same result. A time after now counts as now, and a scan at an entrance removed since counts as one at no entrance. In `fields`: `scans` is `too_many` above 500.
          */
         post: operations["syncScans"];
         delete?: never;

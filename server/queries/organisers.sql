@@ -128,15 +128,16 @@ ORDER BY events.starts_at, events.id
 LIMIT 24;
 
 -- name: CreateTicketType :one
-INSERT INTO ticket_types (event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO ticket_types (event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, max_per_buyer)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: ListTicketTypes :many
 SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY id;
 
 -- name: UpdateTicketType :one
-UPDATE ticket_types SET name = $3, description = $4, price_minor = $5, quantity = $6, max_per_order = $7, sales_start = $8, sales_end = $9
+UPDATE ticket_types SET name = $3, description = $4, price_minor = $5, quantity = $6, max_per_order = $7, sales_start = $8, sales_end = $9,
+    max_per_buyer = $10
 WHERE event_id = $1 AND id = $2
 RETURNING *;
 

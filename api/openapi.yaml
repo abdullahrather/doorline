@@ -948,7 +948,8 @@ paths:
       description: >-
         Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once.
         In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than
-        its per-order limit), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
+        its per-order limit), `buyer_limit` (more than its per-buyer limit with the buyer's other orders
+        for the event), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
       security: []
       parameters:
         - name: slug
@@ -1378,6 +1379,7 @@ components:
           description: 'In the currency''s minor unit, such as cents for EUR or yen for JPY; 0 for free tickets.'
         quantity: { type: integer, description: 'How many can be sold, 1 to 1,000,000.' }
         max_per_order: { type: integer, description: 'At most this many in one order, 1 to 100.' }
+        max_per_buyer: { type: integer, description: 'At most this many per buyer (email address) over all their orders, 1 to 1,000; no limit when empty.' }
         sales_start: { type: string, format: date-time, description: Sales open then; at once when empty. }
         sales_end: { type: string, format: date-time, description: 'Sales close then, no later than the event''s end; at the end when empty.' }
 
@@ -1391,6 +1393,7 @@ components:
         price_minor: { type: integer, format: int64 }
         quantity: { type: integer }
         max_per_order: { type: integer }
+        max_per_buyer: { type: integer }
         sales_start: { type: string, format: date-time }
         sales_end: { type: string, format: date-time }
 
@@ -1814,6 +1817,7 @@ components:
         description: { type: string }
         price_minor: { type: integer, format: int64 }
         max_per_order: { type: integer }
+        max_per_buyer: { type: integer }
         sales_start: { type: string, format: date-time }
         sales_end: { type: string, format: date-time }
         sales_status: { $ref: '#/components/schemas/SalesStatus' }

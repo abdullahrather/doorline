@@ -78,6 +78,14 @@ describe("placeOrder", () => {
     expect(state.fields).toEqual({ [standing]: "There aren't that many left.", email: "This doesn't look right." });
   });
 
+  it("says when a buyer would have more than one person may", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { [standing]: "buyer_limit" } });
+    const state = await placeOrder({}, form({ ...buyer, lang: "en", [`quantity.${standing}`]: "2" }));
+    expect(state.fields).toEqual({
+      [standing]: "That's more than one person can have, with the tickets already ordered with this email address.",
+    });
+  });
+
   it("says when the event is gone or the buyer orders too often", async () => {
     apiAnswers(404, { code: "not_found", message: "Not found." });
     expect((await placeOrder({}, form({ ...buyer, lang: "en", [`quantity.${standing}`]: "1" }))).error).toBe(

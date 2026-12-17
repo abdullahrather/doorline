@@ -426,6 +426,7 @@ func (s *Server) CreateTicketType(ctx context.Context, request CreateTicketTypeR
 	ticketType, err := s.queries().CreateTicketType(ctx, db.CreateTicketTypeParams{
 		EventID: event.ID, Name: in.Name, Description: *in.Description, PriceMinor: in.PriceMinor,
 		Quantity: int32(in.Quantity), MaxPerOrder: int32(in.MaxPerOrder), SalesStart: in.SalesStart, SalesEnd: in.SalesEnd,
+		MaxPerBuyer: int32Ptr(in.MaxPerBuyer),
 	})
 	if err != nil {
 		return nil, err
@@ -451,6 +452,7 @@ func (s *Server) UpdateTicketType(ctx context.Context, request UpdateTicketTypeR
 	ticketType, err := s.queries().UpdateTicketType(ctx, db.UpdateTicketTypeParams{
 		EventID: event.ID, ID: request.TicketTypeId, Name: in.Name, Description: *in.Description, PriceMinor: in.PriceMinor,
 		Quantity: int32(in.Quantity), MaxPerOrder: int32(in.MaxPerOrder), SalesStart: in.SalesStart, SalesEnd: in.SalesEnd,
+		MaxPerBuyer: int32Ptr(in.MaxPerBuyer),
 	})
 	if isNoRows(err) {
 		return UpdateTicketType404JSONResponse{notFound()}, nil
@@ -538,6 +540,9 @@ func ticketTypeInput(in TicketTypeInput, event db.Event) (TicketTypeInput, map[s
 	if in.MaxPerOrder < 1 || in.MaxPerOrder > 100 {
 		fields["max_per_order"] = "out_of_range"
 	}
+	if in.MaxPerBuyer != nil && (*in.MaxPerBuyer < 1 || *in.MaxPerBuyer > 1_000) {
+		fields["max_per_buyer"] = "out_of_range"
+	}
 	if in.SalesStart != nil && !in.SalesStart.Before(event.EndsAt) {
 		fields["sales_start"] = "after_event"
 	}
@@ -554,7 +559,7 @@ func ticketTypeInput(in TicketTypeInput, event db.Event) (TicketTypeInput, map[s
 func apiTicketType(t db.TicketType) TicketType {
 	return TicketType{
 		Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor,
-		Quantity: int(t.Quantity), MaxPerOrder: int(t.MaxPerOrder), SalesStart: t.SalesStart, SalesEnd: t.SalesEnd,
+		Quantity: int(t.Quantity), MaxPerOrder: int(t.MaxPerOrder), MaxPerBuyer: intPtr(t.MaxPerBuyer), SalesStart: t.SalesStart, SalesEnd: t.SalesEnd,
 	}
 }
 
@@ -608,7 +613,7 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 			status = SoldOut
 		}
 		out.TicketTypes = append(out.TicketTypes, PublicTicketType{
-			Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor, MaxPerOrder: int(t.MaxPerOrder),
+			Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor, MaxPerOrder: int(t.MaxPerOrder), MaxPerBuyer: intPtr(t.MaxPerBuyer),
 			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: status,
 		})
 	}
@@ -698,4 +703,21 @@ func isUniqueViolation(err error) bool {
 func isForeignKeyViolation(err error) bool {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	return ok && pgErr.Code == "23503"
+}
+
+// int32Ptr and intPtr convert an optional number between the API and the database.
+func int32Ptr(n *int) *int32 {
+	if n == nil {
+		return nil
+	}
+	v := int32(*n)
+	return &v
+}
+
+func intPtr(n *int32) *int {
+	if n == nil {
+		return nil
+	}
+	v := int(*n)
+	return &v
 }

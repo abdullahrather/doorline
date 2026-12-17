@@ -742,7 +742,7 @@ export interface paths {
         put?: never;
         /**
          * Order tickets for a published event
-         * @description Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once. In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than its per-order limit), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
+         * @description Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once. In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than its per-order limit), `buyer_limit` (more than its per-buyer limit with the buyer's other orders for the event), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
          */
         post: operations["createOrder"];
         delete?: never;
@@ -1031,6 +1031,8 @@ export interface components {
             quantity: number;
             /** @description At most this many in one order, 1 to 100. */
             max_per_order: number;
+            /** @description At most this many per buyer (email address) over all their orders, 1 to 1,000; no limit when empty. */
+            max_per_buyer?: number;
             /**
              * Format: date-time
              * @description Sales open then; at once when empty.
@@ -1051,6 +1053,7 @@ export interface components {
             price_minor: number;
             quantity: number;
             max_per_order: number;
+            max_per_buyer?: number;
             /** Format: date-time */
             sales_start?: string;
             /** Format: date-time */
@@ -1459,6 +1462,7 @@ export interface components {
             /** Format: int64 */
             price_minor: number;
             max_per_order: number;
+            max_per_buyer?: number;
             /** Format: date-time */
             sales_start?: string;
             /** Format: date-time */

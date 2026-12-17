@@ -88,6 +88,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                           price: fromMinor(ticketType.price_minor, event.currency),
                           quantity: String(ticketType.quantity),
                           max_per_order: String(ticketType.max_per_order),
+                          max_per_buyer: ticketType.max_per_buyer ? String(ticketType.max_per_buyer) : "",
                           sales_start: ticketType.sales_start ? utcToZoned(ticketType.sales_start, event.time_zone) : "",
                           sales_end: ticketType.sales_end ? utcToZoned(ticketType.sales_end, event.time_zone) : "",
                         }}
@@ -195,6 +196,7 @@ function TicketTypeSummary({
       <p className="text-sm text-muted">
         {tt.quantity.replace("{count}", ticketType.quantity.toLocaleString(lang))} ·{" "}
         {tt.perOrder.replace("{count}", String(ticketType.max_per_order))}
+        {ticketType.max_per_buyer && <> · {tt.perBuyer.replace("{count}", String(ticketType.max_per_buyer))}</>}
       </p>
       <p className="text-sm text-muted">{tt.sales.replace("{start}", start).replace("{end}", end)}</p>
     </div>

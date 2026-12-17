@@ -101,7 +101,7 @@ function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: Publi
     id: ticket.id,
     name: ticket.name,
     price_minor: ticket.price_minor,
-    max: ticket.sales_status === "on_sale" ? ticket.max_per_order : 0,
+    max: ticket.sales_status === "on_sale" ? Math.min(ticket.max_per_order, ticket.max_per_buyer ?? Infinity) : 0,
     details: (
       <>
         {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
@@ -114,7 +114,10 @@ function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: Publi
           )}
         </div>
         {ticket.sales_status === "on_sale" && (
-          <p className="text-xs text-muted">{t.event.perOrder.replace("{count}", String(ticket.max_per_order))}</p>
+          <p className="text-xs text-muted">
+            {t.event.perOrder.replace("{count}", String(ticket.max_per_order))}
+            {ticket.max_per_buyer && <> · {t.event.perBuyer.replace("{count}", String(ticket.max_per_buyer))}</>}
+          </p>
         )}
       </>
     ),

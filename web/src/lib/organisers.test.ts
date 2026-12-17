@@ -182,6 +182,7 @@ describe("saveTicketType", () => {
     price: "12,50",
     quantity: "200",
     max_per_order: "4",
+    max_per_buyer: "",
     sales_start: "",
     sales_end: "2027-04-30T23:59",
   };
@@ -201,12 +202,19 @@ describe("saveTicketType", () => {
     expect(state).toEqual({ done: true });
   });
 
+  it("sends a limit per person when one is set", async () => {
+    apiAnswers(201, {});
+    await saveTicketType({}, form({ ...ticketForm, max_per_buyer: " 6 " }));
+    expect(calls[0].body).toMatchObject({ max_per_order: 4, max_per_buyer: 6 });
+  });
+
   it("refuses a price or count it can't read, without calling the API", async () => {
     apiAnswers(201, {});
-    const state = await saveTicketType({}, form({ ...ticketForm, price: "12.505", quantity: "lots" }));
+    const state = await saveTicketType({}, form({ ...ticketForm, price: "12.505", quantity: "lots", max_per_buyer: "two" }));
     expect(state.fields).toEqual({
       price: "Einen Preis wie 12,50 eingeben, oder 0 für kostenlose Tickets.",
       quantity: "Von 1 bis 1.000.000.",
+      max_per_buyer: "Von 1 bis 1.000, oder leer für keine Grenze.",
     });
     expect(calls).toEqual([]);
   });

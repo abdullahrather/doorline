@@ -428,6 +428,7 @@ export type TicketTypeValues = {
   price: string;
   quantity: string;
   max_per_order: string;
+  max_per_buyer: string;
   sales_start: string;
   sales_end: string;
 };
@@ -468,7 +469,7 @@ export function TicketTypeForm({
         required={false}
         multiline
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field
           form={form}
           name="price"
@@ -486,6 +487,16 @@ export function TicketTypeForm({
           state={state}
           initial={ticketType?.max_per_order ?? "10"}
           inputMode="numeric"
+        />
+        <Field
+          form={form}
+          name="max_per_buyer"
+          label={f.max_per_buyer}
+          state={state}
+          initial={ticketType?.max_per_buyer}
+          inputMode="numeric"
+          hint={h.perBuyer}
+          required={false}
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

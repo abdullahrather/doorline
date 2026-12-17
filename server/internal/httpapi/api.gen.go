@@ -699,6 +699,7 @@ type PublicEventSummary struct {
 type PublicTicketType struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
+	MaxPerBuyer *int               `json:"max_per_buyer,omitempty"`
 	MaxPerOrder int                `json:"max_per_order"`
 	Name        string             `json:"name"`
 	PriceMinor  int64              `json:"price_minor"`
@@ -829,6 +830,7 @@ type TicketKeyAlgorithm string
 type TicketType struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
+	MaxPerBuyer *int               `json:"max_per_buyer,omitempty"`
 	MaxPerOrder int                `json:"max_per_order"`
 	Name        string             `json:"name"`
 	PriceMinor  int64              `json:"price_minor"`
@@ -841,6 +843,9 @@ type TicketType struct {
 type TicketTypeInput struct {
 	// Description Plain text, at most 1,000 characters.
 	Description *string `json:"description,omitempty"`
+
+	// MaxPerBuyer At most this many per buyer (email address) over all their orders, 1 to 1,000; no limit when empty.
+	MaxPerBuyer *int `json:"max_per_buyer,omitempty"`
 
 	// MaxPerOrder At most this many in one order, 1 to 100.
 	MaxPerOrder int `json:"max_per_order"`

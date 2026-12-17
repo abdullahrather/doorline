@@ -81,6 +81,15 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	if err != nil {
 		return nil, err
 	}
+	// The ticket types are locked, so the buyer's other orders can't change while this one is checked.
+	had, err := q.BuyerTickets(ctx, db.BuyerTicketsParams{EventID: event.ID, Email: email})
+	if err != nil {
+		return nil, err
+	}
+	buyerHas := map[uuid.UUID]int64{}
+	for _, h := range had {
+		buyerHas[h.TicketTypeID] = h.Taken
+	}
 
 	var total int64
 	lines := make([]db.TicketType, 0, len(wanted))
@@ -94,6 +103,8 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 		switch {
 		case quantity < 1 || quantity > int(t.MaxPerOrder):
 			fields[key] = "out_of_range"
+		case t.MaxPerBuyer != nil && buyerHas[t.ID]+int64(quantity) > int64(*t.MaxPerBuyer):
+			fields[key] = "buyer_limit"
 		case salesStatus(t, event, now) != OnSale:
 			fields[key] = "not_on_sale"
 		case int64(t.Quantity)-taken[t.ID] < int64(quantity):

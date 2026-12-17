@@ -119,9 +119,9 @@ func (q *Queries) CreateOrganisation(ctx context.Context, name string) (Organisa
 }
 
 const createTicketType = `-- name: CreateTicketType :one
-INSERT INTO ticket_types (event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at
+INSERT INTO ticket_types (event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, max_per_buyer)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at, max_per_buyer
 `
 
 type CreateTicketTypeParams struct {
@@ -133,6 +133,7 @@ type CreateTicketTypeParams struct {
 	MaxPerOrder int32
 	SalesStart  *time.Time
 	SalesEnd    *time.Time
+	MaxPerBuyer *int32
 }
 
 func (q *Queries) CreateTicketType(ctx context.Context, arg CreateTicketTypeParams) (TicketType, error) {
@@ -145,6 +146,7 @@ func (q *Queries) CreateTicketType(ctx context.Context, arg CreateTicketTypePara
 		arg.MaxPerOrder,
 		arg.SalesStart,
 		arg.SalesEnd,
+		arg.MaxPerBuyer,
 	)
 	var i TicketType
 	err := row.Scan(
@@ -158,6 +160,7 @@ func (q *Queries) CreateTicketType(ctx context.Context, arg CreateTicketTypePara
 		&i.SalesStart,
 		&i.SalesEnd,
 		&i.CreatedAt,
+		&i.MaxPerBuyer,
 	)
 	return i, err
 }
@@ -539,7 +542,7 @@ func (q *Queries) ListPendingInvitations(ctx context.Context, organisationID uui
 }
 
 const listTicketTypes = `-- name: ListTicketTypes :many
-SELECT id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at FROM ticket_types WHERE event_id = $1 ORDER BY id
+SELECT id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at, max_per_buyer FROM ticket_types WHERE event_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListTicketTypes(ctx context.Context, eventID uuid.UUID) ([]TicketType, error) {
@@ -562,6 +565,7 @@ func (q *Queries) ListTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 			&i.SalesStart,
 			&i.SalesEnd,
 			&i.CreatedAt,
+			&i.MaxPerBuyer,
 		); err != nil {
 			return nil, err
 		}
@@ -884,9 +888,10 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 }
 
 const updateTicketType = `-- name: UpdateTicketType :one
-UPDATE ticket_types SET name = $3, description = $4, price_minor = $5, quantity = $6, max_per_order = $7, sales_start = $8, sales_end = $9
+UPDATE ticket_types SET name = $3, description = $4, price_minor = $5, quantity = $6, max_per_order = $7, sales_start = $8, sales_end = $9,
+    max_per_buyer = $10
 WHERE event_id = $1 AND id = $2
-RETURNING id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at
+RETURNING id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at, max_per_buyer
 `
 
 type UpdateTicketTypeParams struct {
@@ -899,6 +904,7 @@ type UpdateTicketTypeParams struct {
 	MaxPerOrder int32
 	SalesStart  *time.Time
 	SalesEnd    *time.Time
+	MaxPerBuyer *int32
 }
 
 func (q *Queries) UpdateTicketType(ctx context.Context, arg UpdateTicketTypeParams) (TicketType, error) {
@@ -912,6 +918,7 @@ func (q *Queries) UpdateTicketType(ctx context.Context, arg UpdateTicketTypePara
 		arg.MaxPerOrder,
 		arg.SalesStart,
 		arg.SalesEnd,
+		arg.MaxPerBuyer,
 	)
 	var i TicketType
 	err := row.Scan(
@@ -925,6 +932,7 @@ func (q *Queries) UpdateTicketType(ctx context.Context, arg UpdateTicketTypePara
 		&i.SalesStart,
 		&i.SalesEnd,
 		&i.CreatedAt,
+		&i.MaxPerBuyer,
 	)
 	return i, err
 }

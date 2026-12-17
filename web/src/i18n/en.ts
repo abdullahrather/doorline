@@ -138,7 +138,7 @@ const en = {
     },
     refunded: {
       title: "Payment returned",
-      intro: "All of your payment was sent back, so your tickets are cancelled.",
+      intro: "All of your payment was sent back, so this order has no tickets.",
     },
     toEvent: "Event page",
   },

@@ -140,7 +140,7 @@ const de: Dictionary = {
     },
     refunded: {
       title: "Zahlung zurückerstattet",
-      intro: "Ihre Zahlung wurde vollständig erstattet, Ihre Tickets sind damit storniert.",
+      intro: "Ihre Zahlung wurde vollständig erstattet, daher hat diese Bestellung keine Tickets.",
     },
     toEvent: "Zur Veranstaltung",
   },

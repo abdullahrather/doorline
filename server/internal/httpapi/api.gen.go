@@ -285,6 +285,21 @@ type PublicEvent struct {
 	Venue            PublicVenue        `json:"venue"`
 }
 
+// PublicEventSummary defines model for PublicEventSummary.
+type PublicEventSummary struct {
+	Currency         string    `json:"currency"`
+	EndsAt           time.Time `json:"ends_at"`
+	Name             string    `json:"name"`
+	OrganisationName string    `json:"organisation_name"`
+
+	// PriceFromMinor The lowest ticket price, in the currency's minor unit. 0 when a ticket type is free.
+	PriceFromMinor int64       `json:"price_from_minor"`
+	Slug           string      `json:"slug"`
+	StartsAt       time.Time   `json:"starts_at"`
+	TimeZone       string      `json:"time_zone"`
+	Venue          PublicVenue `json:"venue"`
+}
+
 // PublicTicketType defines model for PublicTicketType.
 type PublicTicketType struct {
 	Description string             `json:"description"`
@@ -592,6 +607,9 @@ type ServerInterface interface {
 	// UpdateVenue Change a venue (owners and managers)
 	// (PUT /organisations/{organisationId}/venues/{venueId})
 	UpdateVenue(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId openapi_types.UUID)
+	// ListPublicEvents Published events that haven't ended, soonest first, for the home page
+	// (GET /public/events)
+	ListPublicEvents(w http.ResponseWriter, r *http.Request)
 	// GetPublicEvent A published event, for its public page
 	// (GET /public/events/{slug})
 	GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string)
@@ -1385,6 +1403,20 @@ func (siw *ServerInterfaceWrapper) UpdateVenue(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListPublicEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublicEvents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPublicEvent operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEvent(w http.ResponseWriter, r *http.Request) {
 
@@ -1562,6 +1594,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types", wrapper.CreateTicketType)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.DeleteTicketType)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 
 	return m
@@ -3455,6 +3488,27 @@ func (response UpdateVenue422JSONResponse) VisitUpdateVenueResponse(w http.Respo
 	return err
 }
 
+type ListPublicEventsRequestObject struct {
+}
+
+type ListPublicEventsResponseObject interface {
+	VisitListPublicEventsResponse(w http.ResponseWriter) error
+}
+
+type ListPublicEvents200JSONResponse []PublicEventSummary
+
+func (response ListPublicEvents200JSONResponse) VisitListPublicEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPublicEventRequestObject struct {
 	Slug string `json:"slug"`
 }
@@ -3586,6 +3640,9 @@ type StrictServerInterface interface {
 	// UpdateVenue Change a venue (owners and managers)
 	// (PUT /organisations/{organisationId}/venues/{venueId})
 	UpdateVenue(ctx context.Context, request UpdateVenueRequestObject) (UpdateVenueResponseObject, error)
+	// ListPublicEvents Published events that haven't ended, soonest first, for the home page
+	// (GET /public/events)
+	ListPublicEvents(ctx context.Context, request ListPublicEventsRequestObject) (ListPublicEventsResponseObject, error)
 	// GetPublicEvent A published event, for its public page
 	// (GET /public/events/{slug})
 	GetPublicEvent(ctx context.Context, request GetPublicEventRequestObject) (GetPublicEventResponseObject, error)
@@ -4540,6 +4597,30 @@ func (sh *strictHandler) UpdateVenue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateVenueResponseObject); ok {
 		if err := validResponse.VisitUpdateVenueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPublicEvents operation middleware
+func (sh *strictHandler) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
+	var request ListPublicEventsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPublicEvents(ctx, request.(ListPublicEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPublicEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPublicEventsResponseObject); ok {
+		if err := validResponse.VisitListPublicEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

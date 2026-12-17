@@ -113,6 +113,19 @@ JOIN venues ON venues.id = events.venue_id
 JOIN organisations ON organisations.id = events.organisation_id
 WHERE events.slug = $1 AND events.published_at IS NOT NULL;
 
+-- name: ListUpcomingPublishedEvents :many
+-- The events on the home page: published, not ended, with a ticket type to buy, soonest first.
+SELECT sqlc.embed(events), sqlc.embed(venues), organisations.name AS organisation_name, prices.price_from_minor
+FROM events
+JOIN venues ON venues.id = events.venue_id
+JOIN organisations ON organisations.id = events.organisation_id
+JOIN (
+    SELECT event_id, min(price_minor)::bigint AS price_from_minor FROM ticket_types GROUP BY event_id
+) AS prices ON prices.event_id = events.id
+WHERE events.published_at IS NOT NULL AND events.ends_at > now()
+ORDER BY events.starts_at, events.id
+LIMIT 24;
+
 -- name: CreateTicketType :one
 INSERT INTO ticket_types (event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

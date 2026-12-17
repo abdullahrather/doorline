@@ -33,7 +33,7 @@ describe("icsFile", () => {
 
   it("escapes commas, semicolons, backslashes and line breaks", () => {
     const file = icsFile({ ...event, location: "Harbour Hall, Kai 1; Hamburg", description: "2 × Standing\nC:\\door" }, now);
-    expect(file).toContain("LOCATION:Harbour Hall\\, Kai 1\; Hamburg\r\n");
+    expect(file).toContain("LOCATION:Harbour Hall\\, Kai 1\\; Hamburg\r\n");
     expect(file).toContain("DESCRIPTION:2 × Standing\\nC:\\\\door\r\n");
   });
 

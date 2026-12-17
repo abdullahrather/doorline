@@ -39,7 +39,7 @@ function utc(iso: string): string {
 
 /** Escapes what a TEXT value can't hold as it is. */
 function text(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** Splits a line longer than 75 bytes, never inside a character; each further part starts with a space. */

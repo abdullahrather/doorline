@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
+import type { Locale } from "@/i18n/locales";
+import { formatPrice } from "@/lib/money";
+import { publicEvent, type PublicEvent } from "@/lib/public";
+import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
+import { posterBackground } from "../../event-card";
+import { localeOf } from "../../locale";
+import EventLoading from "./loading";
+
+export async function generateMetadata({ params }: PageProps<"/[lang]/events/[slug]">): Promise<Metadata> {
+  const lang = await localeOf(params);
+  const { slug } = await params;
+  const event = await publicEvent(slug);
+  // The page itself answers "not found".
+  if (!event) return {};
+  const description = `${formatWhen(event.starts_at, event.time_zone, lang)} · ${event.venue.name}, ${event.venue.city}`;
+  return {
+    title: `${event.name} – Doorline`,
+    description,
+    openGraph: { title: event.name, description, type: "website" },
+    twitter: { card: "summary_large_image", title: event.name, description },
+  };
+}
+
+export default async function EventPage({ params }: PageProps<"/[lang]/events/[slug]">) {
+  const lang = await localeOf(params);
+  const t = getDictionary(lang);
+  return (
+    <main className="flex flex-1 flex-col">
+      <Suspense fallback={<EventLoading />}>
+        <Event t={t} lang={lang} params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const event = await publicEvent(slug);
+  if (!event) notFound();
+  const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
+  return (
+    <>
+      <section className="relative overflow-hidden text-white" style={{ background: posterBackground(event.slug) }}>
+        <div
+          aria-hidden
+          className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:32px_32px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+        />
+        <div className="relative mx-auto flex w-full max-w-6xl animate-enter flex-col gap-6 px-6 pt-10 pb-14">
+          <Link href={`/${lang}#events`} className="self-start text-sm text-white/70 transition-colors hover:text-white">
+            ← {t.event.allEvents}
+          </Link>
+          <div className="flex items-start gap-5">
+            <CalendarTile iso={event.starts_at} timeZone={event.time_zone} lang={lang} />
+            <div className="flex flex-col gap-3">
+              <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl">{event.name}</h1>
+              <p className="text-white/80">
+                {when(event.starts_at)} – {when(event.ends_at)}
+              </p>
+              <p className="text-white/80">
+                {event.venue.name}, {event.venue.city} · {t.event.by.replace("{name}", event.organisation_name)}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex flex-col gap-8">
+          {event.description && (
+            <section className="flex flex-col gap-3">
+              <h2 className="font-display text-xl font-bold tracking-tight">{t.event.about}</h2>
+              <p className="text-lg whitespace-pre-line text-muted">{event.description}</p>
+            </section>
+          )}
+          <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6 shadow-card">
+            <h2 className="font-display text-xl font-bold tracking-tight">{t.event.venue}</h2>
+            <address className="flex flex-col not-italic">
+              <span className="font-medium">{event.venue.name}</span>
+              <span className="text-muted">{event.venue.address}</span>
+              <span className="text-muted">
+                {event.venue.city}, {countryName(event.venue.country, lang)}
+              </span>
+            </address>
+          </section>
+        </div>
+        <Tickets t={t} lang={lang} event={event} />
+      </div>
+    </>
+  );
+}
+
+function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: PublicEvent }) {
+  const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
+  return (
+    <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
+      <h2 className="font-display text-xl font-bold tracking-tight">{t.event.tickets}</h2>
+      <ul className="flex flex-col divide-y divide-line">
+        {event.ticket_types.map((ticket) => (
+          <li key={ticket.id} className="flex flex-col gap-1.5 py-4 first:pt-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium">{ticket.name}</span>
+              <span className="font-display text-lg font-bold tabular-nums">
+                {ticket.price_minor === 0 ? t.home.free : formatPrice(ticket.price_minor, event.currency, lang)}
+              </span>
+            </div>
+            {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+              <Badge tone={ticket.sales_status === "on_sale" ? "success" : "muted"}>
+                {t.event.status[ticket.sales_status].replace("{date}", ticket.sales_start ? when(ticket.sales_start) : "")}
+              </Badge>
+              {ticket.sales_status === "on_sale" && ticket.sales_end && (
+                <span>{t.event.salesEnd.replace("{date}", when(ticket.sales_end))}</span>
+              )}
+            </div>
+            <p className="text-xs text-muted">{t.event.perOrder.replace("{count}", String(ticket.max_per_order))}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{t.event.checkoutSoon}</p>
+    </aside>
+  );
+}

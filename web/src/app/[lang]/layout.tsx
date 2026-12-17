@@ -44,7 +44,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md">
+        <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md print:hidden">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
             <Link
               href={`/${lang}`}

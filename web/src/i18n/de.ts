@@ -150,7 +150,19 @@ const de: Dictionary = {
     },
     confirmed: {
       title: "Sie sind dabei!",
-      intro: "Ihre Bestellung ist bestätigt. Merken Sie sich die Adresse dieser Seite: Hier erscheinen Ihre Einlasscodes.",
+      intro: "Ihre Bestellung ist bestätigt. Zeigen Sie Ihre Codes am Einlass, auf dieser Seite oder ausgedruckt. Die Bestätigung in Ihrem Postfach führt hierher zurück.",
+    },
+    tickets: {
+      ofTotal: "Ticket {n} von {total}",
+      qr: "Einlasscode für Ticket {n} von {total}",
+      atDoor: "Jeder Code gilt für eine Person. Stellen Sie am Einlass die Helligkeit Ihres Bildschirms hoch.",
+      calendar: "Zum Kalender hinzufügen",
+      calendarNote: "Ihre Einlasscodes finden Sie auf Ihrer Bestellseite. Der Link steht in Ihrer Bestätigungs-E-Mail.",
+      print: "Tickets drucken",
+      printTitle: "Ihre Tickets",
+      printButton: "Drucken",
+      back: "Zurück zur Bestellung",
+      bookedBy: "Gebucht von {name}",
     },
     expired: {
       title: "Die Reservierung ist abgelaufen",

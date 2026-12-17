@@ -148,7 +148,19 @@ const en = {
     },
     confirmed: {
       title: "You're going!",
-      intro: "Your order is confirmed. Keep the address of this page: your entry codes will appear here.",
+      intro: "Your order is confirmed. Show your codes at the door, on this page or printed. The receipt in your inbox links back here.",
+    },
+    tickets: {
+      ofTotal: "Ticket {n} of {total}",
+      qr: "Entry code for ticket {n} of {total}",
+      atDoor: "Each code lets one person in. Turn your screen's brightness up at the door.",
+      calendar: "Add to calendar",
+      calendarNote: "Your entry codes are on your order page. The link is in your receipt email.",
+      print: "Print tickets",
+      printTitle: "Your tickets",
+      printButton: "Print",
+      back: "Back to your order",
+      bookedBy: "Booked by {name}",
     },
     expired: {
       title: "Your hold ran out",

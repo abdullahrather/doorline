@@ -74,6 +74,45 @@ func (q *Queries) AddRefund(ctx context.Context, arg AddRefundParams) (Order, er
 	return i, err
 }
 
+const buyerTickets = `-- name: BuyerTickets :many
+SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+WHERE orders.event_id = $1 AND orders.email = $2 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
+GROUP BY order_items.ticket_type_id
+`
+
+type BuyerTicketsParams struct {
+	EventID uuid.UUID
+	Email   string
+}
+
+type BuyerTicketsRow struct {
+	TicketTypeID uuid.UUID
+	Taken        int64
+}
+
+// How many tickets of each of the event's ticket types one buyer has confirmed or held.
+func (q *Queries) BuyerTickets(ctx context.Context, arg BuyerTicketsParams) ([]BuyerTicketsRow, error) {
+	rows, err := q.db.Query(ctx, buyerTickets, arg.EventID, arg.Email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuyerTicketsRow
+	for rows.Next() {
+		var i BuyerTicketsRow
+		if err := rows.Scan(&i.TicketTypeID, &i.Taken); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const confirmOrder = `-- name: ConfirmOrder :exec
 UPDATE orders SET status = 'confirmed', confirmed_at = now() WHERE id = $1
 `
@@ -471,7 +510,7 @@ func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID 
 }
 
 const lockTicketTypes = `-- name: LockTicketTypes :many
-SELECT id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE
+SELECT id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at, max_per_buyer FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE
 `
 
 // The event's ticket types, locked until the transaction ends, so two orders can't both take the last tickets.
@@ -495,6 +534,7 @@ func (q *Queries) LockTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 			&i.SalesStart,
 			&i.SalesEnd,
 			&i.CreatedAt,
+			&i.MaxPerBuyer,
 		); err != nil {
 			return nil, err
 		}

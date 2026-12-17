@@ -10,6 +10,14 @@ JOIN orders ON orders.id = order_items.order_id
 WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
 GROUP BY order_items.ticket_type_id;
 
+-- name: BuyerTickets :many
+-- How many tickets of each of the event's ticket types one buyer has confirmed or held.
+SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+WHERE orders.event_id = $1 AND orders.email = $2 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
+GROUP BY order_items.ticket_type_id;
+
 -- name: CreateOrder :one
 INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, promo_code_id, discount_minor,
     tax_rate_ppm, tax_minor, tax_included)

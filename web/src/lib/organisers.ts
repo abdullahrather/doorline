@@ -304,7 +304,7 @@ export async function deleteEvent(_: FormState, form: FormData): Promise<FormSta
   redirect(`/${lang}/dashboard/${organisationId}`);
 }
 
-const ticketTypeFields = ["name", "description", "price", "quantity", "max_per_order", "sales_start", "sales_end"];
+const ticketTypeFields = ["name", "description", "price", "quantity", "max_per_order", "max_per_buyer", "sales_start", "sales_end"];
 
 function whole(value: string): number {
   return /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
@@ -329,6 +329,8 @@ export async function saveTicketType(_: FormState, form: FormData): Promise<Form
   if (Number.isNaN(quantity)) fields.quantity = reason(t, "quantity", "out_of_range");
   const maxPerOrder = whole(entered.max_per_order);
   if (Number.isNaN(maxPerOrder)) fields.max_per_order = reason(t, "max_per_order", "out_of_range");
+  const maxPerBuyer = entered.max_per_buyer.trim() ? whole(entered.max_per_buyer) : undefined;
+  if (Number.isNaN(maxPerBuyer)) fields.max_per_buyer = reason(t, "max_per_buyer", "out_of_range");
   const salesStart = entered.sales_start ? zonedToUtc(entered.sales_start, timeZone) : undefined;
   if (salesStart === null) fields.sales_start = t.reasons.invalid;
   const salesEnd = entered.sales_end ? zonedToUtc(entered.sales_end, timeZone) : undefined;
@@ -341,6 +343,7 @@ export async function saveTicketType(_: FormState, form: FormData): Promise<Form
     price_minor: price!,
     quantity,
     max_per_order: maxPerOrder,
+    max_per_buyer: maxPerBuyer,
     sales_start: salesStart ?? undefined,
     sales_end: salesEnd ?? undefined,
   };

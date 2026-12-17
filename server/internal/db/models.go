@@ -163,6 +163,7 @@ type TicketType struct {
 	SalesStart  *time.Time
 	SalesEnd    *time.Time
 	CreatedAt   time.Time
+	MaxPerBuyer *int32
 }
 
 type User struct {

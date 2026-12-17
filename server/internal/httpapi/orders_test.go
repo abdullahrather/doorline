@@ -188,3 +188,107 @@ func TestOrdersAreLimitedPerCaller(t *testing.T) {
 		t.Fatalf("another visitor: status = %d", status)
 	}
 }
+
+func TestBuyersKeepToTheirLimit(t *testing.T) {
+	a := newTestAPI(t)
+	a.server.OrderLimit.Limit = 100
+	e := a.publishedEvent(
+		map[string]any{"name": "Standing", "price_minor": 2500, "quantity": 100, "max_per_order": 4, "max_per_buyer": 4},
+		map[string]any{"name": "Seated", "price_minor": 4000, "quantity": 100, "max_per_order": 4},
+	)
+	standing, seated := e.types["Standing"], e.types["Seated"]
+	path := "/public/events/" + e.slug + "/orders"
+
+	for _, limit := range []int{0, 1001} {
+		body := a.expect("POST", e.base+"/events/"+e.id+"/ticket-types", e.owner, map[string]any{"name": "VIP", "price_minor": 1, "quantity": 1, "max_per_order": 1, "max_per_buyer": limit}, 422)
+		if field(body, "max_per_buyer") != "out_of_range" {
+			t.Fatalf("max_per_buyer %d: %v", limit, body)
+		}
+	}
+	for _, tt := range a.expect("GET", "/public/events/"+e.slug, "", nil, 200)["ticket_types"].([]any) {
+		tt := tt.(map[string]any)
+		if want := map[string]any{"Standing": float64(4), "Seated": nil}[tt["name"].(string)]; tt["max_per_buyer"] != want {
+			t.Errorf("%s: max_per_buyer = %v, want %v", tt["name"], tt["max_per_buyer"], want)
+		}
+	}
+
+	first := a.expect("POST", path, "", order("ada@example.com", standing, 3), 201)["order"].(map[string]any)
+	// The same buyer, however the address is written, has one left; other ticket types and buyers are apart.
+	if body := a.expect("POST", path, "", order(" ADA@example.com ", standing, 2, seated, 4), 422); field(body, standing) != "buyer_limit" || field(body, seated) != nil {
+		t.Fatalf("body = %v", body)
+	}
+	a.expect("POST", path, "", order("ada@example.com", standing, 1, seated, 4), 201)
+	a.expect("POST", path, "", order("ada@example.com", seated, 4), 201)
+	a.expect("POST", path, "", order("bea@example.com", standing, 4), 201)
+
+	// A hold that runs out no longer counts.
+	if _, err := a.pool.Exec(t.Context(), "UPDATE orders SET expires_at = now() - interval '1 second' WHERE id = $1", first["id"]); err != nil {
+		t.Fatal(err)
+	}
+	a.expect("POST", path, "", order("ada@example.com", standing, 3), 201)
+
+	// Orders sent at once by one buyer are counted one after the other.
+	statuses := make([]int, 6)
+	var wg sync.WaitGroup
+	for i := range statuses {
+		wg.Go(func() { statuses[i], _ = a.send("POST", path, "", order("cem@example.com", standing, 1)) })
+	}
+	wg.Wait()
+	created := 0
+	for _, s := range statuses {
+		if s == 201 {
+			created++
+		}
+	}
+	if created != 4 {
+		t.Fatalf("statuses = %v, want four 201", statuses)
+	}
+}
+
+func TestARushSellsEachTicketOnce(t *testing.T) {
+	a := newTestAPI(t)
+	a.server.OrderLimit.Limit = 1000
+	e := a.publishedEvent(map[string]any{"name": "Standing", "price_minor": 2500, "quantity": 25, "max_per_order": 2})
+	path := "/public/events/" + e.slug + "/orders"
+	rush := func(buyers int, prefix string) (sold []string) {
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for i := range buyers {
+			wg.Go(func() {
+				status, raw := a.send("POST", path, "", order(fmt.Sprintf("%s%d@example.com", prefix, i), e.types["Standing"], 1))
+				var body map[string]any
+				_ = json.Unmarshal(raw, &body)
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case status == 201:
+					sold = append(sold, body["order"].(map[string]any)["id"].(string))
+				case status != 422 || field(body, e.types["Standing"]) != "not_enough":
+					t.Errorf("status %d: %v", status, body)
+				}
+			})
+		}
+		wg.Wait()
+		return sold
+	}
+
+	sold := rush(200, "rush")
+	if len(sold) != 25 {
+		t.Fatalf("%d orders went through for 25 tickets", len(sold))
+	}
+	// Five buyers don't pay in time: their tickets go to the next five, and to nobody else.
+	if _, err := a.pool.Exec(t.Context(), "UPDATE orders SET expires_at = now() - interval '1 second' WHERE id = ANY($1)", sold[:5]); err != nil {
+		t.Fatal(err)
+	}
+	if again := rush(50, "late"); len(again) != 5 {
+		t.Fatalf("%d orders went through for the 5 tickets let go", len(again))
+	}
+	var held int
+	if err := a.pool.QueryRow(t.Context(), `SELECT coalesce(sum(quantity), 0) FROM order_items JOIN orders ON orders.id = order_id
+		WHERE orders.event_id = $1 AND orders.expires_at > now()`, e.id).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	if held != 25 {
+		t.Fatalf("%d tickets held, want 25", held)
+	}
+}

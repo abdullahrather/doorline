@@ -33,10 +33,19 @@ func (q *Queries) AddOrderItem(ctx context.Context, arg AddOrderItemParams) erro
 	return err
 }
 
+const confirmOrder = `-- name: ConfirmOrder :exec
+UPDATE orders SET status = 'confirmed', confirmed_at = now() WHERE id = $1
+`
+
+func (q *Queries) ConfirmOrder(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, confirmOrder, id)
+	return err
+}
+
 const createOrder = `-- name: CreateOrder :one
 INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at
+RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id
 `
 
 type CreateOrderParams struct {
@@ -79,12 +88,13 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.ExpiresAt,
 		&i.ConfirmedAt,
 		&i.CreatedAt,
+		&i.PaymentIntentID,
 	)
 	return i, err
 }
 
 const getOrderByToken = `-- name: GetOrderByToken :one
-SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
+SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
     events.ends_at AS event_ends_at, events.time_zone AS event_time_zone
 FROM orders
 JOIN events ON events.id = orders.event_id
@@ -116,6 +126,7 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 		&i.Order.ExpiresAt,
 		&i.Order.ConfirmedAt,
 		&i.Order.CreatedAt,
+		&i.Order.PaymentIntentID,
 		&i.EventSlug,
 		&i.EventName,
 		&i.EventStartsAt,
@@ -165,6 +176,31 @@ func (q *Queries) ListOrderItems(ctx context.Context, orderID uuid.UUID) ([]List
 	return items, nil
 }
 
+const lockOrderByPaymentIntent = `-- name: LockOrderByPaymentIntent :one
+SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id FROM orders WHERE payment_intent_id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID *string) (Order, error) {
+	row := q.db.QueryRow(ctx, lockOrderByPaymentIntent, paymentIntentID)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.TokenHash,
+		&i.Email,
+		&i.Name,
+		&i.Locale,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Status,
+		&i.ExpiresAt,
+		&i.ConfirmedAt,
+		&i.CreatedAt,
+		&i.PaymentIntentID,
+	)
+	return i, err
+}
+
 const lockTicketTypes = `-- name: LockTicketTypes :many
 SELECT id, event_id, name, description, price_minor, quantity, max_per_order, sales_start, sales_end, created_at FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE
 `
@@ -201,11 +237,51 @@ func (q *Queries) LockTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 	return items, nil
 }
 
+const markOrderRefunded = `-- name: MarkOrderRefunded :exec
+UPDATE orders SET status = 'refunded' WHERE id = $1
+`
+
+func (q *Queries) MarkOrderRefunded(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markOrderRefunded, id)
+	return err
+}
+
+const recordStripeEvent = `-- name: RecordStripeEvent :execrows
+INSERT INTO stripe_events (id, type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING
+`
+
+type RecordStripeEventParams struct {
+	ID   string
+	Type string
+}
+
+func (q *Queries) RecordStripeEvent(ctx context.Context, arg RecordStripeEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordStripeEvent, arg.ID, arg.Type)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setPaymentIntent = `-- name: SetPaymentIntent :exec
+UPDATE orders SET payment_intent_id = $2 WHERE id = $1
+`
+
+type SetPaymentIntentParams struct {
+	ID              uuid.UUID
+	PaymentIntentID *string
+}
+
+func (q *Queries) SetPaymentIntent(ctx context.Context, arg SetPaymentIntentParams) error {
+	_, err := q.db.Exec(ctx, setPaymentIntent, arg.ID, arg.PaymentIntentID)
+	return err
+}
+
 const takenTickets = `-- name: TakenTickets :many
 SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
 FROM order_items
 JOIN orders ON orders.id = order_items.order_id
-WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR orders.expires_at > now())
+WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
 GROUP BY order_items.ticket_type_id
 `
 
@@ -224,6 +300,45 @@ func (q *Queries) TakenTickets(ctx context.Context, eventID uuid.UUID) ([]TakenT
 	var items []TakenTicketsRow
 	for rows.Next() {
 		var i TakenTicketsRow
+		if err := rows.Scan(&i.TicketTypeID, &i.Taken); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takenTicketsBesides = `-- name: TakenTicketsBesides :many
+SELECT order_items.ticket_type_id, sum(order_items.quantity)::bigint AS taken
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+WHERE orders.event_id = $1 AND orders.id <> $2 AND (orders.status = 'confirmed' OR (orders.status = 'pending' AND orders.expires_at > now()))
+GROUP BY order_items.ticket_type_id
+`
+
+type TakenTicketsBesidesParams struct {
+	EventID uuid.UUID
+	ID      uuid.UUID
+}
+
+type TakenTicketsBesidesRow struct {
+	TicketTypeID uuid.UUID
+	Taken        int64
+}
+
+// TakenTickets without one order, to see whether that order's tickets are still free.
+func (q *Queries) TakenTicketsBesides(ctx context.Context, arg TakenTicketsBesidesParams) ([]TakenTicketsBesidesRow, error) {
+	rows, err := q.db.Query(ctx, takenTicketsBesides, arg.EventID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakenTicketsBesidesRow
+	for rows.Next() {
+		var i TakenTicketsBesidesRow
 		if err := rows.Scan(&i.TicketTypeID, &i.Taken); err != nil {
 			return nil, err
 		}

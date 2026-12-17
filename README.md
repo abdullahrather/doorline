@@ -52,6 +52,19 @@ The API limits sign-ins and orders per visitor. The website asks the API for its
 
 On a phone, the app can't reach `localhost`: start it with the computer's network address, such as `EXPO_PUBLIC_API_URL=http://192.168.1.20:8200 EXPO_PUBLIC_WEB_URL=http://192.168.1.20:3000 npx expo start`. The app opens the website for creating an account and resetting a password.
 
+### Payments
+
+Paid tickets go through Stripe in test mode, with your own free Stripe account; nothing is charged. Put the account's test secret key in a `.env` file next to `compose.yaml` (Git ignores it), start the Stripe CLI once to get the webhook signing secret, and add that too:
+
+```bash
+echo 'STRIPE_SECRET_KEY=sk_test_…' >> .env
+docker compose --profile payments run --rm stripe listen --api-key "$(sed -n 's/^STRIPE_SECRET_KEY=//p' .env)" --print-secret
+echo 'STRIPE_WEBHOOK_SECRET=whsec_…' >> .env
+docker compose --profile payments up -d
+```
+
+The `stripe` service forwards Stripe's events to the server's `/stripe/webhook`, which confirms an order when its payment succeeds. Without the keys everything else works, and free tickets still do; paying answers `payments_unavailable`.
+
 To run the API server from source instead of Docker:
 
 ```bash
@@ -87,7 +100,7 @@ cd app && npm run lint && npm run typecheck && npm test
 
 Every pull request merged into `main` gets the next version tag and a GitHub release, with the Android app (APK) attached. A merge makes a patch release; the label `release:minor` makes a minor one, `release:major` a major one, and `skip-release` none.
 
-The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests that change the app build the APK too and keep it as a workflow artifact for three days.
+The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests build the APK only when they change the app's package files or `app.json`, or carry the `build-all` label, and keep it as a workflow artifact for three days; `main` builds it after every merge.
 
 The released app looks for the API and the website on the repository variables `APP_API_URL` and `APP_WEB_URL`, set once Doorline runs somewhere a phone can reach; until then it uses `localhost`.
 

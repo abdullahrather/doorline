@@ -47,6 +47,8 @@ type Server struct {
 	// TrustedProxies are the addresses, such as the website's server, whose X-Forwarded-For
 	// header names the caller they ask for. Anyone else's is ignored.
 	TrustedProxies []netip.Prefix
+	// Payments takes payments; nil when no Stripe key is set, and then paid orders can't be paid.
+	Payments Payments
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger
@@ -73,11 +75,16 @@ func (s *Server) Handler() http.Handler {
 			writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
 		},
 	})
-	return s.withClientIP(limitBody(HandlerWithOptions(strict, StdHTTPServerOptions{
+	api := HandlerWithOptions(strict, StdHTTPServerOptions{
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error(), nil)
 		},
-	})))
+	})
+	// Stripe's calls are signed over the raw body, so they skip the generated handler.
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /stripe/webhook", s.stripeWebhook)
+	mux.Handle("/", api)
+	return s.withClientIP(limitBody(mux))
 }
 
 // maxBodySize caps request bodies, so nobody can fill the memory before validation runs.

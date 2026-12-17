@@ -184,6 +184,8 @@ func orderStatus(o db.Order, now time.Time) OrderStatus {
 	switch {
 	case o.Status == "confirmed":
 		return Confirmed
+	case o.Status == "refunded":
+		return Refunded
 	case !now.Before(o.ExpiresAt):
 		return Expired
 	}

@@ -21,3 +21,17 @@ func TestTrustedProxies(t *testing.T) {
 		t.Fatal("a name that isn't an address was accepted")
 	}
 }
+
+func TestStripeNeedsItsWebhookSecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("REDIS_URL", "redis://x")
+	t.Setenv("STRIPE_SECRET_KEY", "sk_test_x")
+	t.Setenv("STRIPE_WEBHOOK_SECRET", "")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("a Stripe key without a webhook secret was accepted: paid orders would never be confirmed")
+	}
+	t.Setenv("STRIPE_WEBHOOK_SECRET", "whsec_x")
+	if c, err := FromEnv(); err != nil || c.StripeSecretKey != "sk_test_x" || c.StripeWebhookSecret != "whsec_x" {
+		t.Fatalf("FromEnv = %+v, %v", c, err)
+	}
+}

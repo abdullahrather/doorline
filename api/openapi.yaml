@@ -679,6 +679,39 @@ paths:
               schema: { $ref: '#/components/schemas/Order' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /public/orders/{token}/payment:
+    post:
+      tags: [Public]
+      operationId: startPayment
+      summary: Start paying for a pending order
+      description: >-
+        Gives the Stripe PaymentIntent's client secret, for Stripe's Payment Element. Asking again
+        for the same order gives the same payment. The order is confirmed when Stripe tells the
+        server the payment succeeded, not by this call.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The payment to complete.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'The order is confirmed, refunded, free or its hold ran out (`code`: `not_payable`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 'This server takes no payments: no Stripe key is set (`code`: `payments_unavailable`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 security:
   - bearer: []
 
@@ -996,8 +1029,17 @@ components:
 
     OrderStatus:
       type: string
-      description: '`pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is final.'
-      enum: [pending, expired, confirmed]
+      description: >-
+        `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` is
+        final, `refunded` was paid after its hold ran out and its tickets were gone, so the
+        payment went back.
+      enum: [pending, expired, confirmed, refunded]
+
+    Payment:
+      type: object
+      required: [client_secret]
+      properties:
+        client_secret: { type: string, description: 'For Stripe.js; it only completes this payment.' }
 
     Order:
       type: object

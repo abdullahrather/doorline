@@ -11,6 +11,9 @@ services:
       # The website runs on this machine (npm run dev) and reaches the API through Docker's
       # network, so its X-Forwarded-For names the visitor.
       TRUSTED_PROXIES: 172.16.0.0/12
+      # Your own Stripe test keys, from .env next to this file; without them paid orders can't be paid.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     ports:
       - '8200:8200'
     depends_on:
@@ -51,6 +54,14 @@ services:
     ports:
       - '1026:1025'
       - '8026:8025'
+
+  # Brings Stripe's test-mode webhooks to the local server: docker compose --profile payments up -d
+  stripe:
+    image: stripe/stripe-cli:latest
+    profiles: [payments]
+    command: listen --api-key ${STRIPE_SECRET_KEY:-} --forward-to server:8200/stripe/webhook
+    depends_on:
+      - server
 
 volumes:
   postgres:

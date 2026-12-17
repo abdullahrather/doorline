@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { publicEvent, type PublicEvent } from "@/lib/public";
+import { taxLabel } from "@/lib/tax";
 import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
@@ -118,10 +119,18 @@ function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: Publi
       </>
     ),
   }));
+  const tax = {
+    ratePpm: event.tax_rate_ppm,
+    included: event.tax_included,
+    label: taxLabel(t.tax, event.venue.country, event.tax_rate_ppm, lang),
+  };
   return (
     <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
       <h2 className="font-display text-xl font-bold tracking-tight">{t.checkout.choose}</h2>
-      <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} />
+      <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+      {tax.ratePpm > 0 && (
+        <p className="text-xs text-muted">{(tax.included ? t.tax.included : t.tax.added).replace("{tax}", tax.label)}</p>
+      )}
     </aside>
   );
 }

@@ -330,6 +330,8 @@ export type EventValues = {
   ends_at: string;
   time_zone: string;
   currency: string;
+  /** In percent, such as "7". */
+  tax_rate: string;
 };
 
 export function EventForm({
@@ -388,6 +390,16 @@ export function EventForm({
         initial={event?.currency}
         options={[choose, ...currencies]}
         hint={t.dashboard.hints.currency}
+      />
+      <Field
+        form={form}
+        name="tax_rate"
+        label={f.tax_rate}
+        state={state}
+        initial={event?.tax_rate ?? "0"}
+        inputMode="decimal"
+        hint={t.dashboard.hints.taxRate}
+        required={false}
       />
       <Message state={state} />
       {state.done && <Done>{t.dashboard.saved}</Done>}

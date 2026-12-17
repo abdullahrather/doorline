@@ -15,6 +15,7 @@ import {
 } from "@/lib/dashboard";
 import { formatPrice, fromMinor } from "@/lib/money";
 import { deleteEvent, deleteTicketType, endPromoCode } from "@/lib/organisers";
+import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { ActionButton, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
@@ -137,6 +138,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                 ends_at: utcToZoned(event.ends_at, event.time_zone),
                 time_zone: event.time_zone,
                 currency: event.currency,
+                tax_rate: fromPpm(event.tax_rate_ppm),
               }}
               venues={venues.map((v) => ({ value: v.id, label: `${v.name}, ${v.city}` }))}
               timeZones={timeZoneOptions(event.time_zone)}

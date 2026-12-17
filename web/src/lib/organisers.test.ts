@@ -136,6 +136,22 @@ describe("saveEvent", () => {
     expect(state).toMatchObject({ done: true, values: { starts_at: "2027-05-01T19:30" } });
   });
 
+  it("sends the tax rate typed in percent as millionths; empty is none", async () => {
+    apiAnswers(200, event);
+    await saveEvent({}, form({ ...eventForm, event: eventId, tax_rate: "8,875" }));
+    await saveEvent({}, form({ ...eventForm, event: eventId, tax_rate: "" }));
+    expect(calls.map((c) => (c.body as { tax_rate_ppm: number }).tax_rate_ppm)).toEqual([88_750, 0]);
+  });
+
+  it("refuses a tax rate that isn't a percentage, and shows the API's reason next to it", async () => {
+    apiAnswers(200, event);
+    const state = await saveEvent({}, form({ ...eventForm, tax_rate: "19%" }));
+    expect(state.fields).toEqual({ tax_rate: "From 0 to 50, with at most 4 decimals." });
+    expect(calls).toEqual([]);
+    apiAnswers(422, { code: "invalid", message: "…", fields: { tax_rate_ppm: "out_of_range" } });
+    expect((await saveEvent({}, form({ ...eventForm, tax_rate: "60" }))).fields).toEqual({ tax_rate: "From 0 to 50, with at most 4 decimals." });
+  });
+
   it("asks for the time zone before it can read the times", async () => {
     apiAnswers(201, event);
     const state = await saveEvent({}, form({ ...eventForm, time_zone: "" }));

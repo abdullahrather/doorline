@@ -6,8 +6,12 @@ import type { Locale } from "@/i18n/locales";
 import { placeOrder } from "@/lib/checkout";
 import type { FormState } from "@/lib/form-data";
 import { formatPrice } from "@/lib/money";
+import { taxOn } from "@/lib/tax";
 import { Field, Spinner } from "../../forms";
 import { buttonClass, inputClass } from "../../styles";
+
+/** The event's tax, named and written as the visitor reads it. */
+export type PickerTax = { ratePpm: number; included: boolean; label: string };
 
 export type PickerTicket = {
   id: string;
@@ -26,12 +30,14 @@ export function TicketPicker({
   slug,
   currency,
   tickets,
+  tax,
 }: {
   t: Dictionary;
   lang: Locale;
   slug: string;
   currency: string;
   tickets: PickerTicket[];
+  tax: PickerTax;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -40,6 +46,8 @@ export function TicketPicker({
   const chosen = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const total = tickets.reduce((sum, ticket) => sum + ticket.price_minor * (counts[ticket.id] ?? 0), 0);
   const price = (minor: number) => formatPrice(minor, currency, lang);
+  const taxAmount = taxOn(total, tax.ratePpm, tax.included);
+  const toPay = tax.included ? total : total + taxAmount;
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -76,11 +84,25 @@ export function TicketPicker({
         })}
       </ul>
 
-      <div className="flex items-baseline justify-between border-t border-line pt-4">
-        <span className="text-muted">{t.checkout.total}</span>
-        <span key={total} className="animate-pop font-display text-2xl font-bold tabular-nums">
-          {price(total)}
-        </span>
+      <div className="flex flex-col gap-1 border-t border-line pt-4">
+        {tax.ratePpm > 0 && !tax.included && (
+          <div className="flex items-baseline justify-between text-sm text-muted">
+            <span>{tax.label}</span>
+            <span className="tabular-nums">{price(taxAmount)}</span>
+          </div>
+        )}
+        <div className="flex items-baseline justify-between">
+          <span className="text-muted">{t.checkout.total}</span>
+          <span key={toPay} className="animate-pop font-display text-2xl font-bold tabular-nums">
+            {price(toPay)}
+          </span>
+        </div>
+        {tax.ratePpm > 0 && tax.included && total > 0 && (
+          <div className="flex items-baseline justify-between text-xs text-muted">
+            <span>{t.tax.includes.replace("{tax}", tax.label)}</span>
+            <span className="tabular-nums">{price(taxAmount)}</span>
+          </div>
+        )}
       </div>
 
       {state.error && (
@@ -97,9 +119,9 @@ export function TicketPicker({
           <PromoCode t={t} state={state} />
           <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
             {pending && <Spinner />}
-            {total === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(total))}
+            {toPay === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(toPay))}
           </button>
-          {total > 0 && <p className="text-center text-xs text-muted">{t.checkout.hold}</p>}
+          {toPay > 0 && <p className="text-center text-xs text-muted">{t.checkout.hold}</p>}
         </fieldset>
       )}
     </form>

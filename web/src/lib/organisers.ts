@@ -7,6 +7,7 @@ import type { Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
 import { localeOf, reach, text, type FormState } from "./form-data";
 import { toMinor } from "./money";
+import { toPpm } from "./tax";
 import { sessionToken } from "./session";
 import { isTimeZone, zonedToUtc } from "./zoned-time";
 
@@ -214,7 +215,7 @@ export async function deleteVenue(_: FormState, form: FormData): Promise<FormSta
   return { done: true };
 }
 
-const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency"];
+const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency", "tax_rate"];
 
 /**
  * Creates a draft event, or changes the one named in the form. The times are typed as the clocks
@@ -231,10 +232,12 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   }
   const startsAt = zonedToUtc(entered.starts_at, entered.time_zone);
   const endsAt = zonedToUtc(entered.ends_at, entered.time_zone);
+  const taxRate = toPpm(entered.tax_rate);
   const missing: Record<string, string> = {};
   if (!startsAt) missing.starts_at = t.reasons.required;
   if (!endsAt) missing.ends_at = t.reasons.required;
-  if (!startsAt || !endsAt) return { fields: missing, values: entered };
+  if (taxRate === null) missing.tax_rate = reason(t, "tax_rate_ppm", "out_of_range");
+  if (!startsAt || !endsAt || taxRate === null) return { fields: missing, values: entered };
 
   const body = {
     name: entered.name,
@@ -244,6 +247,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     ends_at: endsAt,
     time_zone: entered.time_zone,
     currency: entered.currency,
+    tax_rate_ppm: taxRate,
   };
   const eventId = text(form, "event");
   const answer = await reach(() =>
@@ -256,7 +260,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
       : api.POST("/organisations/{organisationId}/events", { headers, params: { path: orgPath(form) }, body }),
   );
   if (!answer) return { error: t.errors.generic, values: entered };
-  if (!answer.data) return failed(t, lang, answer, entered);
+  if (!answer.data) return failed(t, lang, answer, entered, { tax_rate_ppm: "tax_rate" });
   changed();
   if (!eventId) redirect(`/${lang}/dashboard/${text(form, "organisation")}/events/${answer.data.id}`);
   return { done: true, values: entered };

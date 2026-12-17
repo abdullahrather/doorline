@@ -49,6 +49,7 @@ const de: Dictionary = {
     "percent_off.out_of_range": "Von 1 bis 100.",
     "amount_off_minor.out_of_range": "Geben Sie einen Betrag über 0 ein.",
     "max_uses.out_of_range": "Von 1 bis 1.000.000.",
+    "tax_rate_ppm.out_of_range": "Von 0 bis 50, mit höchstens 4 Nachkommastellen.",
     "amount_minor.out_of_range": "Geben Sie einen Betrag über 0 ein, höchstens den Rest.",
   },
   errors: {
@@ -100,6 +101,13 @@ const de: Dictionary = {
     status: { on_sale: "Im Verkauf", not_started: "Im Verkauf ab {date}", sold_out: "Ausverkauft", ended: "Verkauf beendet" },
     salesEnd: "Verkauf endet {date}",
     shareAlt: "{name}, {date}, {venue}",
+  },
+  tax: {
+    names: { vat: "MwSt.", gst: "GST", sales: "Umsatzsteuer", tax: "Steuer" },
+    included: "Alle Preise inklusive {tax}.",
+    added: "{tax} kommt an der Kasse hinzu.",
+    includes: "Enthält {tax}",
+    line: "{name} ({rate})",
   },
   checkout: {
     choose: "Tickets auswählen",
@@ -190,6 +198,7 @@ const de: Dictionary = {
       ends_at: "Ende",
       time_zone: "Zeitzone",
       currency: "Währung",
+      tax_rate: "Steuersatz",
       price: "Preis",
       quantity: "Anzahl zum Verkauf",
       max_per_order: "Höchstens pro Bestellung",
@@ -201,6 +210,7 @@ const de: Dictionary = {
       country: "Zweistelliger Code, etwa DE oder AT.",
       times: "So, wie die Uhren vor Ort sie anzeigen.",
       currency: "Alle Ticketarten werden in ihr bepreist.",
+      taxRate: "In Prozent, etwa 7 oder 19; 0 für keine. In den USA und Kanada kommt sie an der Kasse hinzu, sonst ist sie in den Ticketpreisen enthalten.",
       price: "In {currency}. Mit 0 sind die Tickets kostenlos.",
       salesStart: "Leer: Verkauf ab der Veröffentlichung.",
       salesEnd: "Leer: Verkauf bis zum Ende der Veranstaltung.",

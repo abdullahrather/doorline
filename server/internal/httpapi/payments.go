@@ -128,6 +128,9 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 	if err := q.ConfirmOrder(ctx, order.ID); err != nil {
 		return err
 	}
+	if err := q.IssueTickets(ctx, order.ID); err != nil {
+		return err
+	}
 	// The buyer's first token is only kept as a hash, so the receipt gets a token of its own.
 	token, hash, err := auth.NewToken()
 	if err != nil {

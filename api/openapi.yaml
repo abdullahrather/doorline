@@ -615,6 +615,24 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organisations/{organisationId}/events/{eventId}/ticket-key:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: getTicketKey
+      summary: The public key that checks the event's ticket codes (all members)
+      description: Scanners keep it to check tickets at the door without a connection.
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketKey' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1178,7 +1196,7 @@ components:
 
     Order:
       type: object
-      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items]
+      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items, tickets]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1214,6 +1232,31 @@ components:
               name: { type: string }
               quantity: { type: integer }
               price_minor: { type: integer, format: int64 }
+        tickets:
+          type: array
+          description: One per admission once the order is confirmed; none after a full refund.
+          items: { $ref: '#/components/schemas/Ticket' }
+
+    Ticket:
+      type: object
+      required: [id, ticket_type_id, name, code]
+      properties:
+        id: { type: string, format: uuid }
+        ticket_type_id: { type: string, format: uuid }
+        name: { type: string, description: "The ticket type's name." }
+        code:
+          type: string
+          description: >-
+            For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the
+            event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes,
+            big-endian), then the Ed25519 signature of those 53 bytes with the event's key.
+
+    TicketKey:
+      type: object
+      required: [algorithm, public_key]
+      properties:
+        algorithm: { type: string, enum: [Ed25519] }
+        public_key: { type: string, description: The 32-byte public key, base64url without padding. }
 
     EventOrder:
       type: object

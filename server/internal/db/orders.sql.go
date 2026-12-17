@@ -154,7 +154,8 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 
 const getOrderByToken = `-- name: GetOrderByToken :one
 SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
-    events.ends_at AS event_ends_at, events.time_zone AS event_time_zone, venues.country AS venue_country
+    events.ends_at AS event_ends_at, events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
+    venues.country AS venue_country
 FROM orders
 JOIN events ON events.id = orders.event_id
 JOIN venues ON venues.id = events.venue_id
@@ -162,13 +163,14 @@ WHERE orders.token_hash = $1 OR orders.receipt_token_hash = $1
 `
 
 type GetOrderByTokenRow struct {
-	Order         Order
-	EventSlug     string
-	EventName     string
-	EventStartsAt time.Time
-	EventEndsAt   time.Time
-	EventTimeZone string
-	VenueCountry  string
+	Order              Order
+	EventSlug          string
+	EventName          string
+	EventStartsAt      time.Time
+	EventEndsAt        time.Time
+	EventTimeZone      string
+	EventTicketKeySeed []byte
+	VenueCountry       string
 }
 
 func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrderByTokenRow, error) {
@@ -200,6 +202,7 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 		&i.EventStartsAt,
 		&i.EventEndsAt,
 		&i.EventTimeZone,
+		&i.EventTicketKeySeed,
 		&i.VenueCountry,
 	)
 	return i, err

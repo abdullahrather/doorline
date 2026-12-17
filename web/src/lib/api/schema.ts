@@ -461,6 +461,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/ticket-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The public key that checks the event's ticket codes (all members)
+         * @description Scanners keep it to check tickets at the door without a connection.
+         */
+        get: operations["getTicketKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds": {
         parameters: {
             query?: never;
@@ -930,6 +953,24 @@ export interface components {
                 /** Format: int64 */
                 price_minor: number;
             }[];
+            /** @description One per admission once the order is confirmed; none after a full refund. */
+            tickets: components["schemas"]["Ticket"][];
+        };
+        Ticket: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ticket_type_id: string;
+            /** @description The ticket type's name. */
+            name: string;
+            /** @description For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those 53 bytes with the event's key. */
+            code: string;
+        };
+        TicketKey: {
+            /** @enum {string} */
+            algorithm: "Ed25519";
+            /** @description The 32-byte public key */
+            public_key: string;
         };
         EventOrder: {
             /** Format: uuid */
@@ -2014,6 +2055,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventOrder"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTicketKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketKey"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

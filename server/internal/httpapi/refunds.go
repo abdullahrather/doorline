@@ -108,6 +108,11 @@ func (s *Server) RefundOrder(ctx context.Context, request RefundOrderRequestObje
 	if err != nil {
 		return nil, err
 	}
+	if order.Status == "refunded" {
+		if err := q.CancelOrderTickets(ctx, order.ID); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}

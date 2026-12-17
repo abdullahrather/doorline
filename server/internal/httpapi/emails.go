@@ -65,6 +65,13 @@ func receiptEmail(r db.GetOrderForReceiptRow, items []db.ListOrderItemsRow, webU
 	for _, item := range items {
 		fmt.Fprintf(&lines, "%d × %s  %s\n", item.Quantity, item.Name, formatMoney(item.PriceMinor*int64(item.Quantity), o.Currency, de))
 	}
+	if o.DiscountMinor > 0 && r.PromoCode != nil {
+		label := "Discount"
+		if de {
+			label = "Rabatt"
+		}
+		fmt.Fprintf(&lines, "%s (%s)  -%s\n", label, *r.PromoCode, formatMoney(o.DiscountMinor, o.Currency, de))
+	}
 	total, number := formatMoney(o.TotalMinor, o.Currency, de), orderNumber(o)
 	if de {
 		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Ihre Tickets für %s", r.EventName), Body: fmt.Sprintf(

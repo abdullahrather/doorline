@@ -485,6 +485,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /** The event's promo codes, newest first, with how often each is used (all members) */
+        get: operations["listPromoCodes"];
+        put?: never;
+        /**
+         * Add a promo code (owners and managers)
+         * @description Give either `percent_off` or `amount_off_minor`. In `fields`: `code` is `invalid` unless it has 3 to 32 letters, digits or hyphens, and `taken` when the event has it already.
+         */
+        post: operations["createPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                promoCodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a promo code now (owners and managers)
+         * @description Orders that used it keep their discount.
+         */
+        post: operations["endPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -807,6 +855,8 @@ export interface components {
             email: string;
             name: string;
             locale?: components["schemas"]["Locale"];
+            /** @description In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`. */
+            promo_code?: string;
             /** @description At most one entry per ticket type. */
             items: {
                 /** Format: uuid */
@@ -832,6 +882,12 @@ export interface components {
             currency: string;
             /** Format: int64 */
             total_minor: number;
+            /**
+             * Format: int64
+             * @description Taken off by the promo code; total_minor is after it.
+             */
+            discount_minor: number;
+            promo_code?: string;
             /**
              * Format: int64
              * @description How much of the payment went back.
@@ -870,6 +926,12 @@ export interface components {
             total_minor: number;
             /**
              * Format: int64
+             * @description Taken off by the promo code; total_minor is after it.
+             */
+            discount_minor: number;
+            promo_code?: string;
+            /**
+             * Format: int64
              * @description How much of the payment went back.
              */
             refunded_minor: number;
@@ -887,6 +949,41 @@ export interface components {
         RefundInput: {
             /** Format: int64 */
             amount_minor: number;
+        };
+        PromoCodeInput: {
+            /** @description Letters, digits and hyphens; stored in upper case. */
+            code: string;
+            /** @description 1 to 100. */
+            percent_off?: number;
+            /**
+             * Format: int64
+             * @description Taken off the order, at most down to 0.
+             */
+            amount_off_minor?: number;
+            /** @description How many orders can use it; none for no limit. */
+            max_uses?: number;
+            /**
+             * Format: date-time
+             * @description When it stops working; none for never.
+             */
+            ends_at?: string;
+        };
+        PromoCode: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            percent_off?: number;
+            /** Format: int64 */
+            amount_off_minor?: number;
+            max_uses?: number;
+            /** Format: date-time */
+            ends_at?: string;
+            /** @description Confirmed orders and running holds that use it. */
+            uses: number;
+            /** @description Its end has passed */
+            ended: boolean;
+            /** Format: date-time */
+            created_at: string;
         };
         CreatedOrder: {
             /** @description For the link to the order; keep it secret. */
@@ -1948,6 +2045,89 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listPromoCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCode"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCodeInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCode"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    endPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                promoCodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code, ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCode"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listPublicEvents: {

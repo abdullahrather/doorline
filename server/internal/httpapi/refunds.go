@@ -36,6 +36,14 @@ func (s *Server) ListEventOrders(ctx context.Context, request ListEventOrdersReq
 	if err != nil {
 		return nil, err
 	}
+	codes, err := q.ListPromoCodes(ctx, event.ID)
+	if err != nil {
+		return nil, err
+	}
+	codeOf := map[uuid.UUID]*string{}
+	for _, c := range codes {
+		codeOf[c.PromoCode.ID] = &c.PromoCode.Code
+	}
 	byOrder := map[uuid.UUID][]db.ListOrderItemsRow{}
 	for _, item := range items {
 		byOrder[item.OrderID] = append(byOrder[item.OrderID], db.ListOrderItemsRow{
@@ -44,7 +52,11 @@ func (s *Server) ListEventOrders(ctx context.Context, request ListEventOrdersReq
 	}
 	out := make(ListEventOrders200JSONResponse, 0, len(orders))
 	for _, o := range orders {
-		out = append(out, eventOrderOut(o, byOrder[o.ID]))
+		var code *string
+		if o.PromoCodeID != nil {
+			code = codeOf[*o.PromoCodeID]
+		}
+		out = append(out, eventOrderOut(o, byOrder[o.ID], code))
 	}
 	return out, nil
 }
@@ -100,17 +112,26 @@ func (s *Server) RefundOrder(ctx context.Context, request RefundOrderRequestObje
 		return nil, err
 	}
 	s.sendRefundEmail(ctx, order.ID, amount)
-	items, err := s.queries().ListOrderItems(ctx, order.ID)
+	q = s.queries()
+	items, err := q.ListOrderItems(ctx, order.ID)
 	if err != nil {
 		return nil, err
 	}
-	return RefundOrder200JSONResponse(eventOrderOut(order, items)), nil
+	var code *string
+	if order.PromoCodeID != nil {
+		promo, err := q.GetPromoCode(ctx, *order.PromoCodeID)
+		if err != nil {
+			return nil, err
+		}
+		code = &promo.Code
+	}
+	return RefundOrder200JSONResponse(eventOrderOut(order, items, code)), nil
 }
 
-func eventOrderOut(o db.Order, items []db.ListOrderItemsRow) EventOrder {
+func eventOrderOut(o db.Order, items []db.ListOrderItemsRow, promoCode *string) EventOrder {
 	out := EventOrder{
 		Id: o.ID, Status: orderStatus(o, time.Now()), Email: o.Email, Name: o.Name, Currency: o.Currency,
-		TotalMinor: o.TotalMinor, RefundedMinor: o.RefundedMinor, CreatedAt: o.CreatedAt,
+		TotalMinor: o.TotalMinor, DiscountMinor: o.DiscountMinor, PromoCode: promoCode, RefundedMinor: o.RefundedMinor, CreatedAt: o.CreatedAt,
 	}
 	for _, item := range items {
 		out.Items = append(out.Items, struct {

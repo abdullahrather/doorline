@@ -237,17 +237,21 @@ type EventInput struct {
 
 // EventOrder defines model for EventOrder.
 type EventOrder struct {
-	CreatedAt time.Time          `json:"created_at"`
-	Currency  string             `json:"currency"`
-	Email     string             `json:"email"`
-	Id        openapi_types.UUID `json:"id"`
-	Items     []struct {
+	CreatedAt time.Time `json:"created_at"`
+	Currency  string    `json:"currency"`
+
+	// DiscountMinor Taken off by the promo code; total_minor is after it.
+	DiscountMinor int64              `json:"discount_minor"`
+	Email         string             `json:"email"`
+	Id            openapi_types.UUID `json:"id"`
+	Items         []struct {
 		Name         string             `json:"name"`
 		PriceMinor   int64              `json:"price_minor"`
 		Quantity     int                `json:"quantity"`
 		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
 	} `json:"items"`
-	Name string `json:"name"`
+	Name      string  `json:"name"`
+	PromoCode *string `json:"promo_code,omitempty"`
 
 	// RefundedMinor How much of the payment went back.
 	RefundedMinor int64 `json:"refunded_minor"`
@@ -310,8 +314,11 @@ type Members struct {
 type Order struct {
 	CreatedAt time.Time `json:"created_at"`
 	Currency  string    `json:"currency"`
-	Email     string    `json:"email"`
-	Event     struct {
+
+	// DiscountMinor Taken off by the promo code; total_minor is after it.
+	DiscountMinor int64  `json:"discount_minor"`
+	Email         string `json:"email"`
+	Event         struct {
 		EndsAt   time.Time `json:"ends_at"`
 		Name     string    `json:"name"`
 		Slug     string    `json:"slug"`
@@ -326,7 +333,8 @@ type Order struct {
 		Quantity     int                `json:"quantity"`
 		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
 	} `json:"items"`
-	Name string `json:"name"`
+	Name      string  `json:"name"`
+	PromoCode *string `json:"promo_code,omitempty"`
 
 	// RefundedMinor How much of the payment went back.
 	RefundedMinor int64 `json:"refunded_minor"`
@@ -347,6 +355,9 @@ type OrderInput struct {
 	} `json:"items"`
 	Locale *Locale `json:"locale,omitempty"`
 	Name   string  `json:"name"`
+
+	// PromoCode In any case; `fields.promo_code` is `not_found` (unknown or ended) or `used_up`.
+	PromoCode *string `json:"promo_code,omitempty"`
 }
 
 // OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
@@ -378,6 +389,41 @@ type PendingInvitation struct {
 	Email     openapi_types.Email `json:"email"`
 	ExpiresAt time.Time           `json:"expires_at"`
 	Role      Role                `json:"role"`
+}
+
+// PromoCode defines model for PromoCode.
+type PromoCode struct {
+	AmountOffMinor *int64    `json:"amount_off_minor,omitempty"`
+	Code           string    `json:"code"`
+	CreatedAt      time.Time `json:"created_at"`
+
+	// Ended Its end has passed
+	Ended      bool               `json:"ended"`
+	EndsAt     *time.Time         `json:"ends_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	MaxUses    *int               `json:"max_uses,omitempty"`
+	PercentOff *int               `json:"percent_off,omitempty"`
+
+	// Uses Confirmed orders and running holds that use it.
+	Uses int `json:"uses"`
+}
+
+// PromoCodeInput defines model for PromoCodeInput.
+type PromoCodeInput struct {
+	// AmountOffMinor Taken off the order, at most down to 0.
+	AmountOffMinor *int64 `json:"amount_off_minor,omitempty"`
+
+	// Code Letters, digits and hyphens; stored in upper case.
+	Code string `json:"code"`
+
+	// EndsAt When it stops working; none for never.
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// MaxUses How many orders can use it; none for no limit.
+	MaxUses *int `json:"max_uses,omitempty"`
+
+	// PercentOff 1 to 100.
+	PercentOff *int `json:"percent_off,omitempty"`
 }
 
 // PublicEvent defines model for PublicEvent.
@@ -613,6 +659,9 @@ type UpdateEventJSONRequestBody = EventInput
 // RefundOrderJSONRequestBody defines body for RefundOrder for application/json ContentType.
 type RefundOrderJSONRequestBody = RefundInput
 
+// CreatePromoCodeJSONRequestBody defines body for CreatePromoCode for application/json ContentType.
+type CreatePromoCodeJSONRequestBody = PromoCodeInput
+
 // CreateTicketTypeJSONRequestBody defines body for CreateTicketType for application/json ContentType.
 type CreateTicketTypeJSONRequestBody = TicketTypeInput
 
@@ -699,6 +748,15 @@ type ServerInterface interface {
 	// RefundOrder Send part or all of an order's payment back (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds)
 	RefundOrder(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, orderId openapi_types.UUID)
+	// ListPromoCodes The event's promo codes, newest first, with how often each is used (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/promo-codes)
+	ListPromoCodes(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// CreatePromoCode Add a promo code (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/promo-codes)
+	CreatePromoCode(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// EndPromoCode Stop a promo code now (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end)
+	EndPromoCode(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, promoCodeId openapi_types.UUID)
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -1208,6 +1266,120 @@ func (siw *ServerInterfaceWrapper) RefundOrder(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RefundOrder(w, r, organisationId, eventId, orderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPromoCodes operation middleware
+func (siw *ServerInterfaceWrapper) ListPromoCodes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPromoCodes(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePromoCode operation middleware
+func (siw *ServerInterfaceWrapper) CreatePromoCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePromoCode(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndPromoCode operation middleware
+func (siw *ServerInterfaceWrapper) EndPromoCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "promoCodeId" -------------
+	var promoCodeId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "promoCodeId", r.PathValue("promoCodeId"), &promoCodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "promoCodeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndPromoCode(w, r, organisationId, eventId, promoCodeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1890,6 +2062,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders", wrapper.ListEventOrders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds", wrapper.RefundOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.ListPromoCodes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.CreatePromoCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end", wrapper.EndPromoCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -3049,6 +3224,203 @@ func (response RefundOrder503JSONResponse) VisitRefundOrderResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPromoCodesRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListPromoCodesResponseObject interface {
+	VisitListPromoCodesResponse(w http.ResponseWriter) error
+}
+
+type ListPromoCodes200JSONResponse []PromoCode
+
+func (response ListPromoCodes200JSONResponse) VisitListPromoCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPromoCodes401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPromoCodes401JSONResponse) VisitListPromoCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPromoCodes404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListPromoCodes404JSONResponse) VisitListPromoCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePromoCodeRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Body           *CreatePromoCodeJSONRequestBody
+}
+
+type CreatePromoCodeResponseObject interface {
+	VisitCreatePromoCodeResponse(w http.ResponseWriter) error
+}
+
+type CreatePromoCode201JSONResponse PromoCode
+
+func (response CreatePromoCode201JSONResponse) VisitCreatePromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePromoCode401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreatePromoCode401JSONResponse) VisitCreatePromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePromoCode403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreatePromoCode403JSONResponse) VisitCreatePromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePromoCode404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreatePromoCode404JSONResponse) VisitCreatePromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePromoCode422JSONResponse struct{ InvalidJSONResponse }
+
+func (response CreatePromoCode422JSONResponse) VisitCreatePromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndPromoCodeRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	EventId        EventId            `json:"eventId"`
+	PromoCodeId    openapi_types.UUID `json:"promoCodeId"`
+}
+
+type EndPromoCodeResponseObject interface {
+	VisitEndPromoCodeResponse(w http.ResponseWriter) error
+}
+
+type EndPromoCode200JSONResponse PromoCode
+
+func (response EndPromoCode200JSONResponse) VisitEndPromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndPromoCode401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response EndPromoCode401JSONResponse) VisitEndPromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndPromoCode403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response EndPromoCode403JSONResponse) VisitEndPromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndPromoCode404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response EndPromoCode404JSONResponse) VisitEndPromoCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4248,6 +4620,15 @@ type StrictServerInterface interface {
 	// RefundOrder Send part or all of an order's payment back (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds)
 	RefundOrder(ctx context.Context, request RefundOrderRequestObject) (RefundOrderResponseObject, error)
+	// ListPromoCodes The event's promo codes, newest first, with how often each is used (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/promo-codes)
+	ListPromoCodes(ctx context.Context, request ListPromoCodesRequestObject) (ListPromoCodesResponseObject, error)
+	// CreatePromoCode Add a promo code (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/promo-codes)
+	CreatePromoCode(ctx context.Context, request CreatePromoCodeRequestObject) (CreatePromoCodeResponseObject, error)
+	// EndPromoCode Stop a promo code now (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end)
+	EndPromoCode(ctx context.Context, request EndPromoCodeRequestObject) (EndPromoCodeResponseObject, error)
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(ctx context.Context, request PublishEventRequestObject) (PublishEventResponseObject, error)
@@ -4948,6 +5329,95 @@ func (sh *strictHandler) RefundOrder(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefundOrderResponseObject); ok {
 		if err := validResponse.VisitRefundOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPromoCodes operation middleware
+func (sh *strictHandler) ListPromoCodes(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListPromoCodesRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPromoCodes(ctx, request.(ListPromoCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPromoCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPromoCodesResponseObject); ok {
+		if err := validResponse.VisitListPromoCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePromoCode operation middleware
+func (sh *strictHandler) CreatePromoCode(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request CreatePromoCodeRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	var body CreatePromoCodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePromoCode(ctx, request.(CreatePromoCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePromoCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePromoCodeResponseObject); ok {
+		if err := validResponse.VisitCreatePromoCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndPromoCode operation middleware
+func (sh *strictHandler) EndPromoCode(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, promoCodeId openapi_types.UUID) {
+	var request EndPromoCodeRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.PromoCodeId = promoCodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndPromoCode(ctx, request.(EndPromoCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndPromoCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndPromoCodeResponseObject); ok {
+		if err := validResponse.VisitEndPromoCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

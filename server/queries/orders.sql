@@ -11,8 +11,8 @@ WHERE orders.event_id = $1 AND (orders.status = 'confirmed' OR (orders.status = 
 GROUP BY order_items.ticket_type_id;
 
 -- name: CreateOrder :one
-INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, promo_code_id, discount_minor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: AddOrderItem :exec
@@ -61,10 +61,11 @@ UPDATE orders SET receipt_token_hash = $2 WHERE id = $1;
 -- name: GetOrderForReceipt :one
 -- An order with its event and venue, for the emails about it.
 SELECT sqlc.embed(orders), events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
-    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, promo_codes.code AS promo_code
 FROM orders
 JOIN events ON events.id = orders.event_id
 JOIN venues ON venues.id = events.venue_id
+LEFT JOIN promo_codes ON promo_codes.id = orders.promo_code_id
 WHERE orders.id = $1;
 
 -- name: ListEventOrders :many

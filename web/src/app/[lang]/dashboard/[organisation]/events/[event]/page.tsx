@@ -3,34 +3,40 @@ import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import {
   canManage,
+  checkInCounts as getCheckInCounts,
+  entrances as getEntrances,
   event as getEvent,
   eventOrders as getEventOrders,
   organisation as getOrganisation,
   promoCodes as getPromoCodes,
   venues as getVenues,
+  type CheckInCounts,
+  type Entrance,
   type EventDetail,
   type EventOrder,
   type PromoCode,
   type TicketType,
 } from "@/lib/dashboard";
 import { formatPrice, fromMinor } from "@/lib/money";
-import { deleteEvent, deleteTicketType, endPromoCode } from "@/lib/organisers";
+import { deleteEntrance, deleteEvent, deleteTicketType, endPromoCode } from "@/lib/organisers";
 import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
-import { ActionButton, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
+import { ActionButton, EntranceForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes] = await Promise.all([
+  const [organisation, event, venues, orders, codes, entrances, counts] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
     getEventOrders(lang, organisationId, eventId),
     getPromoCodes(lang, organisationId, eventId),
+    getEntrances(lang, organisationId, eventId),
+    getCheckInCounts(lang, organisationId, eventId),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -119,6 +125,8 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
       {(event.status === "published" || orders.length > 0) && (
         <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
       )}
+
+      <Door t={t} lang={lang} event={event} entrances={entrances} counts={counts} manage={manage} ids={ids} />
 
       <PromoCodes t={t} lang={lang} event={event} codes={codes} manage={manage} ids={ids} />
 
@@ -362,5 +370,134 @@ function PromoCodes({
         </Disclosure>
       )}
     </Section>
+  );
+}
+
+function Door({
+  t,
+  lang,
+  event,
+  entrances,
+  counts,
+  manage,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  event: EventDetail;
+  entrances: Entrance[];
+  counts: CheckInCounts;
+  manage: boolean;
+  ids: { lang: Locale; organisation: string; event: string };
+}) {
+  const d = t.dashboard.door;
+  const names = new Map(event.ticket_types.map((type) => [type.id, type.name]));
+  const inAt = new Map(counts.entrances.map((e) => [e.id ?? "", e.checked_in]));
+  const ticketTypes = event.ticket_types.map((type) => ({ value: type.id, label: type.name }));
+  const percent = (part: number, whole: number) => (whole === 0 ? 0 : Math.round((part / whole) * 100));
+  return (
+    <Section title={d.title}>
+      {counts.tickets === 0 ? (
+        <p className="text-muted">{d.noTickets}</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 rounded-xl bg-night p-5 text-white">
+            <p className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-sm text-white/70">{d.checkedIn}</span>
+              <span className="font-display text-sm font-bold text-mint tabular-nums">
+                {d.percent.replace("{value}", String(percent(counts.checked_in, counts.tickets)))}
+              </span>
+            </p>
+            <p className="font-display text-3xl font-bold tabular-nums">
+              {d.ofTickets.replace("{count}", counts.checked_in.toLocaleString(lang)).replace("{total}", counts.tickets.toLocaleString(lang))}
+            </p>
+            <Bar value={percent(counts.checked_in, counts.tickets)} dark />
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {counts.ticket_types.filter((type) => type.tickets > 0).map((type) => (
+              <li key={type.id} className="flex flex-col gap-2 rounded-xl bg-surface-2 p-4">
+                <p className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium">{type.name}</span>
+                  <span className="text-sm text-muted tabular-nums">
+                    {d.ofTickets.replace("{count}", type.checked_in.toLocaleString(lang)).replace("{total}", type.tickets.toLocaleString(lang))}
+                  </span>
+                </p>
+                <Bar value={percent(type.checked_in, type.tickets)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        <h3 className="font-display font-bold">{d.entrances}</h3>
+        {entrances.length === 0 ? (
+          <p className="text-muted">{d.noEntrances}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {entrances.map((entrance) => (
+              <li key={entrance.id} className="flex flex-col gap-2 py-3 first:pt-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <span className="font-medium">{entrance.name}</span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {entrance.ticket_type_ids.length === 0 ? (
+                      <Badge>{d.allTickets}</Badge>
+                    ) : (
+                      entrance.ticket_type_ids.map((id) => <Badge key={id}>{names.get(id)}</Badge>)
+                    )}
+                  </span>
+                  <span className="ml-auto text-sm text-muted tabular-nums">
+                    {d.inHere.replace("{count}", (inAt.get(entrance.id) ?? 0).toLocaleString(lang))}
+                  </span>
+                </div>
+                {manage && (
+                  <Disclosure label={t.dashboard.edit}>
+                    <div className="flex max-w-xl flex-col gap-4">
+                      <EntranceForm
+                        t={t}
+                        lang={lang}
+                        organisation={ids.organisation}
+                        event={ids.event}
+                        ticketTypes={ticketTypes}
+                        entrance={entrance}
+                      />
+                      <ActionButton
+                        action={deleteEntrance}
+                        fields={{ ...ids, entrance: entrance.id }}
+                        label={t.dashboard.delete}
+                        confirm={d.confirmDelete}
+                        danger
+                      />
+                    </div>
+                  </Disclosure>
+                )}
+              </li>
+            ))}
+            {inAt.has("") && (
+              <li className="flex items-center gap-3 py-3 text-muted">
+                <span>{d.noEntrance}</span>
+                <span className="ml-auto text-sm tabular-nums">{d.inHere.replace("{count}", inAt.get("")!.toLocaleString(lang))}</span>
+              </li>
+            )}
+          </ul>
+        )}
+        {manage && (
+          <Disclosure label={d.add}>
+            <div className="max-w-xl">
+              <EntranceForm t={t} lang={lang} organisation={ids.organisation} event={ids.event} ticketTypes={ticketTypes} />
+            </div>
+          </Disclosure>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** A filled share of a track, in percent; it fills from the left as the page opens. */
+function Bar({ value, dark }: { value: number; dark?: boolean }) {
+  return (
+    <div className={`h-2 overflow-hidden rounded-full ${dark ? "bg-white/15" : "bg-line"}`} aria-hidden="true">
+      <div className={`h-full origin-left animate-fill rounded-full ${dark ? "bg-mint" : "bg-primary"}`} style={{ width: `${value}%` }} />
+    </div>
   );
 }

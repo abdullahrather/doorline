@@ -71,6 +71,7 @@
   --animate-float: float 6s ease-in-out infinite;
   --animate-scan: scan 2.8s ease-in-out infinite;
   --animate-reveal: reveal 700ms var(--ease-out-soft) both;
+  --animate-fill: fill 900ms var(--ease-out-soft) both;
 
   @keyframes enter {
     from {
@@ -93,6 +94,11 @@
     from {
       opacity: 0;
       transform: translateY(28px) rotate(-4deg) scale(0.94);
+    }
+  }
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
     }
   }
   @keyframes scan {

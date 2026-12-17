@@ -15,6 +15,7 @@ import {
   refundOrder,
   removeMember,
   renameOrganisation,
+  saveEntrance,
   saveEvent,
   saveTicketType,
   saveVenue,
@@ -612,6 +613,55 @@ export function PromoCodeForm({
       <Message state={state} />
       {state.done && <Done>{t.dashboard.saved}</Done>}
       <Submit pending={pending}>{p.add}</Submit>
+    </form>
+  );
+}
+
+export function EntranceForm({
+  t,
+  lang,
+  organisation,
+  event,
+  ticketTypes,
+  entrance,
+}: Common & {
+  organisation: string;
+  event: string;
+  ticketTypes: Option[];
+  /** The entrance to change. */
+  entrance?: { id: string; name: string; ticket_type_ids: string[] };
+}) {
+  const [state, action, pending] = useActionState(saveEntrance, {});
+  const d = t.dashboard.door;
+  const form = entrance ? `entrance-${entrance.id}` : "new-entrance";
+  const ticked = state.values ? state.values.ticket_types.split(",").filter(Boolean) : (entrance?.ticket_type_ids ?? []);
+  const error = state.fields?.ticket_types;
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation, event, ...(entrance ? { entrance: entrance.id } : {}) }} />
+      <Field form={form} name="name" label={d.name} state={state} initial={entrance?.name} maxLength={80} />
+      <fieldset className="flex flex-col gap-2" aria-describedby={`${form}-admits-hint`}>
+        <legend className="mb-1.5 text-sm font-medium">{d.admits}</legend>
+        {/* Drawn afresh when the ticked types to keep change, as React resets a form after its action. */}
+        <div key={ticked.join(",")} className="flex flex-wrap gap-2">
+          {ticketTypes.map((type) => (
+            <label
+              key={type.value}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm transition-colors select-none hover:border-primary/60 has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary motion-reduce:transition-none"
+            >
+              <input type="checkbox" name="ticket_type" value={type.value} defaultChecked={ticked.includes(type.value)} className="size-4 accent-primary" />
+              {type.label}
+            </label>
+          ))}
+        </div>
+        <p id={`${form}-admits-hint`} className="text-sm text-muted">
+          {d.admitsHint}
+        </p>
+        {error && <p className="text-sm text-danger">{error}</p>}
+      </fieldset>
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{entrance ? d.save : d.add}</Submit>
     </form>
   );
 }

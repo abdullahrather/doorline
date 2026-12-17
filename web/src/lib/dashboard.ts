@@ -15,6 +15,8 @@ export type TicketType = components["schemas"]["TicketType"];
 export type Role = components["schemas"]["Role"];
 export type EventOrder = components["schemas"]["EventOrder"];
 export type PromoCode = components["schemas"]["PromoCode"];
+export type Entrance = components["schemas"]["Entrance"];
+export type CheckInCounts = components["schemas"]["CheckInCounts"];
 
 // What the dashboard pages read. Each call happens once per request, however many parts of the
 // page ask. Without a session the visitor signs in first and comes back here.
@@ -129,6 +131,32 @@ export const promoCodes = cache(async (lang: Locale, organisationId: string, eve
     lang,
     back,
     await api.GET("/organisations/{organisationId}/events/{eventId}/promo-codes", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
+/** The event's entrances, oldest first, with the ticket types each admits. */
+export const entrances = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/entrances", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
+/** How many valid tickets are checked in, per ticket type and per entrance. */
+export const checkInCounts = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/door/counts", {
       headers: await headers(lang, back),
       params: { path: { organisationId, eventId } },
     }),

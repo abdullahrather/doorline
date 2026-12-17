@@ -11,6 +11,7 @@ import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
 import EventLoading from "./loading";
 import { TicketPicker, type PickerTicket } from "./ticket-picker";
+import { WaitingRoom } from "./waiting-room";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/events/[slug]">): Promise<Metadata> {
   const lang = await localeOf(params);
@@ -130,7 +131,11 @@ function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: Publi
   return (
     <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
       <h2 className="font-display text-xl font-bold tracking-tight">{t.checkout.choose}</h2>
-      <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+      {event.waiting_room && event.ticket_types.some((ticket) => ticket.sales_status === "on_sale") ? (
+        <WaitingRoom t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+      ) : (
+        <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+      )}
       {tax.ratePpm > 0 && (
         <p className="text-xs text-muted">{(tax.included ? t.tax.included : t.tax.added).replace("{tax}", tax.label)}</p>
       )}

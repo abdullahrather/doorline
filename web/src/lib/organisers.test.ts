@@ -154,6 +154,16 @@ describe("saveEvent", () => {
     expect((await saveEvent({}, form({ ...eventForm, tax_rate: "60" }))).fields).toEqual({ tax_rate: "From 0 to 50, with at most 4 decimals." });
   });
 
+  it("sends the waiting room's rate; empty is none, and one it can't read is refused", async () => {
+    apiAnswers(200, event);
+    await saveEvent({}, form({ ...eventForm, event: eventId, admit_per_minute: " 500 " }));
+    await saveEvent({}, form({ ...eventForm, event: eventId, admit_per_minute: "" }));
+    expect(calls.map((c) => (c.body as { admit_per_minute?: number }).admit_per_minute)).toEqual([500, undefined]);
+    const state = await saveEvent({}, form({ ...eventForm, admit_per_minute: "lots" }));
+    expect(state.fields).toEqual({ admit_per_minute: "From 1 to 100,000 a minute, or empty for no waiting room." });
+    expect(calls).toHaveLength(2);
+  });
+
   it("asks for the time zone before it can read the times", async () => {
     apiAnswers(201, event);
     const state = await saveEvent({}, form({ ...eventForm, time_zone: "" }));

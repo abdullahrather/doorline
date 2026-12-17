@@ -20,8 +20,13 @@ func newRoom(t *testing.T) (*Room, *time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The next database along, since go test runs the httpapi tests, which empty theirs, at the same time.
-	opts.DB = (opts.DB + 1) % 16
+	// A database next to it, since go test runs the httpapi tests, which empty theirs, at the same
+	// time; never database 0, which the server itself uses.
+	if opts.DB == 15 {
+		opts.DB = 14
+	} else {
+		opts.DB++
+	}
 	rdb := redis.NewClient(opts)
 	t.Cleanup(func() { _ = rdb.Close() })
 	if err := rdb.FlushDB(t.Context()).Err(); err != nil {

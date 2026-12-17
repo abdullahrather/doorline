@@ -148,6 +148,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                 time_zone: event.time_zone,
                 currency: event.currency,
                 tax_rate: fromPpm(event.tax_rate_ppm),
+                admit_per_minute: event.admit_per_minute ? String(event.admit_per_minute) : "",
               }}
               venues={venues.map((v) => ({ value: v.id, label: `${v.name}, ${v.city}` }))}
               timeZones={timeZoneOptions(event.time_zone)}

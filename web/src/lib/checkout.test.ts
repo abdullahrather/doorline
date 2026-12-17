@@ -86,6 +86,13 @@ describe("placeOrder", () => {
     });
   });
 
+  it("sends the waiting room's token, and says when the buyer's turn has run out", async () => {
+    apiAnswers(403, { code: "waiting_room", message: "Join the waiting room first." });
+    const state = await placeOrder({}, form({ ...buyer, lang: "en", queue_token: "tok", [`quantity.${standing}`]: "1" }));
+    expect(sent[0].body).toMatchObject({ queue_token: "tok" });
+    expect(state).toMatchObject({ error: "Your turn has run out. Join the queue again.", queueOver: true });
+  });
+
   it("says when the event is gone or the buyer orders too often", async () => {
     apiAnswers(404, { code: "not_found", message: "Not found." });
     expect((await placeOrder({}, form({ ...buyer, lang: "en", [`quantity.${standing}`]: "1" }))).error).toBe(

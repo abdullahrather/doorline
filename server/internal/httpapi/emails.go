@@ -135,3 +135,27 @@ func formatWhen(at time.Time, timeZone string, de bool) string {
 	}
 	return at.Format("Monday 2 January 2006, 15:04 MST")
 }
+
+// organiserRefundEmail tells a buyer that the organiser sent amount of their payment back. When
+// that was the rest of it, the tickets are cancelled.
+func organiserRefundEmail(r db.GetOrderForReceiptRow, amount int64) mail.Message {
+	o, de := r.Order, r.Order.Locale == "de"
+	refunded, number := formatMoney(amount, o.Currency, de), orderNumber(o)
+	whole := o.RefundedMinor == o.TotalMinor
+	if de {
+		after := "Ihre Tickets bleiben gültig."
+		if whole {
+			after = "Damit ist die ganze Zahlung zurückerstattet und Ihre Tickets sind storniert."
+		}
+		return mail.Message{To: o.Email, Subject: fmt.Sprintf("Erstattung für %s", r.EventName), Body: fmt.Sprintf(
+			"Hallo %s,\n\nder Veranstalter hat Ihnen %s für Ihre Bestellung %s für %s erstattet. %s Je nach Bank ist das Geld in einigen Tagen auf Ihrem Konto.\n\nDoorline",
+			o.Name, refunded, number, r.EventName, after)}
+	}
+	after := "Your tickets stay valid."
+	if whole {
+		after = "That is all of your payment, so your tickets are cancelled."
+	}
+	return mail.Message{To: o.Email, Subject: fmt.Sprintf("Refund for %s", r.EventName), Body: fmt.Sprintf(
+		"Hi %s,\n\nthe organiser refunded %s of your order %s for %s. %s Depending on your bank, the money is back in your account within a few days.\n\nDoorline",
+		o.Name, refunded, number, r.EventName, after)}
+}

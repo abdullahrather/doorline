@@ -42,7 +42,7 @@ SELECT * FROM orders WHERE payment_intent_id = $1 FOR UPDATE;
 UPDATE orders SET status = 'confirmed', confirmed_at = now() WHERE id = $1;
 
 -- name: MarkOrderRefunded :exec
-UPDATE orders SET status = 'refunded' WHERE id = $1;
+UPDATE orders SET status = 'refunded', refunded_minor = total_minor WHERE id = $1;
 
 -- name: TakenTicketsBesides :many
 -- TakenTickets without one order, to see whether that order's tickets are still free.
@@ -66,3 +66,28 @@ FROM orders
 JOIN events ON events.id = orders.event_id
 JOIN venues ON venues.id = events.venue_id
 WHERE orders.id = $1;
+
+-- name: ListEventOrders :many
+-- An event's confirmed and refunded orders, newest first.
+SELECT * FROM orders
+WHERE event_id = $1 AND status IN ('confirmed', 'refunded')
+ORDER BY created_at DESC
+LIMIT 500;
+
+-- name: ListEventOrderItems :many
+SELECT order_items.order_id, order_items.ticket_type_id, ticket_types.name, order_items.quantity, order_items.price_minor
+FROM order_items
+JOIN orders ON orders.id = order_items.order_id
+JOIN ticket_types ON ticket_types.id = order_items.ticket_type_id
+WHERE orders.event_id = $1 AND orders.status IN ('confirmed', 'refunded')
+ORDER BY ticket_types.id;
+
+-- name: LockEventOrder :one
+SELECT * FROM orders WHERE id = $1 AND event_id = $2 FOR UPDATE;
+
+-- name: AddRefund :one
+-- Adds a refund to an order; the last of its money going back makes it refunded.
+UPDATE orders SET refunded_minor = refunded_minor + sqlc.arg(amount_minor)::bigint,
+    status = CASE WHEN refunded_minor + sqlc.arg(amount_minor)::bigint = total_minor THEN 'refunded' ELSE status END
+WHERE id = sqlc.arg(id)
+RETURNING *;

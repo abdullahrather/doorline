@@ -67,6 +67,7 @@ type Order struct {
 	CreatedAt        time.Time
 	PaymentIntentID  *string
 	ReceiptTokenHash []byte
+	RefundedMinor    int64
 }
 
 type OrderItem struct {

@@ -54,11 +54,11 @@ func TestStartAsksForTheAmountOnceAnOrder(t *testing.T) {
 
 func TestRefundIsAskedForOnce(t *testing.T) {
 	s, got := fakeStripe(t, `{"id": "re_1", "object": "refund"}`)
-	if err := s.Refund(context.Background(), "pi_123"); err != nil {
+	if err := s.Refund(context.Background(), "pi_123", 1500, "refund-key"); err != nil {
 		t.Fatal(err)
 	}
 	r := (*got)[0]
-	if r.path != "POST /v1/refunds" || r.form.Get("payment_intent") != "pi_123" || r.idempotency != "refund-pi_123" {
+	if r.path != "POST /v1/refunds" || r.form.Get("payment_intent") != "pi_123" || r.form.Get("amount") != "1500" || r.idempotency != "refund-key" {
 		t.Fatalf("request = %+v", r)
 	}
 }

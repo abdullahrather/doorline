@@ -13,3 +13,4 @@ export const api = createClient<paths>({
 export const webURL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3000';
 
 export type User = components['schemas']['User'];
+export type MyTicket = components['schemas']['MyTicket'];

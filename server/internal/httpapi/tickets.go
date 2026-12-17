@@ -71,3 +71,21 @@ func (s *Server) ticketsPDF(ctx context.Context, r db.GetOrderForReceiptRow) ([]
 	}
 	return ticketpdf.Render(doc)
 }
+
+func (s *Server) ListMyTickets(ctx context.Context, _ ListMyTicketsRequestObject) (ListMyTicketsResponseObject, error) {
+	email := currentUser(ctx).Email
+	rows, err := s.queries().ListAccountTickets(ctx, &email)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MyTicket, 0, len(rows))
+	for _, r := range rows {
+		t := r.Ticket
+		m := MyTicket{Id: t.ID, Name: r.TicketTypeName, HolderName: r.Holder,
+			Code: tickets.Sign(r.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version)})}
+		m.Event.Slug, m.Event.Name, m.Event.StartsAt, m.Event.EndsAt, m.Event.TimeZone = r.EventSlug, r.EventName, r.EventStartsAt, r.EventEndsAt, r.EventTimeZone
+		m.Event.Venue.Name, m.Event.Venue.Address, m.Event.Venue.City = r.VenueName, r.VenueAddress, r.VenueCity
+		out = append(out, m)
+	}
+	return ListMyTickets200JSONResponse(out), nil
+}

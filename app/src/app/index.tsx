@@ -1,41 +1,116 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Link } from 'expo-router';
+import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deviceLocale, dictionary } from '@/i18n';
+import type { MyTicket } from '@/lib/api/client';
+import { formatWhen } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { useMyTickets } from '@/lib/tickets';
 import { colors, fonts } from '@/theme';
 
-export default function Account() {
-  const t = dictionary(deviceLocale());
+/** The signed-in person's tickets, soonest event first. They stay on the phone for use offline. */
+export default function MyTickets() {
+  const locale = deviceLocale();
+  const t = dictionary(locale);
   const { user, signOut } = useSession();
+  const { tickets, savedAt, offline, refreshing, refresh } = useMyTickets();
+  const time = savedAt ? new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(savedAt)) : '';
+
   return (
-    <View style={styles.container}>
-      <View style={styles.brand}>
-        <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text style={styles.title}>Doorline</Text>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <View style={styles.header}>
+        <View style={styles.brand}>
+          <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+          <Text style={styles.title}>{t.tickets.title}</Text>
+        </View>
+        <Pressable accessibilityRole="button" onPress={signOut} hitSlop={8}>
+          <Text style={styles.signOut}>{t.account.signOut}</Text>
+        </Pressable>
       </View>
-      <Text style={styles.tagline}>{t.tagline}</Text>
-      <View style={styles.account}>
-        <Text style={styles.label}>{t.account.signedInAs}</Text>
-        <Text style={styles.name}>{user?.name}</Text>
-        <Text style={styles.email}>{user?.email}</Text>
-      </View>
-      <Pressable accessibilityRole="button" onPress={signOut} style={styles.button}>
-        <Text style={styles.buttonText}>{t.account.signOut}</Text>
+      {offline && tickets && (
+        <View style={styles.offline} accessibilityRole="alert">
+          <Text style={styles.offlineText}>{t.tickets.offline.replace('{time}', time)}</Text>
+        </View>
+      )}
+      <FlatList
+        data={tickets ?? []}
+        keyExtractor={(ticket) => ticket.id}
+        contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
+        renderItem={({ item, index }) => (
+          <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
+            <Row ticket={item} label={t.tickets.open} locale={locale} />
+          </Animated.View>
+        )}
+        ListEmptyComponent={
+          tickets === undefined ? (
+            <Text style={styles.note}>{t.tickets.loading}</Text>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{t.tickets.emptyTitle}</Text>
+              <Text style={styles.note}>{t.tickets.empty.replace('{email}', user?.email ?? '')}</Text>
+            </View>
+          )
+        }
+      />
+    </SafeAreaView>
+  );
+}
+
+function Row({ ticket, label, locale }: { ticket: MyTicket; label: string; locale: 'en' | 'de' }) {
+  return (
+    <Link href={{ pathname: '/tickets/[id]', params: { id: ticket.id } }} asChild>
+      <Pressable accessibilityHint={label} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+        <View style={styles.stub}>
+          <Text style={styles.stubText}>{ticket.name.slice(0, 1).toUpperCase()}</Text>
+        </View>
+        <View style={styles.rowText}>
+          <Text style={styles.event} numberOfLines={1}>
+            {ticket.event.name}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {ticket.name} · {formatWhen(ticket.event.starts_at, ticket.event.time_zone, locale)}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {ticket.event.venue.name}, {ticket.event.venue.city}
+          </Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
       </Pressable>
-    </View>
+    </Link>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logo: { width: 48, height: 48 },
-  title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },
-  tagline: { fontFamily: fonts.text, fontSize: 18, color: colors.muted },
-  account: { marginTop: 32, gap: 2 },
-  label: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
-  name: { fontFamily: fonts.textMedium, fontSize: 18, color: colors.text },
-  email: { fontFamily: fonts.text, fontSize: 16, color: colors.muted },
-  button: { marginTop: 24, alignSelf: 'flex-start', paddingVertical: 8 },
-  buttonText: { fontFamily: fonts.textMedium, fontSize: 16, color: colors.primary, textDecorationLine: 'underline' },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logo: { width: 32, height: 32 },
+  title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, letterSpacing: -0.4 },
+  signOut: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary },
+  offline: { marginHorizontal: 20, marginBottom: 4, borderRadius: 12, backgroundColor: '#FEF3C7', padding: 12 },
+  offlineText: { fontFamily: fonts.text, fontSize: 14, color: '#78350F' },
+  list: { padding: 20, gap: 12, flexGrow: 1 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.background,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 14,
+  },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  stub: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.night, alignItems: 'center', justifyContent: 'center' },
+  stubText: { fontFamily: fonts.display, fontSize: 20, color: colors.mint },
+  rowText: { flex: 1, gap: 2 },
+  event: { fontFamily: fonts.display, fontSize: 17, color: colors.text },
+  meta: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
+  chevron: { fontFamily: fonts.text, fontSize: 28, color: colors.muted },
+  empty: { flex: 1, justifyContent: 'center', gap: 8, paddingBottom: 80 },
+  emptyTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
+  note: { fontFamily: fonts.text, fontSize: 15, color: colors.muted, lineHeight: 22 },
 });

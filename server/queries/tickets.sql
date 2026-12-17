@@ -45,3 +45,19 @@ JOIN events ON events.id = tickets.event_id
 JOIN venues ON venues.id = events.venue_id
 JOIN orders ON orders.id = tickets.order_id
 WHERE tickets.id = $1;
+
+-- name: ListAccountTickets :many
+-- The valid tickets held under an email address for events that haven't ended: those sent to it,
+-- and those it bought and hasn't sent on.
+SELECT sqlc.embed(tickets), ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
+    events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at, events.ends_at AS event_ends_at,
+    events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+FROM tickets
+JOIN orders ON orders.id = tickets.order_id
+JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
+JOIN events ON events.id = tickets.event_id
+JOIN venues ON venues.id = events.venue_id
+WHERE tickets.status = 'valid' AND events.ends_at > now()
+    AND (tickets.holder_email = sqlc.arg(email) OR (tickets.holder_email IS NULL AND orders.email = sqlc.arg(email)))
+ORDER BY events.starts_at, tickets.ticket_type_id, tickets.id;

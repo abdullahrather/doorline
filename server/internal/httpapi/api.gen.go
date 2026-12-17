@@ -377,6 +377,29 @@ type Members struct {
 	Members     []Member            `json:"members"`
 }
 
+// MyTicket defines model for MyTicket.
+type MyTicket struct {
+	// Code As in `Ticket`.
+	Code  string `json:"code"`
+	Event struct {
+		EndsAt   time.Time `json:"ends_at"`
+		Name     string    `json:"name"`
+		Slug     string    `json:"slug"`
+		StartsAt time.Time `json:"starts_at"`
+		TimeZone string    `json:"time_zone"`
+		Venue    struct {
+			Address string `json:"address"`
+			City    string `json:"city"`
+			Name    string `json:"name"`
+		} `json:"venue"`
+	} `json:"event"`
+	HolderName string             `json:"holder_name"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Name The ticket type's name.
+	Name string `json:"name"`
+}
+
 // Order defines model for Order.
 type Order struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -844,6 +867,9 @@ type ServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListMyTickets The signed-in person's tickets for events that haven't ended
+	// (GET /me/tickets)
+	ListMyTickets(w http.ResponseWriter, r *http.Request)
 	// ListOrganisations The organisations the signed-in person belongs to
 	// (GET /organisations)
 	ListOrganisations(w http.ResponseWriter, r *http.Request)
@@ -1091,6 +1117,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyTickets operation middleware
+func (siw *ServerInterfaceWrapper) ListMyTickets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyTickets(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2301,6 +2341,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/forgot-password", wrapper.ForgotPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/reset-password", wrapper.ResetPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/tickets", wrapper.ListMyTickets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations", wrapper.ListOrganisations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations", wrapper.CreateOrganisation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}", wrapper.GetOrganisation)
@@ -2777,6 +2818,41 @@ func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
 
 func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyTicketsRequestObject struct {
+}
+
+type ListMyTicketsResponseObject interface {
+	VisitListMyTicketsResponse(w http.ResponseWriter) error
+}
+
+type ListMyTickets200JSONResponse []MyTicket
+
+func (response ListMyTickets200JSONResponse) VisitListMyTicketsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyTickets401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyTickets401JSONResponse) VisitListMyTicketsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
@@ -5094,6 +5170,9 @@ type StrictServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListMyTickets The signed-in person's tickets for events that haven't ended
+	// (GET /me/tickets)
+	ListMyTickets(ctx context.Context, request ListMyTicketsRequestObject) (ListMyTicketsResponseObject, error)
 	// ListOrganisations The organisations the signed-in person belongs to
 	// (GET /organisations)
 	ListOrganisations(ctx context.Context, request ListOrganisationsRequestObject) (ListOrganisationsResponseObject, error)
@@ -5525,6 +5604,30 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyTickets operation middleware
+func (sh *strictHandler) ListMyTickets(w http.ResponseWriter, r *http.Request) {
+	var request ListMyTicketsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyTickets(ctx, request.(ListMyTicketsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyTickets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyTicketsResponseObject); ok {
+		if err := validResponse.VisitListMyTicketsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

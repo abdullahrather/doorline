@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 
 import { api, type User } from './api/client';
+import { clearSaved, loadSaved, save, savedGeneration } from './saved';
 
 /** Where the API session token is kept: the Keychain on iOS, the Keystore on Android. */
 export const TOKEN_KEY = 'doorline.session';
@@ -13,6 +14,8 @@ export type SignInProblem = 'invalid_credentials' | 'email_not_verified' | 'rate
 type Session = {
   /** undefined while the stored session is being checked, null when signed out. */
   user: User | null | undefined;
+  /** The API session token while signed in. */
+  token: string | null;
   signIn(email: string, password: string): Promise<SignInProblem | null>;
   signOut(): Promise<void>;
 };
@@ -32,15 +35,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (async () => {
       const stored = await SecureStore.getItemAsync(TOKEN_KEY);
       if (!stored) return setUser(null);
+      const asOf = savedGeneration();
       try {
         const { data, response } = await api.GET('/me', { headers: bearer(stored) });
         if (data) {
           setToken(stored);
+          await save({ user: data }, asOf);
           return setUser(data);
         }
-        if (response.status === 401) await SecureStore.deleteItemAsync(TOKEN_KEY);
+        if (response.status === 401) {
+          await SecureStore.deleteItemAsync(TOKEN_KEY);
+          await clearSaved();
+        }
       } catch {
-        // Offline: sign in again once there's a connection.
+        // Offline: the person saved last time stays signed in, so their tickets still open.
+        const { user: saved } = await loadSaved();
+        if (saved) {
+          setToken(stored);
+          return setUser(saved);
+        }
       }
       setUser(null);
     })();
@@ -53,6 +66,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       if (data) {
         await SecureStore.setItemAsync(TOKEN_KEY, data.token);
+        // Whatever an earlier account saved goes first.
+        await clearSaved();
+        await save({ user: data.user });
         setToken(data.token);
         setUser(data.user);
         return null;
@@ -72,11 +88,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await api.POST('/auth/logout', { headers: bearer(token) }).catch(() => undefined);
     }
     await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await clearSaved();
     setToken(null);
     setUser(null);
   }
 
-  return <SessionContext value={{ user, signIn, signOut }}>{children}</SessionContext>;
+  return <SessionContext value={{ user, token, signIn, signOut }}>{children}</SessionContext>;
 }
 
 export function useSession(): Session {

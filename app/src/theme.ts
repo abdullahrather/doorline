@@ -8,6 +8,9 @@ export const colors = {
   primary: '#15803D',
   onPrimary: '#FFFFFF',
   danger: '#B91C1C',
+  night: '#0B1220',
+  mint: '#34D399',
+  surface: '#F6F7F9',
 };
 
 export const fonts = {

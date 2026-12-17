@@ -179,6 +179,24 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /me/tickets:
+    get:
+      tags: [Accounts]
+      operationId: listMyTickets
+      summary: The signed-in person's tickets for events that haven't ended
+      description: >-
+        Tickets are linked by email: those sent to the account's address, and those its address
+        bought and hasn't sent on. Soonest event first; for the app, which keeps them for use offline.
+      responses:
+        '200':
+          description: The tickets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MyTicket' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
   /organisations:
     get:
       tags: [Organisations]
@@ -1356,6 +1374,31 @@ components:
         email: { type: string }
         name: { type: string }
         locale: { $ref: '#/components/schemas/Locale' }
+
+    MyTicket:
+      type: object
+      required: [id, name, code, holder_name, event]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "The ticket type's name." }
+        code: { type: string, description: 'As in `Ticket`.' }
+        holder_name: { type: string }
+        event:
+          type: object
+          required: [slug, name, starts_at, ends_at, time_zone, venue]
+          properties:
+            slug: { type: string }
+            name: { type: string }
+            starts_at: { type: string, format: date-time }
+            ends_at: { type: string, format: date-time }
+            time_zone: { type: string }
+            venue:
+              type: object
+              required: [name, address, city]
+              properties:
+                name: { type: string }
+                address: { type: string }
+                city: { type: string }
 
     HeldTicket:
       type: object

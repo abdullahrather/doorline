@@ -23,7 +23,9 @@ class Redirect extends Error {
 
 const {
   acceptInvitation,
+  createPromoCode,
   deleteTicketType,
+  endPromoCode,
   deleteVenue,
   inviteMember,
   publishEvent,
@@ -318,5 +320,43 @@ describe("refundOrder", () => {
     expect((await refundOrder({}, refund("1"))).error).toBe("There is nothing left to refund on this order.");
     apiAnswers(503, { code: "payments_unavailable", message: "No payments." });
     expect((await refundOrder({}, refund("1"))).error).toBe("This server takes no payments, so it can't refund either.");
+  });
+});
+
+describe("createPromoCode", () => {
+  const code = (fields: Record<string, string>) =>
+    form({ lang: "en", organisation: org, event: eventId, currency: "EUR", time_zone: "Europe/Berlin", code: "summer-20", max_uses: "", ends_at: "", ...fields });
+
+  it("sends a percentage, or an amount in minor units, with the end in the venue's time", async () => {
+    apiAnswers(201, { id: "x" });
+    expect(await createPromoCode({}, code({ kind: "percent", value: "20", max_uses: "50" }))).toEqual({ done: true });
+    expect(await createPromoCode({}, code({ kind: "amount", value: "7,50", ends_at: "2027-05-01T18:00" }))).toEqual({ done: true });
+    expect(calls.map((c) => c.body)).toEqual([
+      { code: "summer-20", percent_off: 20, max_uses: 50 },
+      { code: "summer-20", amount_off_minor: 750, ends_at: "2027-05-01T16:00:00.000Z" },
+    ]);
+    expect(calls[0].path).toBe(`/organisations/${org}/events/${eventId}/promo-codes`);
+  });
+
+  it("refuses values that aren't numbers before asking", async () => {
+    apiAnswers(201, {});
+    const state = await createPromoCode({}, code({ kind: "percent", value: "20%", max_uses: "many" }));
+    expect(state.fields).toEqual({ value: "From 1 to 100.", max_uses: "From 1 to 1,000,000." });
+    expect((await createPromoCode({}, code({ kind: "amount", value: "0" }))).fields).toEqual({ value: "Enter an amount above 0." });
+    expect(calls).toEqual([]);
+  });
+
+  it("puts the API's reasons next to the fields the form shows", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { code: "taken", percent_off: "out_of_range" } });
+    const state = await createPromoCode({}, code({ kind: "percent", value: "120" }));
+    expect(state.fields).toEqual({ code: "The event has this code already.", value: "From 1 to 100." });
+  });
+});
+
+describe("endPromoCode", () => {
+  it("ends the code and shows the change", async () => {
+    apiAnswers(200, { id: "x" });
+    expect(await endPromoCode({}, form({ lang: "en", organisation: org, event: eventId, promo_code: "abc" }))).toEqual({ done: true });
+    expect(calls[0]).toMatchObject({ method: "POST", path: `/organisations/${org}/events/${eventId}/promo-codes/abc/end` });
   });
 });

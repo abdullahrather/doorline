@@ -15,7 +15,7 @@ const quantityPrefix = "quantity.";
 export async function placeOrder(_: FormState, form: FormData): Promise<FormState> {
   const lang = localeOf(form);
   const t = getDictionary(lang);
-  const values = { name: text(form, "name"), email: text(form, "email") };
+  const values = { name: text(form, "name"), email: text(form, "email"), promo_code: text(form, "promo_code") };
   const items = [...form.keys()]
     .filter((key) => key.startsWith(quantityPrefix))
     .map((key) => ({ ticket_type_id: key.slice(quantityPrefix.length), quantity: Number(text(form, key)) }))
@@ -25,7 +25,7 @@ export async function placeOrder(_: FormState, form: FormData): Promise<FormStat
   const result = await reach(() =>
     api.POST("/public/events/{slug}/orders", {
       params: { path: { slug: text(form, "slug") } },
-      body: { ...values, locale: lang, items },
+      body: { name: values.name, email: values.email, promo_code: values.promo_code.trim() || undefined, locale: lang, items },
     }),
   );
   if (!result) return { error: t.errors.generic, values };
@@ -36,7 +36,7 @@ export async function placeOrder(_: FormState, form: FormData): Promise<FormStat
   if (response.status === 422 && error?.fields) {
     const reasons: Record<string, string> = { ...t.reasons, ...t.checkout.reasons };
     const fields = Object.fromEntries(
-      Object.entries(error.fields).map(([field, reason]) => [field, reasons[reason] ?? t.reasons.invalid]),
+      Object.entries(error.fields).map(([field, reason]) => [field, reasons[`${field}.${reason}`] ?? reasons[reason] ?? t.reasons.invalid]),
     );
     if (fields.items) return { error: t.checkout.chooseTickets, fields, values };
     return { fields, values };

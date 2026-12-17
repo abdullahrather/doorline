@@ -9,7 +9,7 @@ export default async function ResetPasswordPage({ params, searchParams }: PagePr
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.reset.title} intro={t.reset.intro}>
+    <FormPage lang={lang} title={t.reset.title} intro={t.reset.intro}>
       <Suspense>
         <WithToken t={t} lang={lang} searchParams={searchParams} />
       </Suspense>

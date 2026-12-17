@@ -77,6 +77,7 @@ const de: Dictionary = {
     signedInAs: "Angemeldet als",
     signOut: "Abmelden",
     dashboard: "Ihre Organisationen",
+    menu: "Kontomenü",
   },
   dashboard: {
     title: "Ihre Organisationen",

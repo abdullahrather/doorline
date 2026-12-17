@@ -9,7 +9,7 @@ export default async function SignInPage({ params, searchParams }: PageProps<"/[
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.signIn.title}>
+    <FormPage lang={lang} title={t.signIn.title}>
       <Suspense>
         <WithNext t={t} lang={lang} searchParams={searchParams} />
       </Suspense>

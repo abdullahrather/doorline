@@ -75,6 +75,7 @@ const en = {
     signedInAs: "Signed in as",
     signOut: "Sign out",
     dashboard: "Your organisations",
+    menu: "Account menu",
   },
   dashboard: {
     title: "Your organisations",

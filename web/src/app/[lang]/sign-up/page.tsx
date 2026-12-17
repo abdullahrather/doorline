@@ -7,7 +7,7 @@ export default async function SignUpPage({ params }: PageProps<"/[lang]/sign-up"
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <FormPage title={t.signUp.title}>
+    <FormPage lang={lang} title={t.signUp.title}>
       <SignUpForm t={t} lang={lang} />
     </FormPage>
   );

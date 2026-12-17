@@ -47,6 +47,7 @@ const en = {
     "percent_off.out_of_range": "From 1 to 100.",
     "amount_off_minor.out_of_range": "Enter an amount above 0.",
     "max_uses.out_of_range": "From 1 to 1,000,000.",
+    "tax_rate_ppm.out_of_range": "From 0 to 50, with at most 4 decimals.",
     "amount_minor.out_of_range": "Enter an amount above 0, up to what is left.",
   },
   errors: {
@@ -98,6 +99,13 @@ const en = {
     status: { on_sale: "On sale", not_started: "On sale from {date}", sold_out: "Sold out", ended: "Sales ended" },
     salesEnd: "Sales end {date}",
     shareAlt: "{name}, {date}, {venue}",
+  },
+  tax: {
+    names: { vat: "VAT", gst: "GST", sales: "Sales tax", tax: "Tax" },
+    included: "Prices include {tax}.",
+    added: "{tax} is added at checkout.",
+    includes: "Includes {tax}",
+    line: "{name} ({rate})",
   },
   checkout: {
     choose: "Choose your tickets",
@@ -188,6 +196,7 @@ const en = {
       ends_at: "Ends",
       time_zone: "Time zone",
       currency: "Currency",
+      tax_rate: "Tax rate",
       price: "Price",
       quantity: "How many to sell",
       max_per_order: "Most per order",
@@ -199,6 +208,7 @@ const en = {
       country: "Two-letter code, such as DE or GB.",
       times: "As the clocks at the venue show them.",
       currency: "Every ticket type is priced in it.",
+      taxRate: "In percent, such as 7 or 19; 0 for none. In the US and Canada it is added at checkout, elsewhere ticket prices include it.",
       price: "In {currency}. 0 makes the tickets free.",
       salesStart: "Empty: on sale as soon as the event is published.",
       salesEnd: "Empty: on sale until the event ends.",

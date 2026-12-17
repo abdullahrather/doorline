@@ -6,6 +6,7 @@ import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { formatPrice } from "@/lib/money";
 import { orderByToken, startPayment, type Order } from "@/lib/public";
+import { taxLabel } from "@/lib/tax";
 import { formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
@@ -207,6 +208,7 @@ function TicketStub({ event, when, name, quantity }: { event: string; when: stri
 
 function Summary({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order }) {
   const price = (minor: number) => formatPrice(minor, order.currency, lang);
+  const tax = taxLabel(t.tax, order.event.country, order.tax_rate_ppm, lang);
   return (
     <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
       <div className="flex flex-col gap-1">
@@ -232,12 +234,24 @@ function Summary({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order
           <span className="tabular-nums">−{price(order.discount_minor)}</span>
         </div>
       )}
+      {order.tax_rate_ppm > 0 && !order.tax_included && (
+        <div className="-mt-2 flex items-baseline justify-between gap-3 text-sm text-muted">
+          <span>{tax}</span>
+          <span className="tabular-nums">{price(order.tax_minor)}</span>
+        </div>
+      )}
       <div className="flex items-baseline justify-between border-t border-line pt-4">
         <span className="text-muted">{t.order.total}</span>
         <span className="font-display text-2xl font-bold tabular-nums">
           {order.total_minor === 0 ? t.home.free : price(order.total_minor)}
         </span>
       </div>
+      {order.tax_rate_ppm > 0 && order.tax_included && order.total_minor > 0 && (
+        <div className="-mt-2 flex items-baseline justify-between gap-3 text-xs text-muted">
+          <span>{t.tax.includes.replace("{tax}", tax)}</span>
+          <span className="tabular-nums">{price(order.tax_minor)}</span>
+        </div>
+      )}
       {order.refunded_minor > 0 && (
         <div className="-mt-2 flex items-baseline justify-between text-sm text-muted">
           <span>{t.order.refundedAmount}</span>

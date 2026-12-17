@@ -19,6 +19,13 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 - **Accounts**, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password on the website, and sign in and out in the app. The website keeps the session in an httpOnly cookie that only its server reads; the app keeps it in the phone's secure storage (Keychain or Keystore). Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
 - **Organisers and events**: organisations with owners, managers and door staff, invitations by email, venues, events with their own time zone and currency, ticket types with prices, quantities, per-order limits and sales windows, and draft or published events. Published events have a public endpoint for their page. People outside an organisation get 404 for everything in it, and the last owner can't leave or step down.
 - **Organiser dashboard** on the website, in English and German: create an organisation, invite members and change their roles, add venues, create events, add ticket types and publish. Times are typed as the clocks at the venue show them and prices in the event's currency; the website converts both for the API. Door staff see everything but change nothing. An invitation link survives signing in or creating an account first.
+- **Public pages and checkout**: a home page with upcoming events, event pages with share images, and buying tickets.
+  - Buyers pick tickets on the event page, which holds them for 10 minutes so nobody pays for a sold-out ticket. Two buyers can never both get the last ticket.
+  - They pay with Stripe's Payment Element (test mode), and the order is confirmed only by Stripe's signed webhook.
+  - The order page counts the hold down and reveals the tickets once the payment arrives.
+  - Promo codes take a percentage or an amount off. Tax is shown the way the venue's country expects: included in the prices, or added at checkout in the US and Canada.
+  - Receipts arrive by email in the buyer's language. A payment that arrives after its tickets were sold to someone else is refunded automatically.
+- **Orders for organisers**: each event's orders with tickets sold, revenue and refunds, partial or full refunds through Stripe with an email to the buyer, and promo codes with use limits and an end.
 
 ## How it is built
 

@@ -13,6 +13,7 @@ import { localeOf } from "../../locale";
 import { buttonClass, linkClass } from "../../styles";
 import OrderLoading from "./loading";
 import { Confirming, HoldTimer, PaymentForm } from "./pay";
+import { TicketPass } from "./ticket";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/orders/[token]">): Promise<Metadata> {
   const t = getDictionary(await localeOf(params));
@@ -46,7 +47,7 @@ async function OrderView({
   const { token } = await params;
   const order = await orderByToken(token);
   if (!order) notFound();
-  if (order.status === "confirmed") return <Confirmed t={t} lang={lang} order={order} />;
+  if (order.status === "confirmed") return <Confirmed t={t} lang={lang} order={order} token={token} />;
 
   const summary = <Summary t={t} lang={lang} order={order} />;
   if (order.status === "expired") {
@@ -157,9 +158,11 @@ function Ended({
   );
 }
 
-/** The order, confirmed: a ticket for each line flies in over the event's colours. */
-function Confirmed({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order }) {
+/** The order, confirmed: a pass for each ticket flies in over the event's colours. */
+function Confirmed({ t, lang, order, token }: { t: Dictionary; lang: Locale; order: Order; token: string }) {
   const when = formatWhen(order.event.starts_at, order.event.time_zone, lang);
+  const total = String(order.tickets.length);
+  const of = (template: string, i: number) => template.replace("{n}", String(i + 1)).replace("{total}", total);
   return (
     <>
       <section className="relative overflow-hidden text-white" style={{ background: posterBackground(order.event.slug) }}>
@@ -173,13 +176,38 @@ function Confirmed({ t, lang, order }: { t: Dictionary; lang: Locale; order: Ord
             <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">{t.order.confirmed.title}</h1>
             <p className="text-white/80">{t.order.confirmed.intro}</p>
           </div>
-          <ul className="flex flex-wrap justify-center gap-5">
-            {order.items.map((item, i) => (
-              <li key={item.ticket_type_id} className="animate-reveal" style={{ animationDelay: `${200 + i * 140}ms` }}>
-                <TicketStub event={order.event.name} when={when} name={item.name} quantity={item.quantity} />
+          <ul className="flex flex-wrap justify-center gap-6">
+            {order.tickets.map((ticket, i) => (
+              <li key={ticket.id} className="animate-reveal" style={{ animationDelay: `${200 + Math.min(i, 8) * 140}ms` }}>
+                <TicketPass
+                  event={order.event.name}
+                  when={when}
+                  name={ticket.name}
+                  position={of(t.order.tickets.ofTotal, i)}
+                  code={ticket.code}
+                  codeLabel={of(t.order.tickets.qr, i)}
+                />
               </li>
             ))}
           </ul>
+          <p className="max-w-md text-sm text-white/75">{t.order.tickets.atDoor}</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <a
+              href={`/${lang}/orders/${token}/calendar`}
+              download
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-5 font-medium text-night shadow-sm transition-[background-color,transform] duration-150 hover:bg-white/90 active:scale-[0.98]"
+            >
+              <CalendarIcon />
+              {t.order.tickets.calendar}
+            </a>
+            <Link
+              href={`/${lang}/orders/${token}/tickets`}
+              className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/30 px-5 font-medium text-white transition-[background-color,transform] duration-150 hover:bg-white/10 active:scale-[0.98]"
+            >
+              <PrintIcon />
+              {t.order.tickets.print}
+            </Link>
+          </div>
         </div>
       </section>
       <div className="mx-auto w-full max-w-xl px-6 py-12">
@@ -189,20 +217,21 @@ function Confirmed({ t, lang, order }: { t: Dictionary; lang: Locale; order: Ord
   );
 }
 
-function TicketStub({ event, when, name, quantity }: { event: string; when: string; name: string; quantity: number }) {
+function CalendarIcon() {
   return (
-    <div className="relative flex h-full w-80 overflow-hidden rounded-2xl bg-white text-left text-night shadow-2xl">
-      <div className="flex flex-1 flex-col gap-1 p-5">
-        <span className="text-xs font-medium tracking-wide text-night/50 uppercase">{event}</span>
-        <span className="font-display text-xl leading-tight font-bold">{name}</span>
-        <span className="mt-auto pt-3 text-sm text-night/70">{when}</span>
-      </div>
-      <div className="relative flex w-20 flex-col items-center justify-center border-l-2 border-dashed border-night/15">
-        <span className="absolute -top-3 -left-3 size-6 rounded-full bg-night/90" />
-        <span className="absolute -bottom-3 -left-3 size-6 rounded-full bg-night/90" />
-        <span className="font-display text-2xl font-bold tabular-nums">×{quantity}</span>
-      </div>
-    </div>
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round">
+      <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+      <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
+    </svg>
+  );
+}
+
+function PrintIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round">
+      <path d="M4.5 6V2.5h7V6M4.5 11.5h-2v-5h11v5h-2" />
+      <rect x="4.5" y="9.5" width="7" height="4" />
+    </svg>
   );
 }
 

@@ -22,7 +22,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 - **Public pages and checkout**: a home page with upcoming events, event pages with share images, and buying tickets.
   - Buyers pick tickets on the event page, which holds them for 10 minutes so nobody pays for a sold-out ticket. Two buyers can never both get the last ticket.
   - They pay with Stripe's Payment Element (test mode), and the order is confirmed only by Stripe's signed webhook.
-  - The order page counts the hold down and reveals the tickets once the payment arrives.
+  - The order page counts the hold down and reveals the tickets, each with its own QR code, once the payment arrives. Buyers can add the event to their calendar and print their tickets.
   - Promo codes take a percentage or an amount off. Tax is shown the way the venue's country expects: included in the prices, or added at checkout in the US and Canada.
   - Receipts arrive by email in the buyer's language. A payment that arrives after its tickets were sold to someone else is refunded automatically.
 - **Orders for organisers**: each event's orders with tickets sold, revenue and refunds, partial or full refunds through Stripe with an email to the buyer, and promo codes with use limits and an end.

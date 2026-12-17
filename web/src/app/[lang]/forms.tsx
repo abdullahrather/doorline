@@ -17,7 +17,7 @@ import { buttonClass, inputClass, linkClass } from "./styles";
 
 type FormProps = { t: Dictionary; lang: Locale };
 
-function Field({
+export function Field({
   name,
   label,
   type = "text",

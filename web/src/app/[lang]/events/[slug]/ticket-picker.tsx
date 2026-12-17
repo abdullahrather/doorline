@@ -1,0 +1,136 @@
+"use client";
+
+import { useActionState, useState, type ReactNode } from "react";
+import type { Dictionary } from "@/i18n/dictionaries";
+import type { Locale } from "@/i18n/locales";
+import { placeOrder } from "@/lib/checkout";
+import type { FormState } from "@/lib/form-data";
+import { formatPrice } from "@/lib/money";
+import { Field, Spinner } from "../../forms";
+import { buttonClass } from "../../styles";
+
+export type PickerTicket = {
+  id: string;
+  name: string;
+  price_minor: number;
+  /** How many one order can have; 0 when it isn't on sale. */
+  max: number;
+  /** The description, sales status and limits, drawn by the page. */
+  details: ReactNode;
+};
+
+/** The tickets of an event with a count for each, a live total, and the buyer's details once something is chosen. */
+export function TicketPicker({
+  t,
+  lang,
+  slug,
+  currency,
+  tickets,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  slug: string;
+  currency: string;
+  tickets: PickerTicket[];
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const change = (id: string, by: number, max: number) =>
+    setCounts((now) => ({ ...now, [id]: Math.min(max, Math.max(0, (now[id] ?? 0) + by)) }));
+  const chosen = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const total = tickets.reduce((sum, ticket) => sum + ticket.price_minor * (counts[ticket.id] ?? 0), 0);
+  const price = (minor: number) => formatPrice(minor, currency, lang);
+
+  return (
+    <form action={action} className="flex flex-col gap-5">
+      <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="slug" value={slug} />
+      <ul className="flex flex-col divide-y divide-line">
+        {tickets.map((ticket) => {
+          const count = counts[ticket.id] ?? 0;
+          const error = state.fields?.[ticket.id];
+          return (
+            <li key={ticket.id} className="flex flex-col gap-1.5 py-4 first:pt-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="font-medium">{ticket.name}</span>
+                  <span className="font-display text-lg font-bold tabular-nums">
+                    {ticket.price_minor === 0 ? t.home.free : price(ticket.price_minor)}
+                  </span>
+                </div>
+                {ticket.max > 0 && (
+                  <Stepper
+                    count={count}
+                    max={ticket.max}
+                    fewer={t.checkout.fewer.replace("{name}", ticket.name)}
+                    more={t.checkout.more.replace("{name}", ticket.name)}
+                    onChange={(by) => change(ticket.id, by, ticket.max)}
+                  />
+                )}
+              </div>
+              {count > 0 && <input type="hidden" name={`quantity.${ticket.id}`} value={count} />}
+              {ticket.details}
+              {error && <p className="animate-enter text-sm text-danger">{error}</p>}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="flex items-baseline justify-between border-t border-line pt-4">
+        <span className="text-muted">{t.checkout.total}</span>
+        <span key={total} className="animate-pop font-display text-2xl font-bold tabular-nums">
+          {price(total)}
+        </span>
+      </div>
+
+      {state.error && (
+        <p role="alert" className="animate-enter rounded-xl bg-danger-bg p-3 text-sm text-danger">
+          {state.error}
+        </p>
+      )}
+
+      {chosen > 0 && (
+        <fieldset className="flex animate-enter flex-col gap-4">
+          <legend className="mb-3 font-display font-bold tracking-tight">{t.checkout.details}</legend>
+          <Field name="name" label={t.fields.name} autoComplete="name" state={state} />
+          <Field name="email" label={t.fields.email} type="email" autoComplete="email" hint={t.checkout.detailsNote} state={state} />
+          <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
+            {pending && <Spinner />}
+            {total === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(total))}
+          </button>
+          {total > 0 && <p className="text-center text-xs text-muted">{t.checkout.hold}</p>}
+        </fieldset>
+      )}
+    </form>
+  );
+}
+
+function Stepper({
+  count,
+  max,
+  fewer,
+  more,
+  onChange,
+}: {
+  count: number;
+  max: number;
+  fewer: string;
+  more: string;
+  onChange: (by: number) => void;
+}) {
+  const step = "flex size-9 items-center justify-center rounded-full text-lg transition-[background-color,transform] duration-150 hover:bg-surface-2 active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent";
+  return (
+    <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface p-0.5 shadow-xs">
+      <button type="button" aria-label={fewer} disabled={count === 0} onClick={() => onChange(-1)} className={step}>
+        −
+      </button>
+      <span key={count} aria-live="polite" className={`w-6 text-center font-medium tabular-nums ${count > 0 ? "animate-pop" : "text-muted"}`}>
+        {count}
+      </span>
+      <button type="button" aria-label={more} disabled={count >= max} onClick={() => onChange(1)} className={step}>
+        +
+      </button>
+    </div>
+  );
+}
+

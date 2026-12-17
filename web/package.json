@@ -12,6 +12,8 @@
     "generate:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.ts"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "8.0.1",
+    "@stripe/stripe-js": "10.5.1",
     "next": "16.5.1",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

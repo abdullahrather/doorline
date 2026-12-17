@@ -1,8 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
+	"net/netip"
 	"sync"
 	"testing"
 	"time"
@@ -158,11 +162,29 @@ func TestTheLastTicketIsSoldOnce(t *testing.T) {
 	}
 }
 
-func TestOrdersAreLimitedPerEmailAddress(t *testing.T) {
+func TestOrdersAreLimitedPerCaller(t *testing.T) {
 	a := newTestAPI(t)
-	for range 10 {
-		a.expect("POST", "/public/events/no-such-event/orders", "", order("ada@example.com", uuid.NewString(), 1), 404)
+	// The website's server asks for its visitors and names them in X-Forwarded-For.
+	a.server.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	orderFrom := func(visitor, email string) int {
+		raw, _ := json.Marshal(order(email, uuid.NewString(), 1))
+		req := httptest.NewRequest("POST", "/public/events/no-such-event/orders", bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", visitor)
+		rec := httptest.NewRecorder()
+		a.handler.ServeHTTP(rec, req)
+		return rec.Code
 	}
-	a.expect("POST", "/public/events/no-such-event/orders", "", order("ADA@example.com", uuid.NewString(), 1), 429)
-	a.expect("POST", "/public/events/no-such-event/orders", "", order("bea@example.com", uuid.NewString(), 1), 404)
+	for range 10 {
+		if status := orderFrom("203.0.113.7", "ada@example.com"); status != 404 {
+			t.Fatalf("status = %d", status)
+		}
+	}
+	if status := orderFrom("203.0.113.7", "bea@example.com"); status != 429 {
+		t.Fatalf("the 11th order from one visitor: status = %d", status)
+	}
+	// Someone else isn't held back, even with the first visitor's email address.
+	if status := orderFrom("198.51.100.4", "ada@example.com"); status != 404 {
+		t.Fatalf("another visitor: status = %d", status)
+	}
 }

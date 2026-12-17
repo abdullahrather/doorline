@@ -3,7 +3,9 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
+	"strings"
 )
 
 // Config holds what the server needs to start.
@@ -19,6 +21,9 @@ type Config struct {
 	// SMTPAddr is the mail server as host:port; MailFrom the sender, such as "Doorline <no-reply@example.com>".
 	SMTPAddr string
 	MailFrom string
+	// TrustedProxies, from TRUSTED_PROXIES, are the addresses whose X-Forwarded-For header is
+	// believed, such as the website's server: comma-separated, as 10.0.0.5 or 172.16.0.0/12.
+	TrustedProxies []netip.Prefix
 }
 
 // FromEnv reads the settings. DATABASE_URL and REDIS_URL are required.
@@ -41,6 +46,21 @@ func FromEnv() (Config, error) {
 		if *field == "" {
 			*field = value
 		}
+	}
+	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(entry)
+			if addrErr != nil {
+				return c, fmt.Errorf("TRUSTED_PROXIES: %q is not an address or a range", entry)
+			}
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is not set")

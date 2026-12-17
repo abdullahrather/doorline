@@ -51,7 +51,7 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 		return CreateOrder422JSONResponse{invalid(fields)}, nil
 	}
 
-	allowed, err := s.OrderLimit.Allow(ctx, "orders:"+email)
+	allowed, err := s.OrderLimit.Allow(ctx, "orders:"+clientIP(ctx))
 	if err != nil {
 		return nil, err
 	}

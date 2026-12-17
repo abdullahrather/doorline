@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,9 +42,11 @@ type Server struct {
 	LoginLimit ratelimit.Limiter
 	// Emails asked for (confirmation, password reset) per address.
 	EmailLimit ratelimit.Limiter
-	// Orders per buyer email address. The website asks for every buyer, so the network address
-	// can't tell buyers apart.
+	// Orders per network address.
 	OrderLimit ratelimit.Limiter
+	// TrustedProxies are the addresses, such as the website's server, whose X-Forwarded-For
+	// header names the caller they ask for. Anyone else's is ignored.
+	TrustedProxies []netip.Prefix
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger
@@ -69,7 +73,7 @@ func (s *Server) Handler() http.Handler {
 			writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
 		},
 	})
-	return withClientIP(limitBody(HandlerWithOptions(strict, StdHTTPServerOptions{
+	return s.withClientIP(limitBody(HandlerWithOptions(strict, StdHTTPServerOptions{
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, http.StatusUnprocessableEntity, "invalid", err.Error(), nil)
 		},
@@ -114,15 +118,42 @@ const (
 	tokenHashKey
 )
 
-// withClientIP keeps the caller's network address for rate limits.
-func withClientIP(next http.Handler) http.Handler {
+// withClientIP keeps the caller's network address for rate limits. A trusted proxy's
+// X-Forwarded-For names the caller: the address nearest the end that isn't a trusted proxy.
+func (s *Server) withClientIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, ip)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, s.callerAddress(r))))
 	})
+}
+
+func (s *Server) callerAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap()
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0 && s.trusted(addr); i-- {
+		hop, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		addr = hop.Unmap()
+	}
+	return addr.String()
+}
+
+func (s *Server) trusted(addr netip.Addr) bool {
+	for _, prefix := range s.TrustedProxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func clientIP(ctx context.Context) string {

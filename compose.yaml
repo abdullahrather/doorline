@@ -8,6 +8,9 @@ services:
       DATABASE_URL: postgres://doorline:doorline@postgres:5432/doorline
       REDIS_URL: redis://redis:6379/0
       SMTP_ADDR: mailpit:1025
+      # The website runs on this machine (npm run dev) and reaches the API through Docker's
+      # network, so its X-Forwarded-For names the visitor.
+      TRUSTED_PROXIES: 172.16.0.0/12
     ports:
       - '8200:8200'
     depends_on:

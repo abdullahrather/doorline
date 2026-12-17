@@ -163,6 +163,11 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 			return nil, err
 		}
 	}
+	if order.Status == "confirmed" {
+		if err := q.IssueTickets(ctx, order.ID); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -220,7 +225,8 @@ func (s *Server) GetOrder(ctx context.Context, request GetOrderRequestObject) (G
 	if err != nil {
 		return nil, err
 	}
-	event := db.Event{Slug: row.EventSlug, Name: row.EventName, StartsAt: row.EventStartsAt, EndsAt: row.EventEndsAt, TimeZone: row.EventTimeZone}
+	event := db.Event{Slug: row.EventSlug, Name: row.EventName, StartsAt: row.EventStartsAt, EndsAt: row.EventEndsAt, TimeZone: row.EventTimeZone,
+		TicketKeySeed: row.EventTicketKeySeed}
 	out, err := s.orderOut(ctx, row.Order, event, row.VenueCountry)
 	if err != nil {
 		return nil, err
@@ -283,6 +289,9 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event, country s
 	}
 	if out.Items == nil {
 		return Order{}, fmt.Errorf("order %s has no items", o.ID)
+	}
+	if out.Tickets, err = s.orderTickets(ctx, o, e.TicketKeySeed); err != nil {
+		return Order{}, err
 	}
 	return out, nil
 }

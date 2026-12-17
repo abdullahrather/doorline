@@ -33,6 +33,7 @@ type Event struct {
 	PublishedAt    *time.Time
 	CreatedAt      time.Time
 	TaxRatePpm     int32
+	TicketKeySeed  []byte
 }
 
 type Invitation struct {
@@ -112,6 +113,16 @@ type StripeEvent struct {
 	ID         string
 	Type       string
 	ReceivedAt time.Time
+}
+
+type Ticket struct {
+	ID           uuid.UUID
+	OrderID      uuid.UUID
+	EventID      uuid.UUID
+	TicketTypeID uuid.UUID
+	Version      int32
+	Status       string
+	CreatedAt    time.Time
 }
 
 type TicketType struct {

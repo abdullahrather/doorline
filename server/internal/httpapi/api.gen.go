@@ -157,6 +157,21 @@ func (e SalesStatus) Valid() bool {
 	}
 }
 
+// Defines values for TicketKeyAlgorithm.
+const (
+	Ed25519 TicketKeyAlgorithm = "Ed25519"
+)
+
+// Valid indicates whether the value is a known member of the TicketKeyAlgorithm enum.
+func (e TicketKeyAlgorithm) Valid() bool {
+	switch e {
+	case Ed25519:
+		return true
+	default:
+		return false
+	}
+}
+
 // CreatedOrder defines model for CreatedOrder.
 type CreatedOrder struct {
 	Order Order `json:"order"`
@@ -358,7 +373,10 @@ type Order struct {
 	// TaxMinor The tax in total_minor, whether the prices included it or it was added.
 	TaxMinor   int64 `json:"tax_minor"`
 	TaxRatePpm int   `json:"tax_rate_ppm"`
-	TotalMinor int64 `json:"total_minor"`
+
+	// Tickets One per admission once the order is confirmed; none after a full refund.
+	Tickets    []Ticket `json:"tickets"`
+	TotalMinor int64    `json:"total_minor"`
 }
 
 // OrderInput defines model for OrderInput.
@@ -544,6 +562,28 @@ type SignUp struct {
 	// Password At least 10 characters, at most 128.
 	Password string `json:"password"`
 }
+
+// Ticket defines model for Ticket.
+type Ticket struct {
+	// Code For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those 53 bytes with the event's key.
+	Code string             `json:"code"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// Name The ticket type's name.
+	Name         string             `json:"name"`
+	TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+}
+
+// TicketKey defines model for TicketKey.
+type TicketKey struct {
+	Algorithm TicketKeyAlgorithm `json:"algorithm"`
+
+	// PublicKey The 32-byte public key
+	PublicKey string `json:"public_key"`
+}
+
+// TicketKeyAlgorithm defines model for TicketKey.Algorithm.
+type TicketKeyAlgorithm string
 
 // TicketType defines model for TicketType.
 type TicketType struct {
@@ -783,6 +823,9 @@ type ServerInterface interface {
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// GetTicketKey The public key that checks the event's ticket codes (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/ticket-key)
+	GetTicketKey(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
 	// CreateTicketType Add a ticket type (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/ticket-types)
 	CreateTicketType(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -1447,6 +1490,41 @@ func (siw *ServerInterfaceWrapper) PublishEvent(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetTicketKey operation middleware
+func (siw *ServerInterfaceWrapper) GetTicketKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicketKey(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateTicketType operation middleware
 func (siw *ServerInterfaceWrapper) CreateTicketType(w http.ResponseWriter, r *http.Request) {
 
@@ -2084,6 +2162,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.DeleteTicketType)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders", wrapper.ListEventOrders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-key", wrapper.GetTicketKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds", wrapper.RefundOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.ListPromoCodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.CreatePromoCode)
@@ -3527,6 +3606,57 @@ func (response PublishEvent422JSONResponse) VisitPublishEventResponse(w http.Res
 	return err
 }
 
+type GetTicketKeyRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type GetTicketKeyResponseObject interface {
+	VisitGetTicketKeyResponse(w http.ResponseWriter) error
+}
+
+type GetTicketKey200JSONResponse TicketKey
+
+func (response GetTicketKey200JSONResponse) VisitGetTicketKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketKey401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetTicketKey401JSONResponse) VisitGetTicketKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketKey404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetTicketKey404JSONResponse) VisitGetTicketKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateTicketTypeRequestObject struct {
 	OrganisationId OrganisationId `json:"organisationId"`
 	EventId        EventId        `json:"eventId"`
@@ -4655,6 +4785,9 @@ type StrictServerInterface interface {
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(ctx context.Context, request PublishEventRequestObject) (PublishEventResponseObject, error)
+	// GetTicketKey The public key that checks the event's ticket codes (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/ticket-key)
+	GetTicketKey(ctx context.Context, request GetTicketKeyRequestObject) (GetTicketKeyResponseObject, error)
 	// CreateTicketType Add a ticket type (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/ticket-types)
 	CreateTicketType(ctx context.Context, request CreateTicketTypeRequestObject) (CreateTicketTypeResponseObject, error)
@@ -5468,6 +5601,33 @@ func (sh *strictHandler) PublishEvent(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublishEventResponseObject); ok {
 		if err := validResponse.VisitPublishEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTicketKey operation middleware
+func (sh *strictHandler) GetTicketKey(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request GetTicketKeyRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTicketKey(ctx, request.(GetTicketKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTicketKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTicketKeyResponseObject); ok {
+		if err := validResponse.VisitGetTicketKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

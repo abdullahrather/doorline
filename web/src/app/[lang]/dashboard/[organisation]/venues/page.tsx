@@ -3,7 +3,7 @@ import { canManage, organisation as getOrganisation, venues as getVenues } from 
 import { deleteVenue } from "@/lib/organisers";
 import { localeOf } from "../../../locale";
 import { ActionButton, VenueForm } from "../../forms";
-import { PageTitle, ReadOnlyNote, Section, countryName } from "../../ui";
+import { Disclosure, PageTitle, ReadOnlyNote, Section, countryName, listClass } from "../../ui";
 
 export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/venues">) {
   const lang = await localeOf(params);
@@ -16,9 +16,9 @@ export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboar
       <PageTitle>{t.dashboard.venues.title}</PageTitle>
       {!manage && <ReadOnlyNote t={t} />}
       {venues.length === 0 ? (
-        <p className="text-muted">{t.dashboard.venues.none}</p>
+        <p className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t.dashboard.venues.none}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+        <ul className={listClass}>
           {venues.map((venue) => (
             <li key={venue.id} className="flex flex-col gap-2 px-5 py-4">
               <div>
@@ -28,9 +28,8 @@ export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboar
                 </p>
               </div>
               {manage && (
-                <details>
-                  <summary className="cursor-pointer text-sm font-medium text-primary">{t.dashboard.edit}</summary>
-                  <div className="flex max-w-sm flex-col gap-4 pt-3">
+                <Disclosure label={t.dashboard.edit}>
+                  <div className="flex max-w-sm flex-col gap-4">
                     <VenueForm t={t} lang={lang} organisation={organisation.id} venue={venue} />
                     <ActionButton
                       action={deleteVenue}
@@ -40,7 +39,7 @@ export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboar
                       danger
                     />
                   </div>
-                </details>
+                </Disclosure>
               )}
             </li>
           ))}

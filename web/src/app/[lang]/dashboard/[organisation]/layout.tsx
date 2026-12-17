@@ -3,7 +3,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { organisation as getOrganisation } from "@/lib/dashboard";
 import { localeOf } from "../../locale";
 import { Tabs } from "../forms";
-import { Badge } from "../ui";
+import { Avatar, Badge } from "../ui";
 
 export default async function OrganisationLayout({ children, params }: LayoutProps<"/[lang]/dashboard/[organisation]">) {
   const lang = await localeOf(params);
@@ -13,11 +13,12 @@ export default async function OrganisationLayout({ children, params }: LayoutPro
   const base = `/${lang}/dashboard/${organisation.id}`;
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <Link href={`/${lang}/dashboard`} className="text-sm text-muted hover:underline">
-          {t.dashboard.title}
+      <div className="flex flex-col gap-3">
+        <Link href={`/${lang}/dashboard`} className="self-start text-sm text-muted transition-colors hover:text-foreground">
+          ← {t.dashboard.title}
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <Avatar name={organisation.name} size="lg" />
           <p className="font-display text-3xl font-bold tracking-tight">{organisation.name}</p>
           <Badge>{t.dashboard.roles[organisation.role]}</Badge>
         </div>

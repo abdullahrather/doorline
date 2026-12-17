@@ -10,6 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
+type CheckIn struct {
+	TicketID   uuid.UUID
+	EventID    uuid.UUID
+	ScanID     uuid.UUID
+	EntranceID *uuid.UUID
+	DeviceID   string
+	ScannedBy  *uuid.UUID
+	ScannedAt  time.Time
+	Seq        int64
+}
+
 type EmailToken struct {
 	TokenHash []byte
 	UserID    uuid.UUID
@@ -17,6 +28,18 @@ type EmailToken struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+}
+
+type Entrance struct {
+	ID        uuid.UUID
+	EventID   uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
+type EntranceTicketType struct {
+	EntranceID   uuid.UUID
+	TicketTypeID uuid.UUID
 }
 
 type Event struct {

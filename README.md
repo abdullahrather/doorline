@@ -28,6 +28,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 - **Orders for organisers**: each event's orders with tickets sold, revenue and refunds, partial or full refunds through Stripe with an email to the buyer, and promo codes with use limits and an end.
 - **Signed tickets**: a confirmed order gets one ticket per admission, each with a code for its QR code signed with the event's own Ed25519 key. Scanners fetch the event's public key and can check a code without a connection; a full refund cancels the order's tickets. A ticket can be sent to someone else by email: they get a link and a PDF of their own, and the old code goes out of date.
 - **My tickets in the app**: signed-in buyers see the tickets for upcoming events bought with or sent to their email address. A ticket opens full screen with its QR code and turns the screen brightness up for the scanner. The app keeps the tickets on the phone, so they still open with no signal.
+- **Check-in at the door**: organisers set up entrances, each admitting every ticket or only some ticket types. Door devices download a door list (the event's public key, every ticket with its current version and holder, and the check-ins so far) and send their scans in batches when they have a signal. A ticket is checked in once: when two devices scanned it offline, the earlier scan wins, and every device learns about it at its next sync. Counts per ticket type and entrance.
 
 ## How it is built
 

@@ -20,6 +20,8 @@ tags:
       managers change them; only owners manage members. Someone who isn't a member gets 404, as if
       the organisation didn't exist.
   - name: Events
+  - name: Door
+    description: Checking tickets at the door, with or without a connection.
   - name: Public
     description: What anyone can see, without signing in.
   - name: Health
@@ -757,6 +759,152 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organisations/{organisationId}/events/{eventId}/entrances:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Door]
+      operationId: listEntrances
+      summary: The event's entrances, oldest first (all members)
+      responses:
+        '200':
+          description: The entrances.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Entrance' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Door]
+      operationId: createEntrance
+      summary: Add an entrance (owners and managers)
+      description: >-
+        In `fields`: `name` is `taken` when the event has an entrance with that name, and
+        `ticket_type_ids` is `invalid` when one of them isn't the event's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntranceInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrance' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}/entrances/{entranceId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - name: entranceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Door]
+      operationId: updateEntrance
+      summary: Rename an entrance and choose the ticket types it admits (owners and managers)
+      description: The same `fields` as adding one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntranceInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrance' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Door]
+      operationId: deleteEntrance
+      summary: Remove an entrance (owners and managers)
+      description: Check-ins made at it stay, without an entrance.
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/door:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Door]
+      operationId: getDoorList
+      summary: Everything a door device needs to check tickets with no signal (all members)
+      description: >-
+        The key that checks ticket codes, the entrances, every ticket with its current version and
+        status, and the check-ins so far. A code signed for an older version was replaced when the
+        ticket was sent to someone else. Sync scans from `cursor` on.
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoorList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/door/scans:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Door]
+      operationId: syncScans
+      summary: Send a device's scans and get the check-ins made since its cursor (all members)
+      description: >-
+        Each ticket is checked in once. When two devices scanned the same ticket, the earlier scan
+        wins, even if it arrives later, and the other gets `already_used`. Sending a scan again gives
+        the same result. A time after now counts as now. In `fields`: `scans` is `too_many` above 500,
+        and `entrance_id` is `invalid` when the event has no such entrance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScanSync' }
+      responses:
+        '200':
+          description: What became of each scan, and the changes since the cursor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanSyncResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/events/{eventId}/door/counts:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Door]
+      operationId: getCheckInCounts
+      summary: How many valid tickets are checked in, per ticket type and per entrance (all members)
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckInCounts' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /public/events:
     get:
       tags: [Public]
@@ -1425,6 +1573,146 @@ components:
       properties:
         algorithm: { type: string, enum: [Ed25519] }
         public_key: { type: string, description: The 32-byte public key, base64url without padding. }
+
+    EntranceInput:
+      type: object
+      required: [name, ticket_type_ids]
+      properties:
+        name: { type: string, description: 1 to 80 characters. }
+        ticket_type_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: The ticket types it admits; none for every ticket.
+
+    Entrance:
+      type: object
+      required: [id, name, ticket_type_ids]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        ticket_type_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: The ticket types it admits; none for every ticket.
+
+    DoorTicket:
+      type: object
+      required: [id, ticket_type_id, version, status, holder]
+      properties:
+        id: { type: string, format: uuid }
+        ticket_type_id: { type: string, format: uuid }
+        version: { type: integer, description: Only a code signed for this version lets someone in. }
+        status: { type: string, enum: [valid, cancelled] }
+        holder: { type: string, description: Who the ticket is for, to find it by name. }
+
+    CheckIn:
+      type: object
+      required: [ticket_id, scan_id, device_id, scanned_at]
+      properties:
+        ticket_id: { type: string, format: uuid }
+        scan_id: { type: string, format: uuid, description: The scan that checked the ticket in. }
+        entrance_id: { type: string, format: uuid }
+        device_id: { type: string }
+        scanned_at: { type: string, format: date-time }
+
+    DoorList:
+      type: object
+      required: [event, ticket_key, ticket_types, entrances, tickets, check_ins, cursor]
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        ticket_key: { $ref: '#/components/schemas/TicketKey' }
+        ticket_types:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        entrances:
+          type: array
+          items: { $ref: '#/components/schemas/Entrance' }
+        tickets:
+          type: array
+          items: { $ref: '#/components/schemas/DoorTicket' }
+        check_ins:
+          type: array
+          items: { $ref: '#/components/schemas/CheckIn' }
+        cursor: { type: integer, format: int64, description: Where the next sync starts. }
+
+    Scan:
+      type: object
+      required: [id, ticket_id, version, scanned_at]
+      properties:
+        id: { type: string, format: uuid, description: Made by the device; the same scan sent again keeps it. }
+        ticket_id: { type: string, format: uuid }
+        version: { type: integer }
+        entrance_id: { type: string, format: uuid }
+        scanned_at: { type: string, format: date-time }
+
+    ScanSync:
+      type: object
+      required: [device_id, cursor, scans]
+      properties:
+        device_id: { type: string, description: 1 to 100 characters that tell the device apart. }
+        cursor: { type: integer, format: int64, description: The cursor from the last sync or the door list. }
+        scans:
+          type: array
+          items: { $ref: '#/components/schemas/Scan' }
+
+    ScanResult:
+      type: object
+      required: [scan_id, result]
+      properties:
+        scan_id: { type: string, format: uuid }
+        result:
+          type: string
+          enum: [checked_in, already_used, wrong_entrance, invalid]
+          description: >-
+            `already_used`: an earlier scan checked the ticket in, given in `check_in`.
+            `wrong_entrance`: the entrance doesn't admit its ticket type. `invalid`: not one of the
+            event's tickets, cancelled, or a code from before it was sent on.
+        check_in: { $ref: '#/components/schemas/CheckIn' }
+
+    ScanSyncResult:
+      type: object
+      required: [results, check_ins, cursor]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/ScanResult' }
+        check_ins:
+          type: array
+          items: { $ref: '#/components/schemas/CheckIn' }
+          description: Check-ins that changed after the cursor sent, this device's included.
+        cursor: { type: integer, format: int64 }
+
+    CheckInCounts:
+      type: object
+      required: [tickets, checked_in, ticket_types, entrances]
+      properties:
+        tickets: { type: integer, description: Valid tickets. }
+        checked_in: { type: integer }
+        ticket_types:
+          type: array
+          items:
+            type: object
+            required: [id, name, tickets, checked_in]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              tickets: { type: integer }
+              checked_in: { type: integer }
+        entrances:
+          type: array
+          description: Every entrance, and one without an id for check-ins with no entrance, if any.
+          items:
+            type: object
+            required: [checked_in]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              checked_in: { type: integer }
 
     EventOrder:
       type: object

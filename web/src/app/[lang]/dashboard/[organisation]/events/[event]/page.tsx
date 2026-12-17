@@ -16,7 +16,7 @@ import { deleteEvent, deleteTicketType } from "@/lib/organisers";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { ActionButton, EventForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
-import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
+import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
@@ -186,7 +186,6 @@ function TicketTypeSummary({
   );
 }
 
-const orderLimit = 500;
 
 function Orders({
   t,
@@ -205,13 +204,10 @@ function Orders({
 }) {
   const o = t.dashboard.orders;
   const price = (minor: number) => formatPrice(minor, event.currency, lang);
-  const sold = orders
-    .filter((order) => order.status === "confirmed")
-    .reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.quantity, 0), 0);
-  const refunded = orders.reduce((sum, order) => sum + order.refunded_minor, 0);
-  const revenue = orders.reduce((sum, order) => sum + order.total_minor, 0) - refunded;
+  const { sold, revenue, refunded, partial } = orderTotals(orders);
   return (
     <Section title={o.title}>
+      {partial && <p className="-mt-2 text-sm text-muted">{o.newest}</p>}
       <dl className="grid gap-3 sm:grid-cols-3">
         {[
           [o.sold, sold.toLocaleString(lang)],
@@ -272,7 +268,6 @@ function Orders({
           })}
         </ul>
       )}
-      {orders.length >= orderLimit && <p className="text-sm text-muted">{o.newest}</p>}
     </Section>
   );
 }

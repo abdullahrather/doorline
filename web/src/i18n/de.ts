@@ -229,7 +229,7 @@ const de: Dictionary = {
       sold: "Verkaufte Tickets",
       revenue: "Umsatz",
       refunded: "Erstattet",
-      newest: "Die neuesten 500 Bestellungen.",
+      newest: "Diese Summen und die Liste umfassen die neuesten 500 Bestellungen.",
       status: { paid: "Bezahlt", free: "Kostenlos", refunded: "Erstattet", partly: "{amount} erstattet" },
       refund: "Erstatten",
       amount: "Betrag",

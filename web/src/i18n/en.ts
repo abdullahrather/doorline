@@ -227,7 +227,7 @@ const en = {
       sold: "Tickets sold",
       revenue: "Revenue",
       refunded: "Refunded",
-      newest: "Showing the newest 500 orders.",
+      newest: "These totals and the list cover the newest 500 orders.",
       status: { paid: "Paid", free: "Free", refunded: "Refunded", partly: "{amount} refunded" },
       refund: "Refund",
       amount: "Amount to refund",

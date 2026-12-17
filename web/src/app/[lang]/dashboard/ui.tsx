@@ -166,3 +166,21 @@ export function countryName(code: string, lang: Locale): string {
     return code;
   }
 }
+
+/** The most orders the API lists for an event. */
+export const orderLimit = 500;
+
+type OrderForTotals = { status: string; total_minor: number; refunded_minor: number; items: { quantity: number }[] };
+
+/**
+ * Tickets sold, revenue after refunds and money refunded, over the orders listed. partial says the
+ * list stopped at the API's limit, so the totals cover only the newest orders.
+ */
+export function orderTotals(orders: OrderForTotals[]) {
+  const sold = orders
+    .filter((order) => order.status === "confirmed")
+    .reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.quantity, 0), 0);
+  const refunded = orders.reduce((sum, order) => sum + order.refunded_minor, 0);
+  const revenue = orders.reduce((sum, order) => sum + order.total_minor, 0) - refunded;
+  return { sold, revenue, refunded, partial: orders.length >= orderLimit };
+}

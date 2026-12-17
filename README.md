@@ -26,7 +26,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
   - Promo codes take a percentage or an amount off. Tax is shown the way the venue's country expects: included in the prices, or added at checkout in the US and Canada.
   - Receipts arrive by email in the buyer's language, with the tickets attached as a PDF, one page and QR code per ticket. A payment that arrives after its tickets were sold to someone else is refunded automatically.
 - **Orders for organisers**: each event's orders with tickets sold, revenue and refunds, partial or full refunds through Stripe with an email to the buyer, and promo codes with use limits and an end.
-- **Signed tickets**: a confirmed order gets one ticket per admission, each with a code for its QR code signed with the event's own Ed25519 key. Scanners fetch the event's public key and can check a code without a connection; a full refund cancels the order's tickets.
+- **Signed tickets**: a confirmed order gets one ticket per admission, each with a code for its QR code signed with the event's own Ed25519 key. Scanners fetch the event's public key and can check a code without a connection; a full refund cancels the order's tickets. A ticket can be sent to someone else by email: they get a link and a PDF of their own, and the old code goes out of date.
 
 ## How it is built
 

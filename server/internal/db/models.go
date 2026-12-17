@@ -116,13 +116,17 @@ type StripeEvent struct {
 }
 
 type Ticket struct {
-	ID           uuid.UUID
-	OrderID      uuid.UUID
-	EventID      uuid.UUID
-	TicketTypeID uuid.UUID
-	Version      int32
-	Status       string
-	CreatedAt    time.Time
+	ID              uuid.UUID
+	OrderID         uuid.UUID
+	EventID         uuid.UUID
+	TicketTypeID    uuid.UUID
+	Version         int32
+	Status          string
+	CreatedAt       time.Time
+	HolderName      *string
+	HolderEmail     *string
+	HolderLocale    *string
+	HolderTokenHash []byte
 }
 
 type TicketType struct {

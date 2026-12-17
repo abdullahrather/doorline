@@ -295,7 +295,7 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event, country s
 	if out.Items == nil {
 		return Order{}, fmt.Errorf("order %s has no items", o.ID)
 	}
-	if out.Tickets, err = s.orderTickets(ctx, o, e.TicketKeySeed); err != nil {
+	if out.Tickets, out.SentTickets, err = s.orderTickets(ctx, o, e.TicketKeySeed); err != nil {
 		return Order{}, err
 	}
 	return out, nil

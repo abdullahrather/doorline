@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -18,6 +19,65 @@ UPDATE tickets SET status = 'cancelled' WHERE order_id = $1
 func (q *Queries) CancelOrderTickets(ctx context.Context, orderID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, cancelOrderTickets, orderID)
 	return err
+}
+
+const getTicketDetails = `-- name: GetTicketDetails :one
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
+    events.starts_at AS event_starts_at, events.ends_at AS event_ends_at, events.time_zone AS event_time_zone,
+    events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address,
+    venues.city AS venue_city, orders.name AS buyer_name
+FROM tickets
+JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
+JOIN events ON events.id = tickets.event_id
+JOIN venues ON venues.id = events.venue_id
+JOIN orders ON orders.id = tickets.order_id
+WHERE tickets.id = $1
+`
+
+type GetTicketDetailsRow struct {
+	Ticket             Ticket
+	TicketTypeName     string
+	EventSlug          string
+	EventName          string
+	EventStartsAt      time.Time
+	EventEndsAt        time.Time
+	EventTimeZone      string
+	EventTicketKeySeed []byte
+	VenueName          string
+	VenueAddress       string
+	VenueCity          string
+	BuyerName          string
+}
+
+// A ticket with its event, venue and buyer, for its holder's page and emails.
+func (q *Queries) GetTicketDetails(ctx context.Context, id uuid.UUID) (GetTicketDetailsRow, error) {
+	row := q.db.QueryRow(ctx, getTicketDetails, id)
+	var i GetTicketDetailsRow
+	err := row.Scan(
+		&i.Ticket.ID,
+		&i.Ticket.OrderID,
+		&i.Ticket.EventID,
+		&i.Ticket.TicketTypeID,
+		&i.Ticket.Version,
+		&i.Ticket.Status,
+		&i.Ticket.CreatedAt,
+		&i.Ticket.HolderName,
+		&i.Ticket.HolderEmail,
+		&i.Ticket.HolderLocale,
+		&i.Ticket.HolderTokenHash,
+		&i.TicketTypeName,
+		&i.EventSlug,
+		&i.EventName,
+		&i.EventStartsAt,
+		&i.EventEndsAt,
+		&i.EventTimeZone,
+		&i.EventTicketKeySeed,
+		&i.VenueName,
+		&i.VenueAddress,
+		&i.VenueCity,
+		&i.BuyerName,
+	)
+	return i, err
 }
 
 const issueTickets = `-- name: IssueTickets :exec
@@ -37,7 +97,7 @@ func (q *Queries) IssueTickets(ctx context.Context, id uuid.UUID) error {
 }
 
 const listOrderTickets = `-- name: ListOrderTickets :many
-SELECT tickets.id, tickets.event_id, tickets.ticket_type_id, tickets.version, ticket_types.name AS ticket_type_name
+SELECT tickets.id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.holder_email, ticket_types.name AS ticket_type_name
 FROM tickets
 JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
 WHERE tickets.order_id = $1 AND tickets.status = 'valid'
@@ -49,10 +109,11 @@ type ListOrderTicketsRow struct {
 	EventID        uuid.UUID
 	TicketTypeID   uuid.UUID
 	Version        int32
+	HolderEmail    *string
 	TicketTypeName string
 }
 
-// An order's tickets that still let someone in.
+// An order's tickets that still let someone in, with whom each was sent to, if anyone.
 func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]ListOrderTicketsRow, error) {
 	rows, err := q.db.Query(ctx, listOrderTickets, orderID)
 	if err != nil {
@@ -67,6 +128,7 @@ func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]Li
 			&i.EventID,
 			&i.TicketTypeID,
 			&i.Version,
+			&i.HolderEmail,
 			&i.TicketTypeName,
 		); err != nil {
 			return nil, err
@@ -77,4 +139,91 @@ func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockHeldTicket = `-- name: LockHeldTicket :one
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
+`
+
+func (q *Queries) LockHeldTicket(ctx context.Context, holderTokenHash []byte) (Ticket, error) {
+	row := q.db.QueryRow(ctx, lockHeldTicket, holderTokenHash)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.EventID,
+		&i.TicketTypeID,
+		&i.Version,
+		&i.Status,
+		&i.CreatedAt,
+		&i.HolderName,
+		&i.HolderEmail,
+		&i.HolderLocale,
+		&i.HolderTokenHash,
+	)
+	return i, err
+}
+
+const lockOrderTicket = `-- name: LockOrderTicket :one
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash FROM tickets WHERE id = $1 AND order_id = $2 FOR UPDATE
+`
+
+type LockOrderTicketParams struct {
+	ID      uuid.UUID
+	OrderID uuid.UUID
+}
+
+func (q *Queries) LockOrderTicket(ctx context.Context, arg LockOrderTicketParams) (Ticket, error) {
+	row := q.db.QueryRow(ctx, lockOrderTicket, arg.ID, arg.OrderID)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.EventID,
+		&i.TicketTypeID,
+		&i.Version,
+		&i.Status,
+		&i.CreatedAt,
+		&i.HolderName,
+		&i.HolderEmail,
+		&i.HolderLocale,
+		&i.HolderTokenHash,
+	)
+	return i, err
+}
+
+const ticketIDByHolderToken = `-- name: TicketIDByHolderToken :one
+SELECT id FROM tickets WHERE holder_token_hash = $1
+`
+
+func (q *Queries) TicketIDByHolderToken(ctx context.Context, holderTokenHash []byte) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, ticketIDByHolderToken, holderTokenHash)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const transferTicket = `-- name: TransferTicket :exec
+UPDATE tickets SET version = version + 1, holder_name = $2, holder_email = $3, holder_locale = $4, holder_token_hash = $5
+WHERE id = $1
+`
+
+type TransferTicketParams struct {
+	ID              uuid.UUID
+	HolderName      *string
+	HolderEmail     *string
+	HolderLocale    *string
+	HolderTokenHash []byte
+}
+
+// Gives a ticket to someone else: a new version, so codes from before stop working, and a new link.
+func (q *Queries) TransferTicket(ctx context.Context, arg TransferTicketParams) error {
+	_, err := q.db.Exec(ctx, transferTicket,
+		arg.ID,
+		arg.HolderName,
+		arg.HolderEmail,
+		arg.HolderLocale,
+		arg.HolderTokenHash,
+	)
+	return err
 }

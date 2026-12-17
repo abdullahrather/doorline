@@ -70,6 +70,24 @@ func (e HealthRedis) Valid() bool {
 	}
 }
 
+// Defines values for HeldTicketStatus.
+const (
+	Cancelled HeldTicketStatus = "cancelled"
+	Valid     HeldTicketStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the HeldTicketStatus enum.
+func (e HeldTicketStatus) Valid() bool {
+	switch e {
+	case Cancelled:
+		return true
+	case Valid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Locale.
 const (
 	De Locale = "de"
@@ -301,6 +319,30 @@ type HealthDatabase string
 // HealthRedis defines model for Health.Redis.
 type HealthRedis string
 
+// HeldTicket defines model for HeldTicket.
+type HeldTicket struct {
+	// Code As in `Ticket`; only while it is valid.
+	Code  *string `json:"code,omitempty"`
+	Event struct {
+		EndsAt   time.Time `json:"ends_at"`
+		Name     string    `json:"name"`
+		Slug     string    `json:"slug"`
+		StartsAt time.Time `json:"starts_at"`
+		TimeZone string    `json:"time_zone"`
+	} `json:"event"`
+	HolderName string             `json:"holder_name"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Name The ticket type's name.
+	Name string `json:"name"`
+
+	// Status A full refund of its order cancels it.
+	Status HeldTicketStatus `json:"status"`
+}
+
+// HeldTicketStatus A full refund of its order cancels it.
+type HeldTicketStatus string
+
 // Invite defines model for Invite.
 type Invite struct {
 	// Email An email address.
@@ -366,6 +408,17 @@ type Order struct {
 	// RefundedMinor How much of the payment went back.
 	RefundedMinor int64 `json:"refunded_minor"`
 
+	// SentTickets Tickets sent to someone else, without their codes.
+	SentTickets []struct {
+		Id openapi_types.UUID `json:"id"`
+
+		// Name The ticket type's name.
+		Name string `json:"name"`
+
+		// SentTo The email address it was sent to.
+		SentTo string `json:"sent_to"`
+	} `json:"sent_tickets"`
+
 	// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
 	Status      OrderStatus `json:"status"`
 	TaxIncluded bool        `json:"tax_included"`
@@ -374,7 +427,7 @@ type Order struct {
 	TaxMinor   int64 `json:"tax_minor"`
 	TaxRatePpm int   `json:"tax_rate_ppm"`
 
-	// Tickets One per admission once the order is confirmed; none after a full refund.
+	// Tickets One per admission once the order is confirmed, besides those sent to someone else; none after a full refund.
 	Tickets    []Ticket `json:"tickets"`
 	TotalMinor int64    `json:"total_minor"`
 }
@@ -626,6 +679,13 @@ type Token struct {
 	Token string `json:"token"`
 }
 
+// TransferInput defines model for TransferInput.
+type TransferInput struct {
+	Email  string  `json:"email"`
+	Locale *Locale `json:"locale,omitempty"`
+	Name   string  `json:"name"`
+}
+
 // User defines model for User.
 type User struct {
 	Email         openapi_types.Email `json:"email"`
@@ -745,6 +805,12 @@ type UpdateVenueJSONRequestBody = VenueInput
 
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
+
+// TransferOrderTicketJSONRequestBody defines body for TransferOrderTicket for application/json ContentType.
+type TransferOrderTicketJSONRequestBody = TransferInput
+
+// TransferHeldTicketJSONRequestBody defines body for TransferHeldTicket for application/json ContentType.
+type TransferHeldTicketJSONRequestBody = TransferInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -874,6 +940,15 @@ type ServerInterface interface {
 	// StartPayment Start paying for a pending order
 	// (POST /public/orders/{token}/payment)
 	StartPayment(w http.ResponseWriter, r *http.Request, token string)
+	// TransferOrderTicket Send one of the order's tickets to someone else
+	// (POST /public/orders/{token}/tickets/{ticketId}/transfer)
+	TransferOrderTicket(w http.ResponseWriter, r *http.Request, token string, ticketId openapi_types.UUID)
+	// GetHeldTicket A ticket someone was sent, by the token from their link
+	// (GET /public/tickets/{token})
+	GetHeldTicket(w http.ResponseWriter, r *http.Request, token string)
+	// TransferHeldTicket Send a ticket one was sent on to someone else
+	// (POST /public/tickets/{token}/transfer)
+	TransferHeldTicket(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2010,6 +2085,93 @@ func (siw *ServerInterfaceWrapper) StartPayment(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// TransferOrderTicket operation middleware
+func (siw *ServerInterfaceWrapper) TransferOrderTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransferOrderTicket(w, r, token, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHeldTicket operation middleware
+func (siw *ServerInterfaceWrapper) GetHeldTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHeldTicket(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TransferHeldTicket operation middleware
+func (siw *ServerInterfaceWrapper) TransferHeldTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransferHeldTicket(w, r, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2171,6 +2333,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/orders/{token}", wrapper.GetOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/orders/{token}/tickets/{ticketId}/transfer", wrapper.TransferOrderTicket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/tickets/{token}", wrapper.GetHeldTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/tickets/{token}/transfer", wrapper.TransferHeldTicket)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/orders/{token}/payment", wrapper.StartPayment)
 
 	return m
@@ -4708,6 +4873,195 @@ func (response StartPayment503JSONResponse) VisitStartPaymentResponse(w http.Res
 	return err
 }
 
+type TransferOrderTicketRequestObject struct {
+	Token    string             `json:"token"`
+	TicketId openapi_types.UUID `json:"ticketId"`
+	Body     *TransferOrderTicketJSONRequestBody
+}
+
+type TransferOrderTicketResponseObject interface {
+	VisitTransferOrderTicketResponse(w http.ResponseWriter) error
+}
+
+type TransferOrderTicket200JSONResponse Order
+
+func (response TransferOrderTicket200JSONResponse) VisitTransferOrderTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrderTicket404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response TransferOrderTicket404JSONResponse) VisitTransferOrderTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrderTicket409JSONResponse Error
+
+func (response TransferOrderTicket409JSONResponse) VisitTransferOrderTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrderTicket422JSONResponse struct{ InvalidJSONResponse }
+
+func (response TransferOrderTicket422JSONResponse) VisitTransferOrderTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrderTicket429JSONResponse struct{ TooManyJSONResponse }
+
+func (response TransferOrderTicket429JSONResponse) VisitTransferOrderTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeldTicketRequestObject struct {
+	Token string `json:"token"`
+}
+
+type GetHeldTicketResponseObject interface {
+	VisitGetHeldTicketResponse(w http.ResponseWriter) error
+}
+
+type GetHeldTicket200JSONResponse HeldTicket
+
+func (response GetHeldTicket200JSONResponse) VisitGetHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeldTicket404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetHeldTicket404JSONResponse) VisitGetHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferHeldTicketRequestObject struct {
+	Token string `json:"token"`
+	Body  *TransferHeldTicketJSONRequestBody
+}
+
+type TransferHeldTicketResponseObject interface {
+	VisitTransferHeldTicketResponse(w http.ResponseWriter) error
+}
+
+type TransferHeldTicket204Response struct {
+}
+
+func (response TransferHeldTicket204Response) VisitTransferHeldTicketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type TransferHeldTicket404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response TransferHeldTicket404JSONResponse) VisitTransferHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferHeldTicket409JSONResponse Error
+
+func (response TransferHeldTicket409JSONResponse) VisitTransferHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferHeldTicket422JSONResponse struct{ InvalidJSONResponse }
+
+func (response TransferHeldTicket422JSONResponse) VisitTransferHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferHeldTicket429JSONResponse struct{ TooManyJSONResponse }
+
+func (response TransferHeldTicket429JSONResponse) VisitTransferHeldTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ForgotPassword Email a link to choose a new password
@@ -4836,6 +5190,15 @@ type StrictServerInterface interface {
 	// StartPayment Start paying for a pending order
 	// (POST /public/orders/{token}/payment)
 	StartPayment(ctx context.Context, request StartPaymentRequestObject) (StartPaymentResponseObject, error)
+	// TransferOrderTicket Send one of the order's tickets to someone else
+	// (POST /public/orders/{token}/tickets/{ticketId}/transfer)
+	TransferOrderTicket(ctx context.Context, request TransferOrderTicketRequestObject) (TransferOrderTicketResponseObject, error)
+	// GetHeldTicket A ticket someone was sent, by the token from their link
+	// (GET /public/tickets/{token})
+	GetHeldTicket(ctx context.Context, request GetHeldTicketRequestObject) (GetHeldTicketResponseObject, error)
+	// TransferHeldTicket Send a ticket one was sent on to someone else
+	// (POST /public/tickets/{token}/transfer)
+	TransferHeldTicket(ctx context.Context, request TransferHeldTicketRequestObject) (TransferHeldTicketResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -6100,6 +6463,99 @@ func (sh *strictHandler) StartPayment(w http.ResponseWriter, r *http.Request, to
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartPaymentResponseObject); ok {
 		if err := validResponse.VisitStartPaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransferOrderTicket operation middleware
+func (sh *strictHandler) TransferOrderTicket(w http.ResponseWriter, r *http.Request, token string, ticketId openapi_types.UUID) {
+	var request TransferOrderTicketRequestObject
+
+	request.Token = token
+	request.TicketId = ticketId
+
+	var body TransferOrderTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TransferOrderTicket(ctx, request.(TransferOrderTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransferOrderTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransferOrderTicketResponseObject); ok {
+		if err := validResponse.VisitTransferOrderTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHeldTicket operation middleware
+func (sh *strictHandler) GetHeldTicket(w http.ResponseWriter, r *http.Request, token string) {
+	var request GetHeldTicketRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHeldTicket(ctx, request.(GetHeldTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHeldTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHeldTicketResponseObject); ok {
+		if err := validResponse.VisitGetHeldTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransferHeldTicket operation middleware
+func (sh *strictHandler) TransferHeldTicket(w http.ResponseWriter, r *http.Request, token string) {
+	var request TransferHeldTicketRequestObject
+
+	request.Token = token
+
+	var body TransferHeldTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TransferHeldTicket(ctx, request.(TransferHeldTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransferHeldTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransferHeldTicketResponseObject); ok {
+		if err := validResponse.VisitTransferHeldTicketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

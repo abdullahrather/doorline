@@ -195,7 +195,12 @@ func (s *Server) sendReceipt(ctx context.Context, orderID uuid.UUID, token strin
 		s.Log.Error("receipt not sent", "order", orderID, "err", err)
 		return
 	}
-	s.send(ctx, receiptEmail(r, items, s.WebURL, token))
+	pdf, err := s.ticketsPDF(ctx, r)
+	if err != nil {
+		// The receipt still links the tickets on the order page.
+		s.Log.Error("tickets PDF not attached", "order", orderID, "err", err)
+	}
+	s.send(ctx, receiptEmail(r, items, s.WebURL, token, pdf))
 }
 
 // sendRefundNotice tells the buyer that a late payment went back.

@@ -6,27 +6,30 @@ import {
   event as getEvent,
   eventOrders as getEventOrders,
   organisation as getOrganisation,
+  promoCodes as getPromoCodes,
   venues as getVenues,
   type EventDetail,
   type EventOrder,
+  type PromoCode,
   type TicketType,
 } from "@/lib/dashboard";
 import { formatPrice, fromMinor } from "@/lib/money";
-import { deleteEvent, deleteTicketType } from "@/lib/organisers";
+import { deleteEvent, deleteTicketType, endPromoCode } from "@/lib/organisers";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
-import { ActionButton, EventForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
+import { ActionButton, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders] = await Promise.all([
+  const [organisation, event, venues, orders, codes] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
     getEventOrders(lang, organisationId, eventId),
+    getPromoCodes(lang, organisationId, eventId),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -115,6 +118,8 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
       {(event.status === "published" || orders.length > 0) && (
         <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
       )}
+
+      <PromoCodes t={t} lang={lang} event={event} codes={codes} manage={manage} ids={ids} />
 
       {manage && (
         <Section title={t.dashboard.events.details}>
@@ -237,6 +242,11 @@ function Orders({
                       {order.items.map((item) => `${item.quantity} × ${item.name}`).join(" · ")} ·{" "}
                       {formatWhen(order.created_at, event.time_zone, lang)}
                     </span>
+                    {order.promo_code && (
+                      <span className="text-sm text-muted">
+                        <CodeChip code={order.promo_code} /> −{price(order.discount_minor)}
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
                     <span className={`font-display font-bold tabular-nums ${order.status === "refunded" ? "text-muted line-through" : ""}`}>
@@ -277,4 +287,78 @@ function OrderBadge({ t, order, price }: { t: Dictionary; order: EventOrder; pri
   if (order.status === "refunded") return <Badge>{status.refunded}</Badge>;
   if (order.refunded_minor > 0) return <Badge>{status.partly.replace("{amount}", price(order.refunded_minor))}</Badge>;
   return <Badge tone="success">{order.total_minor === 0 ? status.free : status.paid}</Badge>;
+}
+
+function CodeChip({ code }: { code: string }) {
+  return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-medium tracking-wider">{code}</span>;
+}
+
+function PromoCodes({
+  t,
+  lang,
+  event,
+  codes,
+  manage,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  event: EventDetail;
+  codes: PromoCode[];
+  manage: boolean;
+  ids: { lang: Locale; organisation: string; event: string };
+}) {
+  const p = t.dashboard.promoCodes;
+  return (
+    <Section title={p.title}>
+      {codes.length === 0 ? (
+        <p className="text-muted">{p.none}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {codes.map((code) => {
+            const ended = code.ended;
+            const off =
+              code.percent_off !== undefined
+                ? p.percentOff.replace("{value}", String(code.percent_off))
+                : p.amountOff.replace("{value}", formatPrice(code.amount_off_minor ?? 0, event.currency, lang));
+            const used =
+              code.max_uses !== undefined
+                ? p.used.replace("{count}", String(code.uses)).replace("{max}", String(code.max_uses))
+                : p.usedNoLimit.replace("{count}", String(code.uses));
+            return (
+              <li key={code.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 ${ended ? "opacity-60" : ""}`}>
+                <span className="rounded-lg bg-surface-2 px-2.5 py-1 font-mono text-sm font-bold tracking-wider">{code.code}</span>
+                <span className="font-medium">{off}</span>
+                <span className="text-sm text-muted">{used}</span>
+                {ended ? (
+                  <Badge>{p.ended}</Badge>
+                ) : (
+                  code.ends_at && <span className="text-sm text-muted">{p.until.replace("{date}", formatWhen(code.ends_at, event.time_zone, lang))}</span>
+                )}
+                {manage && !ended && (
+                  <div className="ml-auto">
+                    <ActionButton action={endPromoCode} fields={{ ...ids, promo_code: code.id }} label={p.end} confirm={p.confirmEnd} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {manage && (
+        <Disclosure label={p.add} open={codes.length === 0 && event.status === "published"}>
+          <div className="max-w-xl">
+            <PromoCodeForm
+              t={t}
+              lang={lang}
+              organisation={ids.organisation}
+              event={ids.event}
+              timeZone={event.time_zone}
+              currency={event.currency}
+            />
+          </div>
+        </Disclosure>
+      )}
+    </Section>
+  );
 }

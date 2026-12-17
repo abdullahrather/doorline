@@ -7,7 +7,7 @@ import { placeOrder } from "@/lib/checkout";
 import type { FormState } from "@/lib/form-data";
 import { formatPrice } from "@/lib/money";
 import { Field, Spinner } from "../../forms";
-import { buttonClass } from "../../styles";
+import { buttonClass, inputClass } from "../../styles";
 
 export type PickerTicket = {
   id: string;
@@ -94,6 +94,7 @@ export function TicketPicker({
           <legend className="mb-3 font-display font-bold tracking-tight">{t.checkout.details}</legend>
           <Field name="name" label={t.fields.name} autoComplete="name" state={state} />
           <Field name="email" label={t.fields.email} type="email" autoComplete="email" hint={t.checkout.detailsNote} state={state} />
+          <PromoCode t={t} state={state} />
           <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
             {pending && <Spinner />}
             {total === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(total))}
@@ -134,3 +135,36 @@ function Stepper({
   );
 }
 
+
+/** The promo code field, folded away until the buyer has one; open when the code was refused or kept. */
+function PromoCode({ t, state }: { t: Dictionary; state: FormState }) {
+  const error = state.fields?.promo_code;
+  return (
+    <details open={Boolean(error || state.values?.promo_code)} className="group/promo">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
+        {t.checkout.promoAsk}
+      </summary>
+      <div className="mt-3 flex animate-enter flex-col gap-1.5">
+        <label htmlFor="promo_code" className="text-sm font-medium">
+          {t.checkout.promo}
+        </label>
+        <input
+          id="promo_code"
+          name="promo_code"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          defaultValue={state.values?.promo_code}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "promo_code-error" : undefined}
+          className={`${inputClass} font-mono tracking-wider uppercase`}
+        />
+        {error && (
+          <p id="promo_code-error" className="animate-enter text-sm text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}

@@ -56,11 +56,19 @@ describe("placeOrder", () => {
     ]);
   });
 
+  it("sends a promo code when there is one, and says why it was refused", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { promo_code: "used_up" } });
+    const state = await placeOrder({}, form({ ...buyer, lang: "en", promo_code: " summer-20 ", [`quantity.${standing}`]: "1" }));
+    expect(sent[0].body).toMatchObject({ promo_code: "summer-20" });
+    expect(state.fields).toEqual({ promo_code: "This code has been used up." });
+    expect(state.values?.promo_code).toBe(" summer-20 ");
+  });
+
   it("asks for a ticket before calling the API", async () => {
     apiAnswers(201, {});
     const state = await placeOrder({}, form({ ...buyer, [`quantity.${standing}`]: "0" }));
     expect(state.error).toBe("Wählen Sie mindestens ein Ticket.");
-    expect(state.values).toEqual({ name: "Lena Vogt", email: "lena@example.com" });
+    expect(state.values).toEqual({ name: "Lena Vogt", email: "lena@example.com", promo_code: "" });
     expect(sent).toEqual([]);
   });
 

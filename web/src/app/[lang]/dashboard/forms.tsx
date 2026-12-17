@@ -9,6 +9,7 @@ import type { FormState } from "@/lib/form-data";
 import {
   acceptInvitation,
   createOrganisation,
+  createPromoCode,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -559,6 +560,46 @@ export function RefundForm({
         {pending && <Spinner />}
         {o.refund}
       </button>
+    </form>
+  );
+}
+
+export function PromoCodeForm({
+  t,
+  lang,
+  organisation,
+  event,
+  timeZone,
+  currency,
+}: Common & { organisation: string; event: string; timeZone: string; currency: string }) {
+  const [state, action, pending] = useActionState(createPromoCode, {});
+  const p = t.dashboard.promoCodes;
+  const form = "new-promo-code";
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <Hidden fields={{ lang, organisation, event, time_zone: timeZone, currency }} />
+      <Field form={form} name="code" label={p.code} state={state} hint={p.hints.code} maxLength={32} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          form={form}
+          name="kind"
+          label={p.kind}
+          state={state}
+          initial="percent"
+          options={[
+            { value: "percent", label: p.kinds.percent },
+            { value: "amount", label: p.kinds.amount },
+          ]}
+        />
+        <Field form={form} name="value" label={p.value} state={state} inputMode="decimal" hint={p.hints.value.replace("{currency}", currency)} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field form={form} name="max_uses" label={p.maxUses} state={state} inputMode="numeric" hint={p.hints.maxUses} required={false} />
+        <Field form={form} name="ends_at" label={p.endsAt} type="datetime-local" state={state} hint={p.hints.endsAt} required={false} />
+      </div>
+      <Message state={state} />
+      {state.done && <Done>{t.dashboard.saved}</Done>}
+      <Submit pending={pending}>{p.add}</Submit>
     </form>
   );
 }

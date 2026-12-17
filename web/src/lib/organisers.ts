@@ -392,3 +392,54 @@ export async function refundOrder(_: FormState, form: FormData): Promise<FormSta
   changed();
   return { done: true };
 }
+
+export async function createPromoCode(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["code", "kind", "value", "max_uses", "ends_at"]);
+  const fields: Record<string, string> = {};
+  let discount: { percent_off: number } | { amount_off_minor: number } | undefined;
+  if (entered.kind === "percent") {
+    const percent = whole(entered.value);
+    if (Number.isNaN(percent)) fields.value = reason(t, "percent_off", "out_of_range");
+    else discount = { percent_off: percent };
+  } else {
+    const amount = toMinor(entered.value, text(form, "currency"));
+    if (!amount) fields.value = reason(t, "amount_off_minor", "out_of_range");
+    else discount = { amount_off_minor: amount };
+  }
+  const maxUses = entered.max_uses.trim() ? whole(entered.max_uses) : undefined;
+  if (Number.isNaN(maxUses)) fields.max_uses = reason(t, "max_uses", "out_of_range");
+  const endsAt = entered.ends_at ? zonedToUtc(entered.ends_at, text(form, "time_zone")) : undefined;
+  if (endsAt === null) fields.ends_at = t.reasons.invalid;
+  if (Object.keys(fields).length > 0 || !discount) return { fields, values: entered };
+
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/promo-codes", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event") } },
+      body: { code: entered.code, ...discount, max_uses: maxUses, ends_at: endsAt ?? undefined },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered, { percent_off: "value", amount_off_minor: "value" });
+  changed();
+  return { done: true };
+}
+
+export async function endPromoCode(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/promo-codes/{promoCodeId}/end", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event"), promoCodeId: text(form, "promo_code") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (!answer.data) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}

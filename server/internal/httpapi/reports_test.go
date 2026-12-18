@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -220,4 +221,22 @@ func TestLiveReportEndsWhenTheMemberLeaves(t *testing.T) {
 	a.expect("DELETE", e.base+"/members/"+kaiID, e.owner, nil, 204)
 	a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("ada@example.com", e.types["Guest list"], 1), 201)
 	stream.ends(3 * time.Second)
+}
+
+func TestShutdownEndsLiveStreams(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 10, "max_per_order": 4})
+	server := httptest.NewUnstartedServer(a.handler)
+	server.Config.RegisterOnShutdown(a.server.EndStreams)
+	server.Start()
+	t.Cleanup(server.Close)
+
+	_, stream := a.followLive(server.URL+e.base+"/events/"+e.id+"/live", e.owner)
+	stream.next(2 * time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := server.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
+	stream.ends(time.Second)
 }

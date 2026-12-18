@@ -81,6 +81,7 @@ func run(log *slog.Logger) error {
 		Handler:           api.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	srv.RegisterOnShutdown(api.EndStreams)
 
 	errs := make(chan error, 1)
 	go func() {

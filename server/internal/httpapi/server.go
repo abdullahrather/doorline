@@ -62,6 +62,22 @@ type Server struct {
 	Log    *slog.Logger
 
 	mailing sync.WaitGroup // emails being sent in the background
+	// ended closes when EndStreams is called; made on first use.
+	ended     chan struct{}
+	endedMade sync.Once
+	endedOnce sync.Once
+}
+
+func (s *Server) streamsEnded() <-chan struct{} {
+	s.endedMade.Do(func() { s.ended = make(chan struct{}) })
+	return s.ended
+}
+
+// EndStreams ends the open live streams, which never end by themselves, so a shutdown doesn't
+// wait for them. Register it with http.Server.RegisterOnShutdown.
+func (s *Server) EndStreams() {
+	s.streamsEnded()
+	s.endedOnce.Do(func() { close(s.ended) })
 }
 
 var _ StrictServerInterface = (*Server)(nil)

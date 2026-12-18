@@ -204,6 +204,8 @@ func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.streamsEnded():
+			return
 		case <-changes:
 			if later == nil {
 				later = time.After(max(0, liveGap-time.Since(last)))

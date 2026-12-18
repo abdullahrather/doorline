@@ -26,6 +26,9 @@ const de: Dictionary = {
   fields: { name: "Name", email: "E-Mail-Adresse", password: "Passwort", newPassword: "Neues Passwort" },
   hints: { password: "Mindestens 10 Zeichen." },
   reasons: {
+    "subject.invalid": "Bitte schreiben Sie den Betreff in eine Zeile.",
+    "subject.too_long": "Bitte höchstens 150 Zeichen für den Betreff.",
+    "body.too_long": "Bitte höchstens 5.000 Zeichen für die Nachricht.",
     invalid: "Das sieht nicht richtig aus.",
     required: "Bitte ausfüllen.",
     too_short: "Bitte mindestens 10 Zeichen verwenden.",
@@ -282,6 +285,7 @@ const de: Dictionary = {
       optional: "Optional.",
     },
     errors: {
+      no_recipients: "Noch hat niemand ein Ticket, also gibt es niemanden anzuschreiben.",
       forbidden: "Ihre Rolle erlaubt das nicht.",
       not_found: "Das gibt es nicht mehr. Bitte laden Sie die Seite neu.",
       last_owner: "Eine Organisation braucht einen Inhaber. Machen Sie zuerst jemand anderen zum Inhaber.",
@@ -325,6 +329,20 @@ const de: Dictionary = {
       cancelled: "Storniert",
       next: "Nächste Seite",
       first: "Zur ersten Seite",
+    },
+    messages: {
+      write: "An Ticketinhaber schreiben",
+      title: "Nachrichten an Ticketinhaber",
+      subject: "Betreff",
+      body: "Nachricht",
+      hint: "Geht an alle mit gültigem Ticket, einmal pro E-Mail-Adresse. Wir ergänzen eine kurze Anrede und nennen den Absender. Höchstens 5 am Tag.",
+      send: "An Ticketinhaber senden",
+      confirm: "Diese Nachricht jetzt an alle mit Ticket senden? Das lässt sich nicht zurücknehmen.",
+      sent: "Gesendet. Sie steht oben in der Liste.",
+      limit: "Diese Veranstaltung hat heute schon 5 Nachrichten gesendet. Bitte morgen wieder.",
+      none: "Noch keine Nachrichten. Erinnerungen gehen einen Tag vor der Veranstaltung von selbst raus.",
+      by: "{name} · {date} · {count} Adressen",
+      byGone: "{date} · {count} Adressen",
     },
     reports: {
       title: "Live-Bericht",

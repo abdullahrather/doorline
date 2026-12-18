@@ -24,6 +24,9 @@ const en = {
   fields: { name: "Name", email: "Email address", password: "Password", newPassword: "New password" },
   hints: { password: "At least 10 characters." },
   reasons: {
+    "subject.invalid": "Keep the subject on one line.",
+    "subject.too_long": "Keep the subject to 150 characters.",
+    "body.too_long": "Keep the message to 5,000 characters.",
     invalid: "This doesn't look right.",
     required: "Fill this in.",
     too_short: "Use at least 10 characters.",
@@ -280,6 +283,7 @@ const en = {
       optional: "Optional.",
     },
     errors: {
+      no_recipients: "Nobody has a ticket yet, so there is no one to write to.",
       forbidden: "Your role doesn't allow this.",
       not_found: "This doesn't exist any more. Reload the page.",
       last_owner: "An organisation needs an owner. Make someone else an owner first.",
@@ -323,6 +327,20 @@ const en = {
       cancelled: "Cancelled",
       next: "Next page",
       first: "Back to the first page",
+    },
+    messages: {
+      write: "Write to ticket holders",
+      title: "Messages to ticket holders",
+      subject: "Subject",
+      body: "Message",
+      hint: "Goes to everyone with a valid ticket, once per email address. We add a short greeting and say who sends it. At most 5 a day.",
+      send: "Send to ticket holders",
+      confirm: "Email this to everyone with a ticket now? It can't be taken back.",
+      sent: "Sent. It is in the list above.",
+      limit: "This event has sent 5 messages today. Try again tomorrow.",
+      none: "No messages sent yet. Reminders go out by themselves a day before the event.",
+      by: "{name} · {date} · {count} addresses",
+      byGone: "{date} · {count} addresses",
     },
     reports: {
       title: "Live report",

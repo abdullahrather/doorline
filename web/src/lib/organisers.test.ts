@@ -35,6 +35,7 @@ const {
   saveEntrance,
   saveEvent,
   saveTicketType,
+  sendEventMessage,
   setMemberRole,
 } = await import("./organisers");
 
@@ -386,6 +387,32 @@ describe("createPromoCode", () => {
     apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { code: "taken", percent_off: "out_of_range" } });
     const state = await createPromoCode({}, code({ kind: "percent", value: "120" }));
     expect(state.fields).toEqual({ code: "The event has this code already.", value: "From 1 to 100." });
+  });
+});
+
+describe("sendEventMessage", () => {
+  const message = (fields: Record<string, string>) => form({ lang: "de", organisation: org, event: eventId, subject: "Einlass", body: "Ab 19 Uhr.", ...fields });
+
+  it("sends the message and refreshes the history", async () => {
+    apiAnswers(201, { id: "m" });
+    expect(await sendEventMessage({}, message({}))).toEqual({ done: true });
+    expect(calls[0]).toMatchObject({ method: "POST", path: `/organisations/${org}/events/${eventId}/messages`, body: { subject: "Einlass", body: "Ab 19 Uhr." } });
+    expect(revalidated).toHaveLength(1);
+  });
+
+  it("says when the day's messages are used up, keeping what was written", async () => {
+    apiAnswers(429, { code: "rate_limited", message: "Too many." });
+    expect(await sendEventMessage({}, message({}))).toEqual({
+      error: "Diese Veranstaltung hat heute schon 5 Nachrichten gesendet. Bitte morgen wieder.",
+      values: { subject: "Einlass", body: "Ab 19 Uhr." },
+    });
+  });
+
+  it("explains a refusal next to its field, or that nobody has a ticket", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { subject: "invalid" } });
+    expect((await sendEventMessage({}, message({ subject: "a\nb" }))).fields).toEqual({ subject: "Bitte schreiben Sie den Betreff in eine Zeile." });
+    apiAnswers(409, { code: "no_recipients", message: "Nobody." });
+    expect((await sendEventMessage({}, message({}))).error).toBe("Noch hat niemand ein Ticket, also gibt es niemanden anzuschreiben.");
   });
 });
 

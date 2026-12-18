@@ -438,6 +438,25 @@ export async function createPromoCode(_: FormState, form: FormData): Promise<For
   return { done: true };
 }
 
+export async function sendEventMessage(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["subject", "body"]);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/messages", {
+      headers,
+      params: { path: { ...orgPath(form), eventId: text(form, "event") } },
+      body: { subject: entered.subject, body: entered.body },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (answer.response.status === 429) return { error: t.dashboard.messages.limit, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  return { done: true };
+}
+
 export async function endPromoCode(_: FormState, form: FormData): Promise<FormState> {
   const lang = localeOf(form);
   const t = getDictionary(lang);

@@ -117,8 +117,8 @@ jobs:
 
   # Every page type checked with axe for WCAG 2.2 A and AA in light and dark mode, and the keyboard
   # paths, against a production build of the website talking to the real API (web/e2e).
-  accessibility:
-    name: Accessibility
+  browser:
+    name: Browser checks
     runs-on: ubuntu-latest
     services:
       postgres:

@@ -6,7 +6,7 @@ import { initials } from "../styles";
 /** A card around a part of a dashboard page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6 shadow-card">
+    <section className="@container flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6 shadow-card">
       <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
       {children}
     </section>
@@ -75,7 +75,7 @@ export function CalendarTile({ iso, timeZone, lang }: { iso: string; timeZone: s
   return (
     <span aria-hidden className="flex w-14 shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-surface text-center">
       <span className="bg-primary py-0.5 text-[0.7rem] font-bold tracking-wide text-on-primary uppercase">{month}</span>
-      <span className="py-1 font-display text-xl font-bold">{day}</span>
+      <span className="py-1 font-display text-xl font-bold text-foreground">{day}</span>
     </span>
   );
 }

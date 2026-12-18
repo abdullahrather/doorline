@@ -148,7 +148,7 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 }
 
 // stillHeld reports whether a paid order can have its tickets: its hold is running, or the tickets
-// it held are still free.
+// it held, seats included, are still free.
 func stillHeld(ctx context.Context, q *db.Queries, order db.Order) (bool, error) {
 	if time.Now().Before(order.ExpiresAt) {
 		return true, nil
@@ -178,5 +178,5 @@ func stillHeld(ctx context.Context, q *db.Queries, order db.Order) (bool, error)
 			return false, nil
 		}
 	}
-	return true, nil
+	return seatsStillHeld(ctx, q, order.ID)
 }

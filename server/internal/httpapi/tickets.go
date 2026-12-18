@@ -49,8 +49,9 @@ func (s *Server) orderTickets(ctx context.Context, o db.Order, seed []byte) ([]T
 			sent = append(sent, sentTicket{Id: r.ID, Name: r.TicketTypeName, SentTo: *r.HolderEmail})
 			continue
 		}
-		code := tickets.Sign(seed, tickets.Ticket{ID: r.ID, EventID: r.EventID, TicketTypeID: r.TicketTypeID, Version: uint32(r.Version)})
-		mine = append(mine, Ticket{Id: r.ID, TicketTypeId: r.TicketTypeID, Name: r.TicketTypeName, Code: code})
+		apiSeat, seat := ticketSeat(r.SectionName, r.SeatRow, r.SeatNumber, r.SeatKind)
+		code := tickets.Sign(seed, tickets.Ticket{ID: r.ID, EventID: r.EventID, TicketTypeID: r.TicketTypeID, Version: uint32(r.Version), Seat: seat})
+		mine = append(mine, Ticket{Id: r.ID, TicketTypeId: r.TicketTypeID, Name: r.TicketTypeName, Code: code, Seat: apiSeat})
 	}
 	return mine, sent, nil
 }
@@ -81,8 +82,9 @@ func (s *Server) ListMyTickets(ctx context.Context, _ ListMyTicketsRequestObject
 	out := make([]MyTicket, 0, len(rows))
 	for _, r := range rows {
 		t := r.Ticket
-		m := MyTicket{Id: t.ID, Name: r.TicketTypeName, HolderName: r.Holder,
-			Code: tickets.Sign(r.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version)})}
+		apiSeat, seat := ticketSeat(r.SectionName, r.SeatRow, r.SeatNumber, r.SeatKind)
+		m := MyTicket{Id: t.ID, Name: r.TicketTypeName, HolderName: r.Holder, Seat: apiSeat,
+			Code: tickets.Sign(r.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat})}
 		m.Event.Slug, m.Event.Name, m.Event.StartsAt, m.Event.EndsAt, m.Event.TimeZone = r.EventSlug, r.EventName, r.EventStartsAt, r.EventEndsAt, r.EventTimeZone
 		m.Event.Venue.Name, m.Event.Venue.Address, m.Event.Venue.City = r.VenueName, r.VenueAddress, r.VenueCity
 		out = append(out, m)

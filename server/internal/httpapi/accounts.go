@@ -34,6 +34,7 @@ var publicOperations = map[string]bool{
 	"ResetPassword":        true,
 	"ListPublicEvents":     true,
 	"GetPublicEvent":       true,
+	"GetPublicSeats":       true,
 	"CreateOrder":          true,
 	"CreateQueueChallenge": true,
 	"JoinQueue":            true,

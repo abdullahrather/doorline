@@ -220,7 +220,7 @@ func (s *Server) CreateEvent(ctx context.Context, request CreateEventRequestObje
 	if err != nil {
 		return nil, err
 	}
-	return CreateEvent201JSONResponse(withTicketTypes(apiEvent(event), nil)), nil
+	return CreateEvent201JSONResponse(withTicketTypes(apiEvent(event), nil, nil)), nil
 }
 
 func (s *Server) UpdateEvent(ctx context.Context, request UpdateEventRequestObject) (UpdateEventResponseObject, error) {
@@ -240,6 +240,22 @@ func (s *Server) UpdateEvent(ctx context.Context, request UpdateEventRequestObje
 	}
 	if len(fields) > 0 {
 		return UpdateEvent422JSONResponse{invalid(fields)}, nil
+	}
+	current, err := s.queries().GetEvent(ctx, db.GetEventParams{OrganisationID: m.Organisation.ID, ID: request.EventId})
+	if isNoRows(err) {
+		return UpdateEvent404JSONResponse{notFound()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if current.VenueID != in.VenueId {
+		seated, err := s.queries().EventHasSections(ctx, current.ID)
+		if err != nil {
+			return nil, err
+		}
+		if seated {
+			return UpdateEvent422JSONResponse{invalid(map[string]string{"venue_id": "has_seats"})}, nil
+		}
 	}
 	event, err := s.queries().UpdateEvent(ctx, db.UpdateEventParams{
 		OrganisationID: m.Organisation.ID, ID: request.EventId, VenueID: in.VenueId, Name: in.Name, Description: *in.Description,
@@ -385,17 +401,25 @@ func (s *Server) eventDetail(ctx context.Context, event db.Event) (EventDetail, 
 	if err != nil {
 		return EventDetail{}, err
 	}
-	return withTicketTypes(apiEvent(event), ticketTypes), nil
+	sections, err := s.queries().ListEventTicketTypeSections(ctx, event.ID)
+	if err != nil {
+		return EventDetail{}, err
+	}
+	sectionIDs := map[uuid.UUID][]uuid.UUID{}
+	for _, r := range sections {
+		sectionIDs[r.TicketTypeID] = append(sectionIDs[r.TicketTypeID], r.SectionID)
+	}
+	return withTicketTypes(apiEvent(event), ticketTypes, sectionIDs), nil
 }
 
-func withTicketTypes(e Event, ticketTypes []db.TicketType) EventDetail {
+func withTicketTypes(e Event, ticketTypes []db.TicketType, sectionIDs map[uuid.UUID][]uuid.UUID) EventDetail {
 	detail := EventDetail{
 		Id: e.Id, Slug: e.Slug, Status: e.Status, VenueId: e.VenueId, Name: e.Name, Description: e.Description,
 		StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency, TaxRatePpm: e.TaxRatePpm,
 		AdmitPerMinute: e.AdmitPerMinute, TicketTypes: make([]TicketType, 0, len(ticketTypes)),
 	}
 	for _, t := range ticketTypes {
-		detail.TicketTypes = append(detail.TicketTypes, apiTicketType(t))
+		detail.TicketTypes = append(detail.TicketTypes, apiTicketType(t, sectionIDs[t.ID]))
 	}
 	return detail
 }
@@ -426,10 +450,20 @@ func (s *Server) CreateTicketType(ctx context.Context, request CreateTicketTypeR
 		return CreateTicketType403JSONResponse{forbidden()}, nil
 	}
 	in, fields := ticketTypeInput(*request.Body, event)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	sections, err := ticketTypeSections(ctx, q, event, in, fields)
+	if err != nil {
+		return nil, err
+	}
 	if len(fields) > 0 {
 		return CreateTicketType422JSONResponse{invalid(fields)}, nil
 	}
-	ticketType, err := s.queries().CreateTicketType(ctx, db.CreateTicketTypeParams{
+	ticketType, err := q.CreateTicketType(ctx, db.CreateTicketTypeParams{
 		EventID: event.ID, Name: in.Name, Description: *in.Description, PriceMinor: in.PriceMinor,
 		Quantity: int32(in.Quantity), MaxPerOrder: int32(in.MaxPerOrder), SalesStart: in.SalesStart, SalesEnd: in.SalesEnd,
 		MaxPerBuyer: int32Ptr(in.MaxPerBuyer),
@@ -437,7 +471,13 @@ func (s *Server) CreateTicketType(ctx context.Context, request CreateTicketTypeR
 	if err != nil {
 		return nil, err
 	}
-	return CreateTicketType201JSONResponse(apiTicketType(ticketType)), nil
+	if err := q.SetTicketTypeSections(ctx, db.SetTicketTypeSectionsParams{TicketTypeID: ticketType.ID, SectionIds: sections}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return CreateTicketType201JSONResponse(apiTicketType(ticketType, sections)), nil
 }
 
 func (s *Server) UpdateTicketType(ctx context.Context, request UpdateTicketTypeRequestObject) (UpdateTicketTypeResponseObject, error) {
@@ -452,10 +492,20 @@ func (s *Server) UpdateTicketType(ctx context.Context, request UpdateTicketTypeR
 		return UpdateTicketType403JSONResponse{forbidden()}, nil
 	}
 	in, fields := ticketTypeInput(*request.Body, event)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	sections, err := ticketTypeSections(ctx, q, event, in, fields)
+	if err != nil {
+		return nil, err
+	}
 	if len(fields) > 0 {
 		return UpdateTicketType422JSONResponse{invalid(fields)}, nil
 	}
-	ticketType, err := s.queries().UpdateTicketType(ctx, db.UpdateTicketTypeParams{
+	ticketType, err := q.UpdateTicketType(ctx, db.UpdateTicketTypeParams{
 		EventID: event.ID, ID: request.TicketTypeId, Name: in.Name, Description: *in.Description, PriceMinor: in.PriceMinor,
 		Quantity: int32(in.Quantity), MaxPerOrder: int32(in.MaxPerOrder), SalesStart: in.SalesStart, SalesEnd: in.SalesEnd,
 		MaxPerBuyer: int32Ptr(in.MaxPerBuyer),
@@ -466,7 +516,30 @@ func (s *Server) UpdateTicketType(ctx context.Context, request UpdateTicketTypeR
 	if err != nil {
 		return nil, err
 	}
-	return UpdateTicketType200JSONResponse(apiTicketType(ticketType)), nil
+	// The ticket type's row is locked now, so no order can be made for it until this commits.
+	before, err := typeSections(ctx, q, event.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !sameSections(before[ticketType.ID], sections) {
+		hasOrders, err := q.TicketTypeHasOrders(ctx, ticketType.ID)
+		if err != nil {
+			return nil, err
+		}
+		if hasOrders {
+			return UpdateTicketType422JSONResponse{invalid(map[string]string{"section_ids": "has_orders"})}, nil
+		}
+		if err := q.ClearTicketTypeSections(ctx, ticketType.ID); err != nil {
+			return nil, err
+		}
+		if err := q.SetTicketTypeSections(ctx, db.SetTicketTypeSectionsParams{TicketTypeID: ticketType.ID, SectionIds: sections}); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return UpdateTicketType200JSONResponse(apiTicketType(ticketType, sections)), nil
 }
 
 func (s *Server) DeleteTicketType(ctx context.Context, request DeleteTicketTypeRequestObject) (DeleteTicketTypeResponseObject, error) {
@@ -562,11 +635,39 @@ func ticketTypeInput(in TicketTypeInput, event db.Event) (TicketTypeInput, map[s
 	return in, fields
 }
 
-func apiTicketType(t db.TicketType) TicketType {
+func apiTicketType(t db.TicketType, sectionIDs []uuid.UUID) TicketType {
 	return TicketType{
 		Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor,
 		Quantity: int(t.Quantity), MaxPerOrder: int(t.MaxPerOrder), MaxPerBuyer: intPtr(t.MaxPerBuyer), SalesStart: t.SalesStart, SalesEnd: t.SalesEnd,
+		SectionIds: orEmpty(sectionIDs),
 	}
+}
+
+// ticketTypeSections checks the sections a ticket type is to sell seats in: the event venue's, each once.
+func ticketTypeSections(ctx context.Context, q *db.Queries, event db.Event, in TicketTypeInput, fields map[string]string) ([]uuid.UUID, error) {
+	if in.SectionIds == nil {
+		return []uuid.UUID{}, nil
+	}
+	ids := *in.SectionIds
+	seen := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			fields["section_ids"] = "invalid"
+			return ids, nil
+		}
+		seen[id] = true
+	}
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	n, err := q.CountVenueSections(ctx, db.CountVenueSectionsParams{VenueID: event.VenueID, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	if n != int64(len(ids)) {
+		fields["section_ids"] = "invalid"
+	}
+	return ids, nil
 }
 
 // Public
@@ -605,6 +706,14 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 	if err != nil {
 		return nil, err
 	}
+	sections, err := typeSections(ctx, q, row.Event.ID)
+	if err != nil {
+		return nil, err
+	}
+	seated := map[uuid.UUID]bool{}
+	for id := range sections {
+		seated[id] = true
+	}
 	e, v, now := row.Event, row.Venue, time.Now()
 	out := GetPublicEvent200JSONResponse{
 		Slug: e.Slug, Name: e.Name, Description: e.Description, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
@@ -620,7 +729,7 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 		}
 		out.TicketTypes = append(out.TicketTypes, PublicTicketType{
 			Id: t.ID, Name: t.Name, Description: t.Description, PriceMinor: t.PriceMinor, MaxPerOrder: int(t.MaxPerOrder), MaxPerBuyer: intPtr(t.MaxPerBuyer),
-			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: status,
+			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: status, Seated: seated[t.ID],
 		})
 	}
 	return out, nil

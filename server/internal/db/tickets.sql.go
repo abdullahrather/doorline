@@ -22,15 +22,17 @@ func (q *Queries) CancelOrderTickets(ctx context.Context, orderID uuid.UUID) err
 }
 
 const getTicketDetails = `-- name: GetTicketDetails :one
-SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
     events.starts_at AS event_starts_at, events.ends_at AS event_ends_at, events.time_zone AS event_time_zone,
     events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address,
-    venues.city AS venue_city, orders.name AS buyer_name
+    venues.city AS venue_city, orders.name AS buyer_name, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
 JOIN events ON events.id = tickets.event_id
 JOIN venues ON venues.id = events.venue_id
 JOIN orders ON orders.id = tickets.order_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.id = $1
 `
 
@@ -47,6 +49,10 @@ type GetTicketDetailsRow struct {
 	VenueAddress       string
 	VenueCity          string
 	BuyerName          string
+	SectionName        *string
+	SeatRow            *string
+	SeatNumber         *string
+	SeatKind           *string
 }
 
 // A ticket with its event, venue and buyer, for its holder's page and emails.
@@ -65,6 +71,7 @@ func (q *Queries) GetTicketDetails(ctx context.Context, id uuid.UUID) (GetTicket
 		&i.Ticket.HolderEmail,
 		&i.Ticket.HolderLocale,
 		&i.Ticket.HolderTokenHash,
+		&i.Ticket.SeatID,
 		&i.TicketTypeName,
 		&i.EventSlug,
 		&i.EventName,
@@ -76,36 +83,51 @@ func (q *Queries) GetTicketDetails(ctx context.Context, id uuid.UUID) (GetTicket
 		&i.VenueAddress,
 		&i.VenueCity,
 		&i.BuyerName,
+		&i.SectionName,
+		&i.SeatRow,
+		&i.SeatNumber,
+		&i.SeatKind,
 	)
 	return i, err
 }
 
 const issueTickets = `-- name: IssueTickets :exec
-INSERT INTO tickets (order_id, event_id, ticket_type_id)
-SELECT orders.id, orders.event_id, order_items.ticket_type_id
-FROM orders
-JOIN order_items ON order_items.order_id = orders.id
-CROSS JOIN generate_series(1, order_items.quantity)
-WHERE orders.id = $1
-ORDER BY order_items.ticket_type_id
+INSERT INTO tickets (order_id, event_id, ticket_type_id, seat_id)
+SELECT issued.order_id, issued.event_id, issued.ticket_type_id, issued.seat_id
+FROM (
+    SELECT orders.id AS order_id, orders.event_id, order_items.ticket_type_id, NULL::uuid AS seat_id
+    FROM orders
+    JOIN order_items ON order_items.order_id = orders.id
+    CROSS JOIN generate_series(1, order_items.quantity)
+    WHERE orders.id = $1
+        AND NOT EXISTS (SELECT 1 FROM ticket_type_sections WHERE ticket_type_sections.ticket_type_id = order_items.ticket_type_id)
+    UNION ALL
+    SELECT seat_claims.order_id, seat_claims.event_id, seat_claims.ticket_type_id, seat_claims.seat_id
+    FROM seat_claims
+    WHERE seat_claims.order_id = $1
+) AS issued
+ORDER BY issued.ticket_type_id, issued.seat_id
 `
 
-// One ticket for each admission in an order that was just confirmed.
+// One ticket for each admission in an order that was just confirmed: one per claimed seat for
+// seated ticket types, as many as were ordered for the others.
 func (q *Queries) IssueTickets(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, issueTickets, id)
 	return err
 }
 
 const listAccountTickets = `-- name: ListAccountTickets :many
-SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
     events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at, events.ends_at AS event_ends_at,
     events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
-    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city
+    venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN orders ON orders.id = tickets.order_id
 JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
 JOIN events ON events.id = tickets.event_id
 JOIN venues ON venues.id = events.venue_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.status = 'valid' AND events.ends_at > now()
     AND (tickets.holder_email = $1 OR (tickets.holder_email IS NULL AND orders.email = $1))
 ORDER BY events.starts_at, tickets.ticket_type_id, tickets.id
@@ -124,6 +146,10 @@ type ListAccountTicketsRow struct {
 	VenueName          string
 	VenueAddress       string
 	VenueCity          string
+	SectionName        *string
+	SeatRow            *string
+	SeatNumber         *string
+	SeatKind           *string
 }
 
 // The valid tickets held under an email address for events that haven't ended: those sent to it,
@@ -149,6 +175,7 @@ func (q *Queries) ListAccountTickets(ctx context.Context, email *string) ([]List
 			&i.Ticket.HolderEmail,
 			&i.Ticket.HolderLocale,
 			&i.Ticket.HolderTokenHash,
+			&i.Ticket.SeatID,
 			&i.TicketTypeName,
 			&i.Holder,
 			&i.EventSlug,
@@ -160,6 +187,10 @@ func (q *Queries) ListAccountTickets(ctx context.Context, email *string) ([]List
 			&i.VenueName,
 			&i.VenueAddress,
 			&i.VenueCity,
+			&i.SectionName,
+			&i.SeatRow,
+			&i.SeatNumber,
+			&i.SeatKind,
 		); err != nil {
 			return nil, err
 		}
@@ -172,9 +203,11 @@ func (q *Queries) ListAccountTickets(ctx context.Context, email *string) ([]List
 }
 
 const listOrderTickets = `-- name: ListOrderTickets :many
-SELECT tickets.id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.holder_email, ticket_types.name AS ticket_type_name
+SELECT tickets.id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.holder_email, ticket_types.name AS ticket_type_name, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.order_id = $1 AND tickets.status = 'valid'
 ORDER BY tickets.ticket_type_id, tickets.id
 `
@@ -186,6 +219,10 @@ type ListOrderTicketsRow struct {
 	Version        int32
 	HolderEmail    *string
 	TicketTypeName string
+	SectionName    *string
+	SeatRow        *string
+	SeatNumber     *string
+	SeatKind       *string
 }
 
 // An order's tickets that still let someone in, with whom each was sent to, if anyone.
@@ -205,6 +242,10 @@ func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]Li
 			&i.Version,
 			&i.HolderEmail,
 			&i.TicketTypeName,
+			&i.SectionName,
+			&i.SeatRow,
+			&i.SeatNumber,
+			&i.SeatKind,
 		); err != nil {
 			return nil, err
 		}
@@ -217,7 +258,7 @@ func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]Li
 }
 
 const lockHeldTicket = `-- name: LockHeldTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) LockHeldTicket(ctx context.Context, holderTokenHash []byte) (Ticket, error) {
@@ -235,12 +276,13 @@ func (q *Queries) LockHeldTicket(ctx context.Context, holderTokenHash []byte) (T
 		&i.HolderEmail,
 		&i.HolderLocale,
 		&i.HolderTokenHash,
+		&i.SeatID,
 	)
 	return i, err
 }
 
 const lockOrderTicket = `-- name: LockOrderTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash FROM tickets WHERE id = $1 AND order_id = $2 FOR UPDATE
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE id = $1 AND order_id = $2 FOR UPDATE
 `
 
 type LockOrderTicketParams struct {
@@ -263,6 +305,7 @@ func (q *Queries) LockOrderTicket(ctx context.Context, arg LockOrderTicketParams
 		&i.HolderEmail,
 		&i.HolderLocale,
 		&i.HolderTokenHash,
+		&i.SeatID,
 	)
 	return i, err
 }

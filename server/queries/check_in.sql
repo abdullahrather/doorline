@@ -30,9 +30,11 @@ ORDER BY entrances.created_at, entrances.id;
 
 -- name: ListDoorTickets :many
 -- Every ticket of an event, cancelled ones too, with whom it is for: the guest list door devices keep.
-SELECT tickets.id, tickets.ticket_type_id, tickets.version, tickets.status, COALESCE(tickets.holder_name, orders.name)::text AS holder
+SELECT tickets.id, tickets.ticket_type_id, tickets.version, tickets.status, COALESCE(tickets.holder_name, orders.name)::text AS holder, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN orders ON orders.id = tickets.order_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.event_id = $1
 ORDER BY tickets.id;
 

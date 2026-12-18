@@ -136,6 +136,31 @@ type PromoCode struct {
 	CreatedAt      time.Time
 }
 
+type Seat struct {
+	ID        uuid.UUID
+	SectionID uuid.UUID
+	RowLabel  string
+	Number    string
+	X         float64
+	Y         float64
+	Kind      string
+	Position  int32
+}
+
+type SeatClaim struct {
+	EventID      uuid.UUID
+	SeatID       uuid.UUID
+	OrderID      uuid.UUID
+	TicketTypeID uuid.UUID
+}
+
+type SeatSection struct {
+	ID        uuid.UUID
+	VenueID   uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     uuid.UUID
@@ -162,6 +187,7 @@ type Ticket struct {
 	HolderEmail     *string
 	HolderLocale    *string
 	HolderTokenHash []byte
+	SeatID          *uuid.UUID
 }
 
 type TicketType struct {
@@ -176,6 +202,11 @@ type TicketType struct {
 	SalesEnd    *time.Time
 	CreatedAt   time.Time
 	MaxPerBuyer *int32
+}
+
+type TicketTypeSection struct {
+	TicketTypeID uuid.UUID
+	SectionID    uuid.UUID
 }
 
 type User struct {

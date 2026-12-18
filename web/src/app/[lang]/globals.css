@@ -144,6 +144,21 @@ body {
   outline-offset: 2px;
 }
 
+/* "Edit" and "Add" panels grow open and shrink shut. */
+.disclosure {
+  interpolate-size: allow-keywords;
+}
+.disclosure::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 250ms var(--ease-out-soft),
+    content-visibility 250ms allow-discrete;
+}
+.disclosure[open]::details-content {
+  height: auto;
+}
+
 /* Page changes (React's <ViewTransition>, see motion.tsx). Short: the old page leaves fast, the new one arrives gently. */
 ::view-transition {
   /* Clicks during a change reach the page. */
@@ -261,6 +276,10 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* A pseudo-element "*" doesn't reach. */
+  .disclosure::details-content {
+    transition-duration: 0.01ms !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),

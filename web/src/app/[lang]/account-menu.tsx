@@ -56,31 +56,32 @@ export function AccountMenu({ t, lang, name, email }: { t: Dictionary; lang: Loc
       >
         {initials(name)}
       </button>
-      {open && (
-        <div
-          id={panel}
-          className="absolute right-0 z-50 mt-2 w-64 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1.5 shadow-pop"
-        >
-          <div className="px-3 py-2">
-            <p className="truncate text-sm font-medium">{name}</p>
-            <p className="truncate text-sm text-muted">{email}</p>
-          </div>
-          <div className="my-1 h-px bg-line" />
-          <Link href={`/${lang}/dashboard`} className={item}>
-            {t.account.dashboard}
-          </Link>
-          <Link href={`/${lang}/account`} className={item}>
-            {t.account.title}
-          </Link>
-          <div className="my-1 h-px bg-line" />
-          <form action={signOut}>
-            <input type="hidden" name="lang" value={lang} />
-            <button type="submit" className={`${item} text-danger`}>
-              {t.account.signOut}
-            </button>
-          </form>
+      {/* Grows out of the avatar and shrinks back into it; hidden, it can't be reached. */}
+      <div
+        id={panel}
+        className={`absolute right-0 z-50 mt-2 w-64 origin-top-right rounded-xl border border-line bg-surface p-1.5 shadow-pop transition-[opacity,scale,translate,visibility] duration-150 ease-(--ease-out-soft) ${
+          open ? "visible scale-100 opacity-100" : "invisible -translate-y-1 scale-95 opacity-0"
+        }`}
+      >
+        <div className="px-3 py-2">
+          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="truncate text-sm text-muted">{email}</p>
         </div>
-      )}
+        <div className="my-1 h-px bg-line" />
+        <Link href={`/${lang}/dashboard`} className={item}>
+          {t.account.dashboard}
+        </Link>
+        <Link href={`/${lang}/account`} className={item}>
+          {t.account.title}
+        </Link>
+        <div className="my-1 h-px bg-line" />
+        <form action={signOut}>
+          <input type="hidden" name="lang" value={lang} />
+          <button type="submit" className={`${item} text-danger`}>
+            {t.account.signOut}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

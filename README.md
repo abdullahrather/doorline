@@ -28,6 +28,12 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
   - Promo codes take a percentage or an amount off. Tax is shown the way the venue's country expects: included in the prices, or added at checkout in the US and Canada.
   - Receipts arrive by email in the buyer's language, with the tickets attached as a PDF, one page and QR code per ticket. A payment that arrives after its tickets were sold to someone else is refunded automatically.
 - **Orders for organisers**: each event's orders with tickets sold, revenue and refunds, partial or full refunds through Stripe with an email to the buyer, and promo codes with use limits and an end.
+- **Reports and attendees**: each event's report shows, per ticket type, capacity, sold, held, revenue and check-ins, with sales per day in the event's time zone and check-ins per entrance in 15-minute steps. It updates live while the page is open (server-sent events). There's an attendee list with search, CSV downloads of orders and attendees, messages by email to every ticket holder (with a history), and automatic reminders the day before.
+- **Seated events**:
+  - Venues get seat maps: sections drawn as rows of seats, straight or curved, with wheelchair spaces and companion seats. A ticket type sells the seats of one or more sections, as a price zone.
+  - Buyers choose their seats on a map at checkout (zoom, keyboard, live free, held and sold states) or take the best available: side by side, in the frontmost row, nearest the middle. Chosen seats are held with the order for 10 minutes.
+  - A seat is never sold twice: each claim is unique per event and seat in the database. In a load test, 10,000 buyers rushed 1,000 seats and each seat was sold exactly once.
+  - The seat is part of the signed QR code. It shows on the website and app tickets, the PDF, the scanner's result, the attendee list and the CSV.
 - **Signed tickets**: a confirmed order gets one ticket per admission, each with a code for its QR code signed with the event's own Ed25519 key. Scanners fetch the event's public key and can check a code without a connection; a full refund cancels the order's tickets. A ticket can be sent to someone else by email: they get a link and a PDF of their own, and the old code goes out of date.
 - **My tickets in the app**: signed-in buyers see the tickets for upcoming events bought with or sent to their email address. A ticket opens full screen with its QR code and turns the screen brightness up for the scanner. The app keeps the tickets on the phone, so they still open with no signal.
 - **Check-in at the door**: organisers set up entrances, each admitting every ticket or only some ticket types. Door devices download a door list (the event's public key, every ticket with its current version and holder, and the check-ins so far) and send their scans in batches when they have a signal. A ticket is checked in once: when two devices scanned it offline, the earlier scan wins, and every device learns about it at its next sync. Counts per ticket type and entrance.
@@ -117,7 +123,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 
-CI also runs a small ticket rush with [k6](https://k6.io) (`load/rush.js`): 2,000 buyers for 200 tickets, straight and through the waiting room, failing on any ticket sold twice or slow answers. [docs/load-testing.md](docs/load-testing.md) shows how to run it and has the results of 10,000 buyers for 1,000 tickets.
+CI also runs small ticket rushes with [k6](https://k6.io) (`load/rush.js`): 2,000 buyers for 200 tickets, straight and through the waiting room, and 2,000 buyers for 200 seats. A run fails on any ticket or seat sold twice, or on slow answers. [docs/load-testing.md](docs/load-testing.md) shows how to run them and has the results of 10,000 buyers for 1,000 tickets and for 1,000 seats.
 
 ## Releases
 

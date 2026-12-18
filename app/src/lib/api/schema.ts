@@ -350,6 +350,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/venues/{venueId}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+            };
+            cookie?: never;
+        };
+        /** The venue's seat map, oldest section first (all members) */
+        get: operations["listSections"];
+        put?: never;
+        /**
+         * Add a section of seats (owners and managers)
+         * @description In `fields`: `name` is `taken` when the venue has a section with that name, and `seats` is `invalid` when two seats share a row and number or one of them is out of range.
+         */
+        post: operations["createSection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+                sectionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a section and redraw its seats (owners and managers)
+         * @description A seat keeps its ID while its row and number stay, so it can move or change kind at any time. Seats left out are removed, which a seat that was ever sold or is held prevents.
+         */
+        put: operations["updateSection"];
+        post?: never;
+        /** Delete a section (owners and managers) */
+        delete: operations["deleteSection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations/{organisationId}/events": {
         parameters: {
             query?: never;
@@ -801,6 +850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/events/{slug}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The seats a published event sells, with which are free */
+        get: operations["getPublicSeats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events/{slug}/orders": {
         parameters: {
             query?: never;
@@ -812,7 +878,7 @@ export interface paths {
         put?: never;
         /**
          * Order tickets for a published event
-         * @description Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once. In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than its per-order limit), `buyer_limit` (more than its per-buyer limit with the buyer's other orders for the event), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
+         * @description Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once. In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than its per-order limit), `buyer_limit` (more than its per-buyer limit with the buyer's other orders for the event), `not_on_sale`, `not_enough` (fewer left than asked for), `not_found`, or `seats` (a seated ticket type needs one seat for each ticket, and only a seated one takes seats). A seat's ID names what is wrong with it: `taken` (sold or held), `not_found` (not one this ticket type sells) or `twice` (chosen twice in the order).
          */
         post: operations["createOrder"];
         delete?: never;
@@ -1103,7 +1169,7 @@ export interface components {
         EventInput: {
             /**
              * Format: uuid
-             * @description One of the organisation's venues.
+             * @description One of the organisation's venues. `fields.venue_id` is `has_seats` when it would change while a ticket type sells seats at the old one.
              */
             venue_id: string;
             /** @description 1 to 150 characters. */
@@ -1166,6 +1232,8 @@ export interface components {
             max_per_order: number;
             /** @description At most this many per buyer (email address) over all their orders, 1 to 1,000; no limit when empty. */
             max_per_buyer?: number;
+            /** @description Sections of the event's venue whose seats it sells, which makes it seated; none or empty for general admission. `fields.section_ids` is `invalid` when one isn't the venue's and `has_orders` when they would change after the ticket type has orders. */
+            section_ids?: string[];
             /**
              * Format: date-time
              * @description Sales open then; at once when empty.
@@ -1187,6 +1255,8 @@ export interface components {
             quantity: number;
             max_per_order: number;
             max_per_buyer?: number;
+            /** @description The sections it sells seats in; empty for general admission. */
+            section_ids: string[];
             /** Format: date-time */
             sales_start?: string;
             /** Format: date-time */
@@ -1251,6 +1321,8 @@ export interface components {
                 /** Format: uuid */
                 ticket_type_id: string;
                 quantity: number;
+                /** @description For a seated ticket type, one seat for each ticket; held with the order. */
+                seat_ids?: string[];
             }[];
         };
         /**
@@ -1312,6 +1384,8 @@ export interface components {
                 /** Format: int64 */
                 price_minor: number;
             }[];
+            /** @description The seats it holds or bought. Seats held by an order that expired can go to someone else. */
+            seats: components["schemas"]["OrderSeat"][];
             /** @description One per admission once the order is confirmed, besides those sent to someone else; none after a full refund. */
             tickets: components["schemas"]["Ticket"][];
             /** @description Tickets sent to someone else, without their codes. */
@@ -1331,7 +1405,8 @@ export interface components {
             ticket_type_id: string;
             /** @description The ticket type's name. */
             name: string;
-            /** @description For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those 53 bytes with the event's key. */
+            seat?: components["schemas"]["TicketSeat"];
+            /** @description For the QR code: base64url (no padding) of a format byte, the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those bytes with the event's key. Format 1 is a ticket without a seat. Format 2 adds its seat after the version: section, row and number, each a length byte and that many bytes of UTF-8. */
             code: string;
         };
         TransferInput: {
@@ -1346,6 +1421,7 @@ export interface components {
             name: string;
             /** @description As in `Ticket`. */
             code: string;
+            seat?: components["schemas"]["TicketSeat"];
             holder_name: string;
             event: {
                 slug: string;
@@ -1374,6 +1450,7 @@ export interface components {
             status: "valid" | "cancelled";
             /** @description As in `Ticket`; only while it is valid. */
             code?: string;
+            seat?: components["schemas"]["TicketSeat"];
             holder_name: string;
             event: {
                 slug: string;
@@ -1415,6 +1492,7 @@ export interface components {
             status: "valid" | "cancelled";
             /** @description Who the ticket is for */
             holder: string;
+            seat?: components["schemas"]["TicketSeat"];
         };
         CheckIn: {
             /** Format: uuid */
@@ -1702,6 +1780,91 @@ export interface components {
             token: string;
             order: components["schemas"]["Order"];
         };
+        /**
+         * @description `companion`: next to a wheelchair space, for the person with them.
+         * @enum {string}
+         */
+        SeatKind: "standard" | "wheelchair" | "companion";
+        SeatInput: {
+            /** @description As printed on the ticket, 1 to 10 characters, such as C. */
+            row: string;
+            /** @description As printed on the ticket, 1 to 10 characters, such as 12. */
+            number: string;
+            /**
+             * Format: double
+             * @description Its place on the venue's map, 0 to 10,000.
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description 0 to 10
+             */
+            y: number;
+            kind?: components["schemas"]["SeatKind"];
+        };
+        SectionInput: {
+            /** @description 1 to 40 characters. */
+            name: string;
+            /** @description 1 to 5,000 seats, in the order they are drawn. */
+            seats: components["schemas"]["SeatInput"][];
+        };
+        Seat: {
+            /** Format: uuid */
+            id: string;
+            row: string;
+            number: string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            kind: components["schemas"]["SeatKind"];
+        };
+        Section: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            seats: components["schemas"]["Seat"][];
+        };
+        OrderSeat: {
+            /** Format: uuid */
+            seat_id: string;
+            /** Format: uuid */
+            ticket_type_id: string;
+            seat: components["schemas"]["TicketSeat"];
+        };
+        TicketSeat: {
+            section: string;
+            row: string;
+            number: string;
+            kind: components["schemas"]["SeatKind"];
+        };
+        PublicSeatMap: {
+            sections: components["schemas"]["PublicSection"][];
+        };
+        PublicSection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The ticket types that sell its seats. */
+            ticket_type_ids: string[];
+            seats: components["schemas"]["PublicSeat"][];
+        };
+        PublicSeat: {
+            /** Format: uuid */
+            id: string;
+            row: string;
+            number: string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            kind: components["schemas"]["SeatKind"];
+            /**
+             * @description `held`: in an order being paid for, which may still expire.
+             * @enum {string}
+             */
+            status: "available" | "held" | "sold";
+        };
         PublicEventSummary: {
             slug: string;
             name: string;
@@ -1739,6 +1902,8 @@ export interface components {
             /** Format: date-time */
             sales_end?: string;
             sales_status: components["schemas"]["SalesStatus"];
+            /** @description Buyers choose a seat for each ticket, from the event's seat map. */
+            seated: boolean;
         };
     };
     responses: {
@@ -1817,6 +1982,7 @@ export interface components {
     };
     parameters: {
         OrganisationId: string;
+        VenueId: string;
         EventId: string;
     };
     requestBodies: never;
@@ -2438,6 +2604,137 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description An event takes place there (`code`: `in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sections with their seats. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Section"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Section"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    updateSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+                sectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionInput"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Section"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A seat left out was sold or is held (`code`: `in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                venueId: components["parameters"]["VenueId"];
+                sectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A ticket type sells its seats, or one was sold or is held (`code`: `in_use`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3250,6 +3547,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicEvent"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPublicSeats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sections its ticket types sell seats in; none for an event without seats. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSeatMap"];
                 };
             };
             404: components["responses"]["NotFound"];

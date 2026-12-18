@@ -126,6 +126,7 @@ func (s *Server) GetHeldTicket(ctx context.Context, request GetHeldTicketRequest
 		return nil, err
 	}
 	out := HeldTicket{Id: d.Ticket.ID, Name: d.TicketTypeName, Status: HeldTicketStatus(d.Ticket.Status), HolderName: *d.Ticket.HolderName}
+	out.Seat, _ = ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
 	out.Event.Slug, out.Event.Name, out.Event.StartsAt, out.Event.EndsAt, out.Event.TimeZone = d.EventSlug, d.EventName, d.EventStartsAt, d.EventEndsAt, d.EventTimeZone
 	if d.Ticket.Status == "valid" {
 		code := ticketCode(d)
@@ -178,10 +179,11 @@ func (s *Server) TransferHeldTicket(ctx context.Context, request TransferHeldTic
 	return TransferHeldTicket204Response{}, nil
 }
 
-// ticketCode signs a ticket's current version.
+// ticketCode signs a ticket's current version, with its seat.
 func ticketCode(d db.GetTicketDetailsRow) string {
 	t := d.Ticket
-	return tickets.Sign(d.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version)})
+	_, seat := ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
+	return tickets.Sign(d.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat})
 }
 
 // sendTransferredTicket emails a ticket's new holder their link, with the ticket as a PDF. from is

@@ -214,6 +214,7 @@ func (s *Server) GetDoorList(ctx context.Context, request GetDoorListRequestObje
 	out.Tickets = make([]DoorTicket, len(rows))
 	for i, r := range rows {
 		out.Tickets[i] = DoorTicket{Id: r.ID, TicketTypeId: r.TicketTypeID, Version: int(r.Version), Status: DoorTicketStatus(r.Status), Holder: r.Holder}
+		out.Tickets[i].Seat, _ = ticketSeat(r.SectionName, r.SeatRow, r.SeatNumber, r.SeatKind)
 	}
 	if out.CheckIns, out.Cursor, err = checkInsSince(ctx, q, event.ID, 0); err != nil {
 		return nil, err

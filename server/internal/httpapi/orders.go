@@ -35,11 +35,15 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 		locale = *in.Locale
 	}
 	wanted := map[uuid.UUID]int{}
+	seatsFor := map[uuid.UUID][]uuid.UUID{}
 	for _, item := range in.Items {
 		if _, twice := wanted[item.TicketTypeId]; twice {
 			fields["items"] = "invalid"
 		}
 		wanted[item.TicketTypeId] = item.Quantity
+		if item.SeatIds != nil && len(*item.SeatIds) > 0 {
+			seatsFor[item.TicketTypeId] = *item.SeatIds
+		}
 	}
 	switch {
 	case len(in.Items) == 0:
@@ -96,6 +100,10 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	for _, h := range had {
 		buyerHas[h.TicketTypeID] = h.Taken
 	}
+	sections, err := typeSections(ctx, q, event.ID)
+	if err != nil {
+		return nil, err
+	}
 
 	var total int64
 	lines := make([]db.TicketType, 0, len(wanted))
@@ -115,12 +123,19 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 			fields[key] = "not_on_sale"
 		case int64(t.Quantity)-taken[t.ID] < int64(quantity):
 			fields[key] = "not_enough"
+		case len(sections[t.ID]) > 0 && len(seatsFor[t.ID]) != quantity,
+			len(sections[t.ID]) == 0 && len(seatsFor[t.ID]) > 0:
+			fields[key] = "seats"
 		}
 		total += t.PriceMinor * int64(quantity)
 		lines = append(lines, t)
 	}
 	for id := range wanted {
 		fields[id.String()] = "not_found"
+		delete(seatsFor, id)
+	}
+	if err := checkSeats(ctx, q, event.ID, sections, seatsFor, fields); err != nil {
+		return nil, err
 	}
 	var promo *db.PromoCode
 	var discount int64
@@ -177,6 +192,18 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	for _, t := range lines {
 		err := q.AddOrderItem(ctx, db.AddOrderItemParams{OrderID: order.ID, TicketTypeID: t.ID, Quantity: int32(in.quantityOf(t.ID)), PriceMinor: t.PriceMinor})
 		if err != nil {
+			return nil, err
+		}
+	}
+	if len(seatsFor) > 0 {
+		claim := db.ClaimSeatsParams{EventID: event.ID, OrderID: order.ID}
+		for typeID, seats := range seatsFor {
+			for _, seat := range seats {
+				claim.SeatIds = append(claim.SeatIds, seat)
+				claim.TicketTypeIds = append(claim.TicketTypeIds, typeID)
+			}
+		}
+		if err := q.ClaimSeats(ctx, claim); err != nil {
 			return nil, err
 		}
 	}
@@ -312,6 +339,9 @@ func (s *Server) orderOut(ctx context.Context, o db.Order, e db.Event, country s
 	}
 	if out.Items == nil {
 		return Order{}, fmt.Errorf("order %s has no items", o.ID)
+	}
+	if out.Seats, err = s.orderSeats(ctx, o.ID); err != nil {
+		return Order{}, err
 	}
 	if out.Tickets, out.SentTickets, err = s.orderTickets(ctx, o, e.TicketKeySeed); err != nil {
 		return Order{}, err

@@ -20,6 +20,10 @@ tags:
       managers change them; only owners manage members. Someone who isn't a member gets 404, as if
       the organisation didn't exist.
   - name: Events
+  - name: Seats
+    description: >-
+      Venues' seat maps. A ticket type tied to sections sells their seats, one per ticket, and a
+      seat is never sold twice for an event.
   - name: Door
     description: Checking tickets at the door, with or without a connection.
   - name: Reports
@@ -440,6 +444,95 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: 'An event takes place there (`code`: `in_use`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /organisations/{organisationId}/venues/{venueId}/sections:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/VenueId'
+    get:
+      tags: [Seats]
+      operationId: listSections
+      summary: The venue's seat map, oldest section first (all members)
+      responses:
+        '200':
+          description: The sections with their seats.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Section' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Seats]
+      operationId: createSection
+      summary: Add a section of seats (owners and managers)
+      description: >-
+        In `fields`: `name` is `taken` when the venue has a section with that name, and `seats` is
+        `invalid` when two seats share a row and number or one of them is out of range.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Section' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /organisations/{organisationId}/venues/{venueId}/sections/{sectionId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/VenueId'
+      - name: sectionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Seats]
+      operationId: updateSection
+      summary: Rename a section and redraw its seats (owners and managers)
+      description: >-
+        A seat keeps its ID while its row and number stay, so it can move or change kind at any time.
+        Seats left out are removed, which a seat that was ever sold or is held prevents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Section' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'A seat left out was sold or is held (`code`: `in_use`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Seats]
+      operationId: deleteSection
+      summary: Delete a section (owners and managers)
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'A ticket type sells its seats, or one was sold or is held (`code`: `in_use`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1043,6 +1136,25 @@ paths:
               schema: { $ref: '#/components/schemas/PublicEvent' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /public/events/{slug}/seats:
+    get:
+      tags: [Public]
+      operationId: getPublicSeats
+      summary: The seats a published event sells, with which are free
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The sections its ticket types sell seats in; none for an event without seats.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicSeatMap' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /public/events/{slug}/orders:
     post:
       tags: [Public]
@@ -1052,7 +1164,10 @@ paths:
         Holds the tickets for 10 minutes while the buyer pays. Free orders are confirmed at once.
         In `fields`, a ticket type's ID names what is wrong with it: `out_of_range` (more than
         its per-order limit), `buyer_limit` (more than its per-buyer limit with the buyer's other orders
-        for the event), `not_on_sale`, `not_enough` (fewer left than asked for) or `not_found`.
+        for the event), `not_on_sale`, `not_enough` (fewer left than asked for), `not_found`, or
+        `seats` (a seated ticket type needs one seat for each ticket, and only a seated one takes seats).
+        A seat's ID names what is wrong with it: `taken` (sold or held), `not_found` (not one this
+        ticket type sells) or `twice` (chosen twice in the order).
       security: []
       parameters:
         - name: slug
@@ -1314,6 +1429,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    VenueId:
+      name: venueId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     EventId:
       name: eventId
       in: path
@@ -1519,7 +1639,7 @@ components:
       type: object
       required: [venue_id, name, starts_at, ends_at, time_zone, currency]
       properties:
-        venue_id: { type: string, format: uuid, description: One of the organisation's venues. }
+        venue_id: { type: string, format: uuid, description: 'One of the organisation''s venues. `fields.venue_id` is `has_seats` when it would change while a ticket type sells seats at the old one.' }
         name: { type: string, description: 1 to 150 characters. }
         description: { type: string, description: 'Plain text, at most 10,000 characters.' }
         starts_at: { type: string, format: date-time }
@@ -1579,12 +1699,19 @@ components:
         quantity: { type: integer, description: 'How many can be sold, 1 to 1,000,000.' }
         max_per_order: { type: integer, description: 'At most this many in one order, 1 to 100.' }
         max_per_buyer: { type: integer, description: 'At most this many per buyer (email address) over all their orders, 1 to 1,000; no limit when empty.' }
+        section_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: >-
+            Sections of the event's venue whose seats it sells, which makes it seated; none or empty
+            for general admission. `fields.section_ids` is `invalid` when one isn't the venue's and
+            `has_orders` when they would change after the ticket type has orders.
         sales_start: { type: string, format: date-time, description: Sales open then; at once when empty. }
         sales_end: { type: string, format: date-time, description: 'Sales close then, no later than the event''s end; at the end when empty.' }
 
     TicketType:
       type: object
-      required: [id, name, description, price_minor, quantity, max_per_order]
+      required: [id, name, description, price_minor, quantity, max_per_order, section_ids]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -1593,6 +1720,7 @@ components:
         quantity: { type: integer }
         max_per_order: { type: integer }
         max_per_buyer: { type: integer }
+        section_ids: { type: array, items: { type: string, format: uuid }, description: The sections it sells seats in; empty for general admission. }
         sales_start: { type: string, format: date-time }
         sales_end: { type: string, format: date-time }
 
@@ -1667,6 +1795,10 @@ components:
             properties:
               ticket_type_id: { type: string, format: uuid }
               quantity: { type: integer }
+              seat_ids:
+                type: array
+                items: { type: string, format: uuid }
+                description: For a seated ticket type, one seat for each ticket; held with the order.
 
     OrderStatus:
       type: string
@@ -1684,7 +1816,7 @@ components:
 
     Order:
       type: object
-      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items, tickets, sent_tickets]
+      required: [id, status, email, name, currency, total_minor, discount_minor, tax_minor, tax_rate_ppm, tax_included, refunded_minor, expires_at, created_at, event, items, seats, tickets, sent_tickets]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/OrderStatus' }
@@ -1720,6 +1852,10 @@ components:
               name: { type: string }
               quantity: { type: integer }
               price_minor: { type: integer, format: int64 }
+        seats:
+          type: array
+          description: The seats it holds or bought. Seats held by an order that expired can go to someone else.
+          items: { $ref: '#/components/schemas/OrderSeat' }
         tickets:
           type: array
           description: One per admission once the order is confirmed, besides those sent to someone else; none after a full refund.
@@ -1742,12 +1878,15 @@ components:
         id: { type: string, format: uuid }
         ticket_type_id: { type: string, format: uuid }
         name: { type: string, description: "The ticket type's name." }
+        seat: { $ref: '#/components/schemas/TicketSeat' }
         code:
           type: string
           description: >-
-            For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the
-            event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes,
-            big-endian), then the Ed25519 signature of those 53 bytes with the event's key.
+            For the QR code: base64url (no padding) of a format byte, the ticket's ID, the event's ID
+            and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian),
+            then the Ed25519 signature of those bytes with the event's key. Format 1 is a ticket
+            without a seat. Format 2 adds its seat after the version: section, row and number, each
+            a length byte and that many bytes of UTF-8.
 
     TransferInput:
       type: object
@@ -1764,6 +1903,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string, description: "The ticket type's name." }
         code: { type: string, description: 'As in `Ticket`.' }
+        seat: { $ref: '#/components/schemas/TicketSeat' }
         holder_name: { type: string }
         event:
           type: object
@@ -1790,6 +1930,7 @@ components:
         name: { type: string, description: "The ticket type's name." }
         status: { type: string, enum: [valid, cancelled], description: A full refund of its order cancels it. }
         code: { type: string, description: 'As in `Ticket`; only while it is valid.' }
+        seat: { $ref: '#/components/schemas/TicketSeat' }
         holder_name: { type: string }
         event:
           type: object
@@ -1838,6 +1979,7 @@ components:
         version: { type: integer, description: Only a code signed for this version lets someone in. }
         status: { type: string, enum: [valid, cancelled] }
         holder: { type: string, description: Who the ticket is for, to find it by name. }
+        seat: { $ref: '#/components/schemas/TicketSeat' }
 
     CheckIn:
       type: object
@@ -2116,6 +2258,100 @@ components:
         token: { type: string, description: 'For the link to the order; keep it secret.' }
         order: { $ref: '#/components/schemas/Order' }
 
+    SeatKind:
+      type: string
+      description: '`companion`: next to a wheelchair space, for the person with them.'
+      enum: [standard, wheelchair, companion]
+
+    SeatInput:
+      type: object
+      required: [row, number, x, y]
+      properties:
+        row: { type: string, description: 'As printed on the ticket, 1 to 10 characters, such as C.' }
+        number: { type: string, description: 'As printed on the ticket, 1 to 10 characters, such as 12.' }
+        x: { type: number, format: double, description: 'Its place on the venue''s map, 0 to 10,000.' }
+        y: { type: number, format: double, description: 0 to 10,000; down is larger. }
+        kind: { $ref: '#/components/schemas/SeatKind' }
+
+    SectionInput:
+      type: object
+      required: [name, seats]
+      properties:
+        name: { type: string, description: 1 to 40 characters. }
+        seats:
+          type: array
+          description: 1 to 5,000 seats, in the order they are drawn.
+          items: { $ref: '#/components/schemas/SeatInput' }
+
+    Seat:
+      type: object
+      required: [id, row, number, x, y, kind]
+      properties:
+        id: { type: string, format: uuid }
+        row: { type: string }
+        number: { type: string }
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+        kind: { $ref: '#/components/schemas/SeatKind' }
+
+    Section:
+      type: object
+      required: [id, name, seats]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        seats: { type: array, items: { $ref: '#/components/schemas/Seat' } }
+
+    OrderSeat:
+      type: object
+      required: [seat_id, ticket_type_id, seat]
+      properties:
+        seat_id: { type: string, format: uuid }
+        ticket_type_id: { type: string, format: uuid }
+        seat: { $ref: '#/components/schemas/TicketSeat' }
+
+    TicketSeat:
+      type: object
+      required: [section, row, number, kind]
+      properties:
+        section: { type: string }
+        row: { type: string }
+        number: { type: string }
+        kind: { $ref: '#/components/schemas/SeatKind' }
+
+    PublicSeatMap:
+      type: object
+      required: [sections]
+      properties:
+        sections: { type: array, items: { $ref: '#/components/schemas/PublicSection' } }
+
+    PublicSection:
+      type: object
+      required: [id, name, ticket_type_ids, seats]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        ticket_type_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: The ticket types that sell its seats.
+        seats: { type: array, items: { $ref: '#/components/schemas/PublicSeat' } }
+
+    PublicSeat:
+      type: object
+      required: [id, row, number, x, y, kind, status]
+      properties:
+        id: { type: string, format: uuid }
+        row: { type: string }
+        number: { type: string }
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+        kind: { $ref: '#/components/schemas/SeatKind' }
+        status:
+          type: string
+          enum: [available, held, sold]
+          description: '`held`: in an order being paid for, which may still expire.'
+
     PublicEventSummary:
       type: object
       required: [slug, name, starts_at, ends_at, time_zone, currency, organisation_name, venue, price_from_minor]
@@ -2144,7 +2380,7 @@ components:
 
     PublicTicketType:
       type: object
-      required: [id, name, description, price_minor, max_per_order, sales_status]
+      required: [id, name, description, price_minor, max_per_order, sales_status, seated]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2155,3 +2391,4 @@ components:
         sales_start: { type: string, format: date-time }
         sales_end: { type: string, format: date-time }
         sales_status: { $ref: '#/components/schemas/SalesStatus' }
+        seated: { type: boolean, description: 'Buyers choose a seat for each ticket, from the event''s seat map.' }

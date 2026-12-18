@@ -167,6 +167,27 @@ func (e OrderStatus) Valid() bool {
 	}
 }
 
+// Defines values for PublicSeatStatus.
+const (
+	Available PublicSeatStatus = "available"
+	Held      PublicSeatStatus = "held"
+	Sold      PublicSeatStatus = "sold"
+)
+
+// Valid indicates whether the value is a known member of the PublicSeatStatus enum.
+func (e PublicSeatStatus) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Held:
+		return true
+	case Sold:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	DoorStaff Role = "door_staff"
@@ -230,6 +251,27 @@ func (e ScanResultResult) Valid() bool {
 	case ScanResultResultInvalid:
 		return true
 	case ScanResultResultWrongEntrance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeatKind.
+const (
+	Companion  SeatKind = "companion"
+	Standard   SeatKind = "standard"
+	Wheelchair SeatKind = "wheelchair"
+)
+
+// Valid indicates whether the value is a known member of the SeatKind enum.
+func (e SeatKind) Valid() bool {
+	switch e {
+	case Companion:
+		return true
+	case Standard:
+		return true
+	case Wheelchair:
 		return true
 	default:
 		return false
@@ -339,6 +381,7 @@ type DoorTicket struct {
 	// Holder Who the ticket is for
 	Holder       string             `json:"holder"`
 	Id           openapi_types.UUID `json:"id"`
+	Seat         *TicketSeat        `json:"seat,omitempty"`
 	Status       DoorTicketStatus   `json:"status"`
 	TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
 
@@ -443,7 +486,7 @@ type EventInput struct {
 	// TimeZone IANA time zone the event's times are shown in, such as Europe/Berlin.
 	TimeZone string `json:"time_zone"`
 
-	// VenueId One of the organisation's venues.
+	// VenueId One of the organisation's venues. `fields.venue_id` is `has_seats` when it would change while a ticket type sells seats at the old one.
 	VenueId openapi_types.UUID `json:"venue_id"`
 }
 
@@ -545,7 +588,8 @@ type HeldTicket struct {
 	Id         openapi_types.UUID `json:"id"`
 
 	// Name The ticket type's name.
-	Name string `json:"name"`
+	Name string      `json:"name"`
+	Seat *TicketSeat `json:"seat,omitempty"`
 
 	// Status A full refund of its order cancels it.
 	Status HeldTicketStatus `json:"status"`
@@ -608,7 +652,8 @@ type MyTicket struct {
 	Id         openapi_types.UUID `json:"id"`
 
 	// Name The ticket type's name.
-	Name string `json:"name"`
+	Name string      `json:"name"`
+	Seat *TicketSeat `json:"seat,omitempty"`
 }
 
 // Order defines model for Order.
@@ -642,6 +687,9 @@ type Order struct {
 	// RefundedMinor How much of the payment went back.
 	RefundedMinor int64 `json:"refunded_minor"`
 
+	// Seats The seats it holds or bought. Seats held by an order that expired can go to someone else.
+	Seats []OrderSeat `json:"seats"`
+
 	// SentTickets Tickets sent to someone else, without their codes.
 	SentTickets []struct {
 		Id openapi_types.UUID `json:"id"`
@@ -672,8 +720,11 @@ type OrderInput struct {
 
 	// Items At most one entry per ticket type.
 	Items []struct {
-		Quantity     int                `json:"quantity"`
-		TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
+		Quantity int `json:"quantity"`
+
+		// SeatIds For a seated ticket type, one seat for each ticket; held with the order.
+		SeatIds      *[]openapi_types.UUID `json:"seat_ids,omitempty"`
+		TicketTypeId openapi_types.UUID    `json:"ticket_type_id"`
 	} `json:"items"`
 	Locale *Locale `json:"locale,omitempty"`
 	Name   string  `json:"name"`
@@ -683,6 +734,13 @@ type OrderInput struct {
 
 	// QueueToken While the event has a waiting room: the token of a buyer let in.
 	QueueToken *string `json:"queue_token,omitempty"`
+}
+
+// OrderSeat defines model for OrderSeat.
+type OrderSeat struct {
+	Seat         TicketSeat         `json:"seat"`
+	SeatId       openapi_types.UUID `json:"seat_id"`
+	TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
 }
 
 // OrderStatus `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
@@ -789,6 +847,39 @@ type PublicEventSummary struct {
 	Venue          PublicVenue `json:"venue"`
 }
 
+// PublicSeat defines model for PublicSeat.
+type PublicSeat struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind `companion`: next to a wheelchair space, for the person with them.
+	Kind   SeatKind `json:"kind"`
+	Number string   `json:"number"`
+	Row    string   `json:"row"`
+
+	// Status `held`: in an order being paid for, which may still expire.
+	Status PublicSeatStatus `json:"status"`
+	X      float64          `json:"x"`
+	Y      float64          `json:"y"`
+}
+
+// PublicSeatStatus `held`: in an order being paid for, which may still expire.
+type PublicSeatStatus string
+
+// PublicSeatMap defines model for PublicSeatMap.
+type PublicSeatMap struct {
+	Sections []PublicSection `json:"sections"`
+}
+
+// PublicSection defines model for PublicSection.
+type PublicSection struct {
+	Id    openapi_types.UUID `json:"id"`
+	Name  string             `json:"name"`
+	Seats []PublicSeat       `json:"seats"`
+
+	// TicketTypeIds The ticket types that sell its seats.
+	TicketTypeIds []openapi_types.UUID `json:"ticket_type_ids"`
+}
+
 // PublicTicketType defines model for PublicTicketType.
 type PublicTicketType struct {
 	Description string             `json:"description"`
@@ -802,6 +893,9 @@ type PublicTicketType struct {
 
 	// SalesStatus `sold_out` when every ticket is sold or held for an order.
 	SalesStatus SalesStatus `json:"sales_status"`
+
+	// Seated Buyers choose a seat for each ticket, from the event's seat map.
+	Seated bool `json:"seated"`
 }
 
 // PublicVenue defines model for PublicVenue.
@@ -973,6 +1067,55 @@ type ScanSyncResult struct {
 	Results  []ScanResult `json:"results"`
 }
 
+// Seat defines model for Seat.
+type Seat struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind `companion`: next to a wheelchair space, for the person with them.
+	Kind   SeatKind `json:"kind"`
+	Number string   `json:"number"`
+	Row    string   `json:"row"`
+	X      float64  `json:"x"`
+	Y      float64  `json:"y"`
+}
+
+// SeatInput defines model for SeatInput.
+type SeatInput struct {
+	// Kind `companion`: next to a wheelchair space, for the person with them.
+	Kind *SeatKind `json:"kind,omitempty"`
+
+	// Number As printed on the ticket, 1 to 10 characters, such as 12.
+	Number string `json:"number"`
+
+	// Row As printed on the ticket, 1 to 10 characters, such as C.
+	Row string `json:"row"`
+
+	// X Its place on the venue's map, 0 to 10,000.
+	X float64 `json:"x"`
+
+	// Y 0 to 10
+	Y float64 `json:"y"`
+}
+
+// SeatKind `companion`: next to a wheelchair space, for the person with them.
+type SeatKind string
+
+// Section defines model for Section.
+type Section struct {
+	Id    openapi_types.UUID `json:"id"`
+	Name  string             `json:"name"`
+	Seats []Seat             `json:"seats"`
+}
+
+// SectionInput defines model for SectionInput.
+type SectionInput struct {
+	// Name 1 to 40 characters.
+	Name string `json:"name"`
+
+	// Seats 1 to 5,000 seats, in the order they are drawn.
+	Seats []SeatInput `json:"seats"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -997,12 +1140,13 @@ type SignUp struct {
 
 // Ticket defines model for Ticket.
 type Ticket struct {
-	// Code For the QR code: base64url (no padding) of a format byte (1), the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those 53 bytes with the event's key.
+	// Code For the QR code: base64url (no padding) of a format byte, the ticket's ID, the event's ID and the ticket type's ID (16 bytes each) and the ticket's version (4 bytes, big-endian), then the Ed25519 signature of those bytes with the event's key. Format 1 is a ticket without a seat. Format 2 adds its seat after the version: section, row and number, each a length byte and that many bytes of UTF-8.
 	Code string             `json:"code"`
 	Id   openapi_types.UUID `json:"id"`
 
 	// Name The ticket type's name.
 	Name         string             `json:"name"`
+	Seat         *TicketSeat        `json:"seat,omitempty"`
 	TicketTypeId openapi_types.UUID `json:"ticket_type_id"`
 }
 
@@ -1017,6 +1161,15 @@ type TicketKey struct {
 // TicketKeyAlgorithm defines model for TicketKey.Algorithm.
 type TicketKeyAlgorithm string
 
+// TicketSeat defines model for TicketSeat.
+type TicketSeat struct {
+	// Kind `companion`: next to a wheelchair space, for the person with them.
+	Kind    SeatKind `json:"kind"`
+	Number  string   `json:"number"`
+	Row     string   `json:"row"`
+	Section string   `json:"section"`
+}
+
 // TicketType defines model for TicketType.
 type TicketType struct {
 	Description string             `json:"description"`
@@ -1028,6 +1181,9 @@ type TicketType struct {
 	Quantity    int                `json:"quantity"`
 	SalesEnd    *time.Time         `json:"sales_end,omitempty"`
 	SalesStart  *time.Time         `json:"sales_start,omitempty"`
+
+	// SectionIds The sections it sells seats in; empty for general admission.
+	SectionIds []openapi_types.UUID `json:"section_ids"`
 }
 
 // TicketTypeInput defines model for TicketTypeInput.
@@ -1055,6 +1211,9 @@ type TicketTypeInput struct {
 
 	// SalesStart Sales open then; at once when empty.
 	SalesStart *time.Time `json:"sales_start,omitempty"`
+
+	// SectionIds Sections of the event's venue whose seats it sells, which makes it seated; none or empty for general admission. `fields.section_ids` is `invalid` when one isn't the venue's and `has_orders` when they would change after the ticket type has orders.
+	SectionIds *[]openapi_types.UUID `json:"section_ids,omitempty"`
 }
 
 // Token defines model for Token.
@@ -1107,6 +1266,9 @@ type EventId = openapi_types.UUID
 
 // OrganisationId defines model for OrganisationId.
 type OrganisationId = openapi_types.UUID
+
+// VenueId defines model for VenueId.
+type VenueId = openapi_types.UUID
 
 // BadToken defines model for BadToken.
 type BadToken = Error
@@ -1209,6 +1371,12 @@ type CreateVenueJSONRequestBody = VenueInput
 
 // UpdateVenueJSONRequestBody defines body for UpdateVenue for application/json ContentType.
 type UpdateVenueJSONRequestBody = VenueInput
+
+// CreateSectionJSONRequestBody defines body for CreateSection for application/json ContentType.
+type CreateSectionJSONRequestBody = SectionInput
+
+// UpdateSectionJSONRequestBody defines body for UpdateSection for application/json ContentType.
+type UpdateSectionJSONRequestBody = SectionInput
 
 // CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
 type CreateOrderJSONRequestBody = OrderInput
@@ -1371,6 +1539,18 @@ type ServerInterface interface {
 	// UpdateVenue Change a venue (owners and managers)
 	// (PUT /organisations/{organisationId}/venues/{venueId})
 	UpdateVenue(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId openapi_types.UUID)
+	// ListSections The venue's seat map, oldest section first (all members)
+	// (GET /organisations/{organisationId}/venues/{venueId}/sections)
+	ListSections(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId)
+	// CreateSection Add a section of seats (owners and managers)
+	// (POST /organisations/{organisationId}/venues/{venueId}/sections)
+	CreateSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId)
+	// DeleteSection Delete a section (owners and managers)
+	// (DELETE /organisations/{organisationId}/venues/{venueId}/sections/{sectionId})
+	DeleteSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId, sectionId openapi_types.UUID)
+	// UpdateSection Rename a section and redraw its seats (owners and managers)
+	// (PUT /organisations/{organisationId}/venues/{venueId}/sections/{sectionId})
+	UpdateSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId, sectionId openapi_types.UUID)
 	// ListPublicEvents Published events that haven't ended, soonest first, for the home page
 	// (GET /public/events)
 	ListPublicEvents(w http.ResponseWriter, r *http.Request)
@@ -1389,6 +1569,9 @@ type ServerInterface interface {
 	// GetQueuePlace Where a buyer is in an event's waiting room
 	// (GET /public/events/{slug}/queue/{token})
 	GetQueuePlace(w http.ResponseWriter, r *http.Request, slug string, token string)
+	// GetPublicSeats The seats a published event sells, with which are free
+	// (GET /public/events/{slug}/seats)
+	GetPublicSeats(w http.ResponseWriter, r *http.Request, slug string)
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(w http.ResponseWriter, r *http.Request, token string)
@@ -2868,6 +3051,164 @@ func (siw *ServerInterfaceWrapper) UpdateVenue(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListSections operation middleware
+func (siw *ServerInterfaceWrapper) ListSections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSections(w, r, organisationId, venueId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSection operation middleware
+func (siw *ServerInterfaceWrapper) CreateSection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSection(w, r, organisationId, venueId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sectionId" -------------
+	var sectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sectionId", r.PathValue("sectionId"), &sectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sectionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSection(w, r, organisationId, venueId, sectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSection operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sectionId" -------------
+	var sectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sectionId", r.PathValue("sectionId"), &sectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sectionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSection(w, r, organisationId, venueId, sectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPublicEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
 
@@ -3012,6 +3353,32 @@ func (siw *ServerInterfaceWrapper) GetQueuePlace(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetQueuePlace(w, r, slug, token)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublicSeats operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicSeats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicSeats(w, r, slug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3303,6 +3670,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/venues", wrapper.CreateVenue)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}", wrapper.DeleteVenue)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}", wrapper.UpdateVenue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}/sections", wrapper.ListSections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}/sections", wrapper.CreateSection)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}", wrapper.DeleteSection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}", wrapper.UpdateSection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events", wrapper.ListEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events", wrapper.CreateEvent)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}", wrapper.DeleteEvent)
@@ -3331,6 +3702,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/messages", wrapper.SendEventMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}/seats", wrapper.GetPublicSeats)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/queue/challenges", wrapper.CreateQueueChallenge)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/queue", wrapper.JoinQueue)
@@ -6393,6 +6765,306 @@ func (response UpdateVenue422JSONResponse) VisitUpdateVenueResponse(w http.Respo
 	return err
 }
 
+type ListSectionsRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	VenueId        VenueId        `json:"venueId"`
+}
+
+type ListSectionsResponseObject interface {
+	VisitListSectionsResponse(w http.ResponseWriter) error
+}
+
+type ListSections200JSONResponse []Section
+
+func (response ListSections200JSONResponse) VisitListSectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSections401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListSections401JSONResponse) VisitListSectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSections404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListSections404JSONResponse) VisitListSectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSectionRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	VenueId        VenueId        `json:"venueId"`
+	Body           *CreateSectionJSONRequestBody
+}
+
+type CreateSectionResponseObject interface {
+	VisitCreateSectionResponse(w http.ResponseWriter) error
+}
+
+type CreateSection201JSONResponse Section
+
+func (response CreateSection201JSONResponse) VisitCreateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateSection401JSONResponse) VisitCreateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSection403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateSection403JSONResponse) VisitCreateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSection404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateSection404JSONResponse) VisitCreateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSection422JSONResponse struct{ InvalidJSONResponse }
+
+func (response CreateSection422JSONResponse) VisitCreateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSectionRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	VenueId        VenueId            `json:"venueId"`
+	SectionId      openapi_types.UUID `json:"sectionId"`
+}
+
+type DeleteSectionResponseObject interface {
+	VisitDeleteSectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteSection204Response struct {
+}
+
+func (response DeleteSection204Response) VisitDeleteSectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteSection401JSONResponse) VisitDeleteSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSection403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteSection403JSONResponse) VisitDeleteSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSection404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteSection404JSONResponse) VisitDeleteSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSection409JSONResponse Error
+
+func (response DeleteSection409JSONResponse) VisitDeleteSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSectionRequestObject struct {
+	OrganisationId OrganisationId     `json:"organisationId"`
+	VenueId        VenueId            `json:"venueId"`
+	SectionId      openapi_types.UUID `json:"sectionId"`
+	Body           *UpdateSectionJSONRequestBody
+}
+
+type UpdateSectionResponseObject interface {
+	VisitUpdateSectionResponse(w http.ResponseWriter) error
+}
+
+type UpdateSection200JSONResponse Section
+
+func (response UpdateSection200JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateSection401JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSection403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateSection403JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSection404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateSection404JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSection409JSONResponse Error
+
+func (response UpdateSection409JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSection422JSONResponse struct{ InvalidJSONResponse }
+
+func (response UpdateSection422JSONResponse) VisitUpdateSectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPublicEventsRequestObject struct {
 }
 
@@ -6705,6 +7377,42 @@ func (response GetQueuePlace409JSONResponse) VisitGetQueuePlaceResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicSeatsRequestObject struct {
+	Slug string `json:"slug"`
+}
+
+type GetPublicSeatsResponseObject interface {
+	VisitGetPublicSeatsResponse(w http.ResponseWriter) error
+}
+
+type GetPublicSeats200JSONResponse PublicSeatMap
+
+func (response GetPublicSeats200JSONResponse) VisitGetPublicSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicSeats404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPublicSeats404JSONResponse) VisitGetPublicSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7147,6 +7855,18 @@ type StrictServerInterface interface {
 	// UpdateVenue Change a venue (owners and managers)
 	// (PUT /organisations/{organisationId}/venues/{venueId})
 	UpdateVenue(ctx context.Context, request UpdateVenueRequestObject) (UpdateVenueResponseObject, error)
+	// ListSections The venue's seat map, oldest section first (all members)
+	// (GET /organisations/{organisationId}/venues/{venueId}/sections)
+	ListSections(ctx context.Context, request ListSectionsRequestObject) (ListSectionsResponseObject, error)
+	// CreateSection Add a section of seats (owners and managers)
+	// (POST /organisations/{organisationId}/venues/{venueId}/sections)
+	CreateSection(ctx context.Context, request CreateSectionRequestObject) (CreateSectionResponseObject, error)
+	// DeleteSection Delete a section (owners and managers)
+	// (DELETE /organisations/{organisationId}/venues/{venueId}/sections/{sectionId})
+	DeleteSection(ctx context.Context, request DeleteSectionRequestObject) (DeleteSectionResponseObject, error)
+	// UpdateSection Rename a section and redraw its seats (owners and managers)
+	// (PUT /organisations/{organisationId}/venues/{venueId}/sections/{sectionId})
+	UpdateSection(ctx context.Context, request UpdateSectionRequestObject) (UpdateSectionResponseObject, error)
 	// ListPublicEvents Published events that haven't ended, soonest first, for the home page
 	// (GET /public/events)
 	ListPublicEvents(ctx context.Context, request ListPublicEventsRequestObject) (ListPublicEventsResponseObject, error)
@@ -7165,6 +7885,9 @@ type StrictServerInterface interface {
 	// GetQueuePlace Where a buyer is in an event's waiting room
 	// (GET /public/events/{slug}/queue/{token})
 	GetQueuePlace(ctx context.Context, request GetQueuePlaceRequestObject) (GetQueuePlaceResponseObject, error)
+	// GetPublicSeats The seats a published event sells, with which are free
+	// (GET /public/events/{slug}/seats)
+	GetPublicSeats(ctx context.Context, request GetPublicSeatsRequestObject) (GetPublicSeatsResponseObject, error)
 	// GetOrder An order, by the token from the buyer's link
 	// (GET /public/orders/{token})
 	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
@@ -8668,6 +9391,130 @@ func (sh *strictHandler) UpdateVenue(w http.ResponseWriter, r *http.Request, org
 	}
 }
 
+// ListSections operation middleware
+func (sh *strictHandler) ListSections(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId) {
+	var request ListSectionsRequestObject
+
+	request.OrganisationId = organisationId
+	request.VenueId = venueId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSections(ctx, request.(ListSectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSectionsResponseObject); ok {
+		if err := validResponse.VisitListSectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSection operation middleware
+func (sh *strictHandler) CreateSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId) {
+	var request CreateSectionRequestObject
+
+	request.OrganisationId = organisationId
+	request.VenueId = venueId
+
+	var body CreateSectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSection(ctx, request.(CreateSectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSectionResponseObject); ok {
+		if err := validResponse.VisitCreateSectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSection operation middleware
+func (sh *strictHandler) DeleteSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId, sectionId openapi_types.UUID) {
+	var request DeleteSectionRequestObject
+
+	request.OrganisationId = organisationId
+	request.VenueId = venueId
+	request.SectionId = sectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSection(ctx, request.(DeleteSectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSectionResponseObject); ok {
+		if err := validResponse.VisitDeleteSectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSection operation middleware
+func (sh *strictHandler) UpdateSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId, sectionId openapi_types.UUID) {
+	var request UpdateSectionRequestObject
+
+	request.OrganisationId = organisationId
+	request.VenueId = venueId
+	request.SectionId = sectionId
+
+	var body UpdateSectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSection(ctx, request.(UpdateSectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSectionResponseObject); ok {
+		if err := validResponse.VisitUpdateSectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPublicEvents operation middleware
 func (sh *strictHandler) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
 	var request ListPublicEventsRequestObject
@@ -8830,6 +9677,32 @@ func (sh *strictHandler) GetQueuePlace(w http.ResponseWriter, r *http.Request, s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetQueuePlaceResponseObject); ok {
 		if err := validResponse.VisitGetQueuePlaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublicSeats operation middleware
+func (sh *strictHandler) GetPublicSeats(w http.ResponseWriter, r *http.Request, slug string) {
+	var request GetPublicSeatsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPublicSeats(ctx, request.(GetPublicSeatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicSeats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicSeatsResponseObject); ok {
+		if err := validResponse.VisitGetPublicSeatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -222,7 +222,7 @@ func (q *Queries) GetCheckIn(ctx context.Context, ticketID uuid.UUID) (CheckIn, 
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash FROM tickets WHERE id = $1
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE id = $1
 `
 
 func (q *Queries) GetTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
@@ -240,6 +240,7 @@ func (q *Queries) GetTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
 		&i.HolderEmail,
 		&i.HolderLocale,
 		&i.HolderTokenHash,
+		&i.SeatID,
 	)
 	return i, err
 }
@@ -284,9 +285,11 @@ func (q *Queries) ListCheckIns(ctx context.Context, arg ListCheckInsParams) ([]C
 }
 
 const listDoorTickets = `-- name: ListDoorTickets :many
-SELECT tickets.id, tickets.ticket_type_id, tickets.version, tickets.status, COALESCE(tickets.holder_name, orders.name)::text AS holder
+SELECT tickets.id, tickets.ticket_type_id, tickets.version, tickets.status, COALESCE(tickets.holder_name, orders.name)::text AS holder, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN orders ON orders.id = tickets.order_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.event_id = $1
 ORDER BY tickets.id
 `
@@ -297,6 +300,10 @@ type ListDoorTicketsRow struct {
 	Version      int32
 	Status       string
 	Holder       string
+	SectionName  *string
+	SeatRow      *string
+	SeatNumber   *string
+	SeatKind     *string
 }
 
 // Every ticket of an event, cancelled ones too, with whom it is for: the guest list door devices keep.
@@ -315,6 +322,10 @@ func (q *Queries) ListDoorTickets(ctx context.Context, eventID uuid.UUID) ([]Lis
 			&i.Version,
 			&i.Status,
 			&i.Holder,
+			&i.SectionName,
+			&i.SeatRow,
+			&i.SeatNumber,
+			&i.SeatKind,
 		); err != nil {
 			return nil, err
 		}

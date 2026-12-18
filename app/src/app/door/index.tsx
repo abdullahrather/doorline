@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { deviceLocale, dictionary } from '@/i18n';
 import { formatWhen } from '@/lib/format';
 import { useDoorEvents, type DoorEvent } from '@/lib/use-door';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, widths } from '@/theme';
 
 /** The events the person can check tickets for. */
 export default function DoorEvents() {
@@ -16,31 +16,33 @@ export default function DoorEvents() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Text style={styles.back}>‹ {t.tickets.back}</Text>
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header">
-          {t.door.title}
-        </Text>
-        <Text style={styles.note}>{t.door.pick}</Text>
-      </View>
-      {offline && (
-        <View style={styles.offline} accessibilityRole="alert">
-          <Text style={styles.offlineText}>{t.door.offline}</Text>
+      <View style={styles.column}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
+            <Text style={styles.back}>‹ {t.tickets.back}</Text>
+          </Pressable>
+          <Text style={styles.title} accessibilityRole="header">
+            {t.door.title}
+          </Text>
+          <Text style={styles.note}>{t.door.pick}</Text>
         </View>
-      )}
-      <FlatList
-        data={events ?? []}
-        keyExtractor={(item) => item.event.id}
-        contentContainerStyle={styles.list}
-        renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
-            <Row item={item} locale={locale} />
-          </Animated.View>
+        {offline && (
+          <View style={styles.offline} accessibilityRole="alert">
+            <Text style={styles.offlineText}>{t.door.offline}</Text>
+          </View>
         )}
-        ListEmptyComponent={<Text style={styles.note}>{events === undefined ? t.door.loading : t.door.none}</Text>}
-      />
+        <FlatList
+          data={events ?? []}
+          keyExtractor={(item) => item.event.id}
+          contentContainerStyle={styles.list}
+          renderItem={({ item, index }) => (
+            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
+              <Row item={item} locale={locale} />
+            </Animated.View>
+          )}
+          ListEmptyComponent={<Text style={styles.note}>{events === undefined ? t.door.loading : t.door.none}</Text>}
+        />
+      </View>
     </SafeAreaView>
   );
 }
@@ -71,6 +73,7 @@ function Row({ item, locale }: { item: DoorEvent; locale: 'en' | 'de' }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.night },
+  column: { flex: 1, width: '100%', maxWidth: widths.list, alignSelf: 'center' },
   header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, gap: 6 },
   back: { fontFamily: fonts.textMedium, fontSize: 16, color: colors.mint },
   title: { fontFamily: fonts.display, fontSize: 30, color: '#FFFFFF', letterSpacing: -0.4, marginTop: 8 },

@@ -56,6 +56,9 @@ export function themedStyles<T>(make: (c: Palette) => T): () => T {
   };
 }
 
+/** Widths in points: from columns on, a list shows two side by side; content and forms stop growing at theirs. */
+export const widths = { columns: 700, content: 960, list: 720, form: 440 };
+
 export const fonts = {
   text: 'Inter_400Regular',
   textMedium: 'Inter_500Medium',

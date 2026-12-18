@@ -116,6 +116,7 @@ func (s *Server) RefundOrder(ctx context.Context, request RefundOrderRequestObje
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.changed(ctx, event.ID)
 	s.sendRefundEmail(ctx, order.ID, amount)
 	q = s.queries()
 	items, err := q.ListOrderItems(ctx, order.ID)

@@ -694,6 +694,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The event's sales and check-ins, for its live dashboard (all members)
+         * @description `GET /organisations/{organisationId}/events/{eventId}/live`, with the same bearer token, streams this report as server-sent events: an event named `report` whose data is the report as JSON, at once and again whenever an order is made, paid or refunded or check-ins arrive (at most once a second), and every 30 seconds besides. It answers 401 and 404 as this does.
+         */
+        get: operations["getEventReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -1417,6 +1440,79 @@ export interface components {
             check_ins: components["schemas"]["CheckIn"][];
             /** Format: int64 */
             cursor: number;
+        };
+        EventReport: {
+            /** Format: date-time */
+            generated_at: string;
+            currency: string;
+            /** @description The event's; `days` are its calendar days. */
+            time_zone: string;
+            totals: components["schemas"]["ReportTotals"];
+            ticket_types: components["schemas"]["ReportTicketType"][];
+            /** @description Each day with sales, oldest first. */
+            days: components["schemas"]["ReportDay"][];
+            /** @description Check-ins in 15-minute steps, oldest first. */
+            check_ins: components["schemas"]["ReportCheckIns"][];
+            entrances: components["schemas"]["ReportEntrance"][];
+        };
+        ReportTotals: {
+            /** @description Tickets on offer over all ticket types. */
+            capacity: number;
+            /** @description Valid tickets. */
+            sold: number;
+            /** @description Tickets in orders waiting to be paid. */
+            held: number;
+            checked_in: number;
+            /**
+             * Format: int64
+             * @description After discounts and refunds.
+             */
+            revenue_minor: number;
+            /** Format: int64 */
+            refunded_minor: number;
+        };
+        ReportTicketType: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            capacity: number;
+            sold: number;
+            held: number;
+            checked_in: number;
+            /**
+             * Format: int64
+             * @description From confirmed orders, before discounts.
+             */
+            revenue_minor: number;
+        };
+        ReportDay: {
+            /** Format: date */
+            date: string;
+            /** @description Valid tickets issued that day. */
+            tickets: number;
+            /**
+             * Format: int64
+             * @description From orders confirmed that day, after refunds.
+             */
+            revenue_minor: number;
+        };
+        ReportCheckIns: {
+            /**
+             * Format: uuid
+             * @description None for check-ins at no entrance.
+             */
+            entrance_id?: string;
+            /**
+             * Format: date-time
+             * @description The start of the 15 minutes.
+             */
+            at: string;
+            count: number;
+        };
+        ReportEntrance: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         CheckInCounts: {
             /** @description Valid tickets. */
@@ -2902,6 +2998,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckInCounts"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getEventReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventReport"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

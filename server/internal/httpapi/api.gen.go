@@ -432,6 +432,23 @@ type EventOrder struct {
 	TotalMinor int64 `json:"total_minor"`
 }
 
+// EventReport defines model for EventReport.
+type EventReport struct {
+	// CheckIns Check-ins in 15-minute steps, oldest first.
+	CheckIns []ReportCheckIns `json:"check_ins"`
+	Currency string           `json:"currency"`
+
+	// Days Each day with sales, oldest first.
+	Days        []ReportDay        `json:"days"`
+	Entrances   []ReportEntrance   `json:"entrances"`
+	GeneratedAt time.Time          `json:"generated_at"`
+	TicketTypes []ReportTicketType `json:"ticket_types"`
+
+	// TimeZone The event's; `days` are its calendar days.
+	TimeZone string       `json:"time_zone"`
+	Totals   ReportTotals `json:"totals"`
+}
+
 // EventStatus defines model for EventStatus.
 type EventStatus string
 
@@ -772,6 +789,63 @@ type QueueStatus struct {
 // RefundInput defines model for RefundInput.
 type RefundInput struct {
 	AmountMinor int64 `json:"amount_minor"`
+}
+
+// ReportCheckIns defines model for ReportCheckIns.
+type ReportCheckIns struct {
+	// At The start of the 15 minutes.
+	At    time.Time `json:"at"`
+	Count int       `json:"count"`
+
+	// EntranceId None for check-ins at no entrance.
+	EntranceId *openapi_types.UUID `json:"entrance_id,omitempty"`
+}
+
+// ReportDay defines model for ReportDay.
+type ReportDay struct {
+	Date openapi_types.Date `json:"date"`
+
+	// RevenueMinor From orders confirmed that day, after refunds.
+	RevenueMinor int64 `json:"revenue_minor"`
+
+	// Tickets Valid tickets issued that day.
+	Tickets int `json:"tickets"`
+}
+
+// ReportEntrance defines model for ReportEntrance.
+type ReportEntrance struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// ReportTicketType defines model for ReportTicketType.
+type ReportTicketType struct {
+	Capacity  int                `json:"capacity"`
+	CheckedIn int                `json:"checked_in"`
+	Held      int                `json:"held"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+
+	// RevenueMinor From confirmed orders, before discounts.
+	RevenueMinor int64 `json:"revenue_minor"`
+	Sold         int   `json:"sold"`
+}
+
+// ReportTotals defines model for ReportTotals.
+type ReportTotals struct {
+	// Capacity Tickets on offer over all ticket types.
+	Capacity  int `json:"capacity"`
+	CheckedIn int `json:"checked_in"`
+
+	// Held Tickets in orders waiting to be paid.
+	Held          int   `json:"held"`
+	RefundedMinor int64 `json:"refunded_minor"`
+
+	// RevenueMinor After discounts and refunds.
+	RevenueMinor int64 `json:"revenue_minor"`
+
+	// Sold Valid tickets.
+	Sold int `json:"sold"`
 }
 
 // ResetPassword defines model for ResetPassword.
@@ -1171,6 +1245,9 @@ type ServerInterface interface {
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// GetEventReport The event's sales and check-ins, for its live dashboard (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/report)
+	GetEventReport(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
 	// GetTicketKey The public key that checks the event's ticket codes (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/ticket-key)
 	GetTicketKey(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -2133,6 +2210,41 @@ func (siw *ServerInterfaceWrapper) PublishEvent(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetEventReport operation middleware
+func (siw *ServerInterfaceWrapper) GetEventReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEventReport(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTicketKey operation middleware
 func (siw *ServerInterfaceWrapper) GetTicketKey(w http.ResponseWriter, r *http.Request) {
 
@@ -2992,6 +3104,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door", wrapper.GetDoorList)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/scans", wrapper.SyncScans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/counts", wrapper.GetCheckInCounts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/report", wrapper.GetEventReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -4914,6 +5027,57 @@ func (response PublishEvent422JSONResponse) VisitPublishEventResponse(w http.Res
 	return err
 }
 
+type GetEventReportRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type GetEventReportResponseObject interface {
+	VisitGetEventReportResponse(w http.ResponseWriter) error
+}
+
+type GetEventReport200JSONResponse EventReport
+
+func (response GetEventReport200JSONResponse) VisitGetEventReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventReport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetEventReport401JSONResponse) VisitGetEventReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventReport404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetEventReport404JSONResponse) VisitGetEventReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTicketKeyRequestObject struct {
 	OrganisationId OrganisationId `json:"organisationId"`
 	EventId        EventId        `json:"eventId"`
@@ -6500,6 +6664,9 @@ type StrictServerInterface interface {
 	// PublishEvent Publish an event, so its public page shows (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/publish)
 	PublishEvent(ctx context.Context, request PublishEventRequestObject) (PublishEventResponseObject, error)
+	// GetEventReport The event's sales and check-ins, for its live dashboard (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/report)
+	GetEventReport(ctx context.Context, request GetEventReportRequestObject) (GetEventReportResponseObject, error)
 	// GetTicketKey The public key that checks the event's ticket codes (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/ticket-key)
 	GetTicketKey(ctx context.Context, request GetTicketKeyRequestObject) (GetTicketKeyResponseObject, error)
@@ -7570,6 +7737,33 @@ func (sh *strictHandler) PublishEvent(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublishEventResponseObject); ok {
 		if err := validResponse.VisitPublishEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEventReport operation middleware
+func (sh *strictHandler) GetEventReport(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request GetEventReportRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEventReport(ctx, request.(GetEventReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEventReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEventReportResponseObject); ok {
+		if err := validResponse.VisitGetEventReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/abdullahrather/doorline/server/internal/live"
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
@@ -123,6 +124,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
 		OrderLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		QueueLimit: ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
+		Live:       live.Hub{Redis: rdb},
 		Queue:      queue.Room{Redis: rdb, ProofBits: 6, PassFor: 15 * time.Minute},
 		WebURL:     "http://web.test",
 		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),

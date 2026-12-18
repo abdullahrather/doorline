@@ -108,33 +108,46 @@ test.describe("dashboard", () => {
     expect(ran.filter((a) => a.startsWith("DIV transition:scale")).length, ran.join("\n")).toBeGreaterThan(0);
   });
 
+  /** Toggles the first edit panel and returns its heights, read on each frame. */
+  async function panelHeights(page: Page, toggle: () => Promise<void>) {
+    const panel = page.locator("details.disclosure").first();
+    await panel.evaluate((details) => {
+      const seen: number[] = [];
+      (window as unknown as { heights: number[] }).heights = seen;
+      const read = () => {
+        seen.push(Math.round(details.getBoundingClientRect().height));
+        if (seen.length < 40) requestAnimationFrame(read);
+      };
+      read();
+    });
+    await toggle();
+    await page.waitForTimeout(700);
+    return page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+  }
+  /** The heights a panel passed through on its way, neither shut nor open. */
+  const between = (seen: number[]) => {
+    const low = Math.min(...seen);
+    const high = Math.max(...seen);
+    return seen.filter((h) => h > low + 20 && h < high - 20);
+  };
+
+  test("with reduced motion, an edit panel opens and shuts at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/en/dashboard/${seeded().organisation}/venues`);
+    await page.waitForLoadState("networkidle");
+    const opening = await panelHeights(page, () => page.getByText("Edit").first().click());
+    expect(between(opening), opening.join(",")).toEqual([]);
+    const closing = await panelHeights(page, () => page.getByText("Edit").first().click());
+    expect(between(closing), closing.join(",")).toEqual([]);
+  });
+
   test("an edit panel grows open and shrinks shut", async ({ page }) => {
     await page.goto(`/en/dashboard/${seeded().organisation}/venues`);
     await page.waitForLoadState("networkidle");
-    const panel = page.locator("details.disclosure").first();
     // The browser doesn't list a panel's transition among its animations, so its height is measured on each frame.
-    const heights = async (toggle: () => Promise<void>) => {
-      await panel.evaluate((details) => {
-        const seen: number[] = [];
-        (window as unknown as { heights: number[] }).heights = seen;
-        const read = () => {
-          seen.push(Math.round(details.getBoundingClientRect().height));
-          if (seen.length < 40) requestAnimationFrame(read);
-        };
-        read();
-      });
-      await toggle();
-      await page.waitForTimeout(700);
-      return page.evaluate(() => (window as unknown as { heights: number[] }).heights);
-    };
-    const between = (seen: number[]) => {
-      const low = Math.min(...seen);
-      const high = Math.max(...seen);
-      return seen.filter((h) => h > low + 20 && h < high - 20);
-    };
-    const opening = await heights(() => page.getByText("Edit").first().click());
+    const opening = await panelHeights(page, () => page.getByText("Edit").first().click());
     expect(between(opening).length, opening.join(",")).toBeGreaterThan(0);
-    const closing = await heights(() => page.getByText("Edit").first().click());
+    const closing = await panelHeights(page, () => page.getByText("Edit").first().click());
     expect(between(closing).length, closing.join(",")).toBeGreaterThan(0);
   });
 });

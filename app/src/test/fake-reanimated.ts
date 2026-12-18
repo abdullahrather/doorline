@@ -12,4 +12,6 @@ export const FadeInDown = animation;
 export const FadeInUp = animation;
 export const SlideInDown = animation;
 export const ZoomIn = animation;
-export const useReducedMotion = () => false;
+/** Whether the phone asks for reduced motion; a test can say yes. */
+export const reducedMotion = { on: false };
+export const useReducedMotion = () => reducedMotion.on;

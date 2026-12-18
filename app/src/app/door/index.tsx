@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deviceLocale, dictionary } from '@/i18n';
@@ -13,6 +13,7 @@ export default function DoorEvents() {
   const locale = deviceLocale();
   const t = dictionary(locale);
   const { events, offline } = useDoorEvents();
+  const reduced = useReducedMotion();
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -36,7 +37,7 @@ export default function DoorEvents() {
           keyExtractor={(item) => item.event.id}
           contentContainerStyle={styles.list}
           renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
+            <Animated.View entering={reduced ? undefined : FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
               <Row item={item} locale={locale} />
             </Animated.View>
           )}

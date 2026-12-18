@@ -152,6 +152,34 @@ test('on a phone the tickets sit one under the other', async () => {
   expect(rowAround(await screen.findByText('Summer Jazz'))).toBeNull();
 });
 
+test('with reduced motion, the tickets and the pass appear without moving', async () => {
+  const fake = jest.requireMock('react-native-reanimated') as { reducedMotion: { on: boolean } };
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]] });
+  fake.reducedMotion.on = true;
+  try {
+    await renderRouter('./src/app');
+    // Every element that was given an animation to enter with.
+    type Node = { props: Record<string, unknown>; children: (Node | string)[] };
+    const animated = () => {
+      const found: Node[] = [];
+      const walk = (node: Node | string) => {
+        if (typeof node === 'string') return;
+        if (node.props.entering !== undefined) found.push(node);
+        node.children.forEach(walk);
+      };
+      walk(screen.root as unknown as Node);
+      return found;
+    };
+    await screen.findByText('Summer Jazz');
+    expect(animated()).toHaveLength(0);
+    await fireEvent.press(screen.getByRole('link', { name: /Summer Jazz/ }));
+    expect(await screen.findByLabelText('Entry code')).toBeOnTheScreen();
+    expect(animated()).toHaveLength(0);
+  } finally {
+    fake.reducedMotion.on = false;
+  }
+});
+
 test('says where tickets come from when there are none', async () => {
   api({ '/me': [200, mira], '/me/tickets': [200, []] });
   await renderRouter('./src/app');

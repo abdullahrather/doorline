@@ -2,7 +2,7 @@ import * as Brightness from 'expo-brightness';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TicketPass } from '@/components/ticket-pass';
@@ -19,6 +19,7 @@ export default function TicketScreen() {
   const ticket = useSavedTicket(id);
   const { width } = useWindowDimensions();
   useFullBrightness();
+  const reduced = useReducedMotion();
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -28,7 +29,7 @@ export default function TicketScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {ticket === null && <Text style={styles.note}>{t.tickets.gone}</Text>}
         {ticket && (
-          <Animated.View entering={FadeInUp.duration(320)} style={styles.passWrap}>
+          <Animated.View entering={reduced ? undefined : FadeInUp.springify().damping(16)} style={styles.passWrap}>
             <Text style={styles.venue}>
               {ticket.event.venue.name} · {ticket.event.venue.address}, {ticket.event.venue.city}
             </Text>

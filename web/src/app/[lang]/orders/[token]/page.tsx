@@ -75,7 +75,7 @@ async function OrderView({
           <Confirming waiting={t.order.pay.confirming} slow={t.order.pay.slow} />
         ) : (
           <>
-            <HoldTimer expiresAt={order.expires_at} label={t.order.pay.heldFor} />
+            <HoldTimer expiresAt={order.expires_at} label={order.seats.length > 0 ? t.order.pay.seatsHeldFor : t.order.pay.heldFor} />
             {returned === "failed" || returned === "requires_payment_method" ? (
               <p role="alert" className="rounded-xl bg-danger-bg p-3 text-sm text-danger">
                 {t.order.pay.failed}
@@ -268,11 +268,22 @@ function Summary({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order
       </div>
       <ul className="flex flex-col gap-2 border-t border-line pt-4">
         {order.items.map((item) => (
-          <li key={item.ticket_type_id} className="flex items-baseline justify-between gap-3">
+          <li key={item.ticket_type_id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
             <span>
               <span className="text-muted tabular-nums">{item.quantity} ×</span> {item.name}
             </span>
             <span className="tabular-nums">{price(item.price_minor * item.quantity)}</span>
+            {order.seats.some((seat) => seat.ticket_type_id === item.ticket_type_id) && (
+              <ul className="flex basis-full flex-wrap gap-1.5" aria-label={t.checkout.seats.yours}>
+                {order.seats
+                  .filter((seat) => seat.ticket_type_id === item.ticket_type_id)
+                  .map(({ seat_id, seat }) => (
+                    <li key={seat_id} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium">
+                      {t.checkout.seats.seat.replace("{section}", seat.section).replace("{row}", seat.row).replace("{number}", seat.number)}
+                    </li>
+                  ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>

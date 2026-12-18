@@ -7,6 +7,7 @@ import type { Locale } from "@/i18n/locales";
 import { checkPlace, joinQueue, startQueue, type Place } from "@/lib/waiting-room";
 import { Spinner } from "../../forms";
 import { buttonClass } from "../../styles";
+import type { SeatMap } from "@/lib/checkout";
 import { TicketPicker, type PickerTax, type PickerTicket } from "./ticket-picker";
 
 /** The buyer's place, kept for the tab so a reload doesn't lose it. */
@@ -62,6 +63,7 @@ export function WaitingRoom({
   currency,
   tickets,
   tax,
+  seatMap,
 }: {
   t: Dictionary;
   lang: Locale;
@@ -69,6 +71,7 @@ export function WaitingRoom({
   currency: string;
   tickets: PickerTicket[];
   tax: PickerTax;
+  seatMap?: SeatMap;
 }) {
   const q = t.queue;
   const router = useRouter();
@@ -166,7 +169,7 @@ export function WaitingRoom({
             <span className="text-sm">{q.passNote}</span>
           </span>
         </div>
-        <TicketPicker t={t} lang={lang} slug={slug} currency={currency} tickets={tickets} tax={tax} queueToken={stage.token} onQueueOver={over} />
+        <TicketPicker t={t} lang={lang} slug={slug} currency={currency} tickets={tickets} tax={tax} seatMap={seatMap} queueToken={stage.token} onQueueOver={over} />
       </div>
     );
   }

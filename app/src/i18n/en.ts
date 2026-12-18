@@ -30,6 +30,10 @@ const en = {
     gone: 'This ticket isn\'t on this phone any more. Go back and pull down to refresh.',
     qr: 'Entry code',
   },
+  seat: {
+    text: '{section} · Row {row}, Seat {number}',
+    kinds: { wheelchair: 'Wheelchair space', companion: 'Companion seat' },
+  },
   door: {
     open: 'Scan tickets',
     title: 'Door',

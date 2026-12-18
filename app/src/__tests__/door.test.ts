@@ -52,6 +52,19 @@ beforeEach(() => {
 });
 
 describe('check', () => {
+  it('gives the seat: from the guest list, with its kind, or from the code of a ticket the list lacks', () => {
+    const seat = { section: 'Stalls', row: 'C', number: '1', kind: 'wheelchair' as const };
+    const seated = { ...ticket(5), seat };
+    const withSeats: Door = { ...door(), list: { ...list, tickets: [...tickets, seated] } };
+    const signed = (t: { id: string }) => sign({ id: t.id, eventId, ticketTypeId: standing, version: 1, seat: { section: 'Stalls', row: 'C', number: '1' } });
+    expect(check(withSeats, signed(seated))).toMatchObject({ kind: 'in', seat });
+    expect(checkTicket(withSeats, seated)).toMatchObject({ kind: 'in', seat });
+    expect(check(withSeats, signed(ticket(9)))).toMatchObject({ kind: 'in', ticket: undefined, seat: { section: 'Stalls', row: 'C', number: '1' } });
+    const inside = admit(withSeats, entry(seated), 'phone-a');
+    expect(check(inside, signed(seated))).toMatchObject({ kind: 'used', seat });
+    expect(check(door(), codeFor(tickets[0]))).not.toHaveProperty('seat', expect.anything());
+  });
+
   it('lets a valid ticket in once, then says it is used', () => {
     const code = codeFor(tickets[0]);
     expect(check(door(), code)).toEqual({ kind: 'in', ticket: tickets[0], typeName: 'Standing', entry: entry(tickets[0]) });

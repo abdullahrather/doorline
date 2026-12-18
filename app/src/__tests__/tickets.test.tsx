@@ -142,3 +142,13 @@ test('tickets that arrive after signing out are not kept', async () => {
   });
   expect(files.size).toBe(0);
 });
+
+test('a seated ticket shows its seat in the list and on the pass', async () => {
+  const seated = { ...ticket, seat: { section: 'Stalls', row: 'H', number: '1', kind: 'wheelchair' } };
+  api({ '/me': [200, mira], '/me/tickets': [200, [seated]] });
+  await renderRouter('./src/app');
+  expect(await screen.findByText('Stalls · Row H, Seat 1 · Wheelchair space')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('link', { name: /Summer Jazz/ }));
+  expect(await screen.findByText('For Mira Kowalski')).toBeOnTheScreen();
+  expect(screen.getByText('Stalls · Row H, Seat 1 · Wheelchair space')).toBeOnTheScreen();
+});

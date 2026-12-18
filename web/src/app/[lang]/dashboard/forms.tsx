@@ -19,6 +19,7 @@ import {
   saveEvent,
   saveTicketType,
   saveVenue,
+  sendEventMessage,
   setMemberRole,
 } from "@/lib/organisers";
 import { Done, Message, Spinner, Submit } from "../forms";
@@ -87,7 +88,7 @@ function Field({
         // with, so it's drawn afresh whenever the value to keep changes.
         <select key={common.defaultValue} {...common}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
       ) : multiline ? (
-        <textarea {...common} rows={4} />
+        <textarea {...common} rows={4} maxLength={input.maxLength} />
       ) : (
         <input {...common} {...input} type={type} autoComplete={autoComplete} />
       )}
@@ -684,6 +685,29 @@ export function EntranceForm({
       <Message state={state} />
       {state.done && <Done>{t.dashboard.saved}</Done>}
       <Submit pending={pending}>{entrance ? d.save : d.add}</Submit>
+    </form>
+  );
+}
+
+export function EventMessageForm({ t, lang, organisation, event }: Common & { organisation: string; event: string }) {
+  const [state, action, pending] = useActionState(sendEventMessage, {});
+  const m = t.dashboard.messages;
+  const form = "event-message";
+  return (
+    <form
+      action={action}
+      className="flex flex-col gap-4"
+      noValidate
+      onSubmit={(e) => {
+        if (!window.confirm(m.confirm)) e.preventDefault();
+      }}
+    >
+      <Hidden fields={{ lang, organisation, event }} />
+      <Field form={form} name="subject" label={m.subject} state={state} maxLength={150} />
+      <Field form={form} name="body" label={m.body} state={state} multiline maxLength={5000} hint={m.hint} />
+      <Message state={state} />
+      {state.done && <Done>{m.sent}</Done>}
+      <Submit pending={pending}>{m.send}</Submit>
     </form>
   );
 }

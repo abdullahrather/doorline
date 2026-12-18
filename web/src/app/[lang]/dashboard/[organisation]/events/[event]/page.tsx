@@ -6,6 +6,7 @@ import {
   checkInCounts as getCheckInCounts,
   entrances as getEntrances,
   event as getEvent,
+  eventMessages as getEventMessages,
   eventReport as getEventReport,
   eventOrders as getEventOrders,
   organisation as getOrganisation,
@@ -14,6 +15,7 @@ import {
   type CheckInCounts,
   type Entrance,
   type EventDetail,
+  type EventMessage,
   type EventOrder,
   type PromoCode,
   type TicketType,
@@ -24,14 +26,14 @@ import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { Reports } from "./reports";
-import { ActionButton, EntranceForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
+import { ActionButton, EntranceForm, EventMessageForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes, entrances, counts, report] = await Promise.all([
+  const [organisation, event, venues, orders, codes, entrances, counts, report, messages] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
@@ -40,6 +42,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
     getEntrances(lang, organisationId, eventId),
     getCheckInCounts(lang, organisationId, eventId),
     getEventReport(lang, organisationId, eventId),
+    getEventMessages(lang, organisationId, eventId),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -141,6 +144,10 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
       )}
 
       <Door t={t} lang={lang} event={event} entrances={entrances} counts={counts} manage={manage} ids={ids} />
+
+      {(event.status === "published" || orders.length > 0) && (
+        <Messages t={t} lang={lang} event={event} messages={messages} manage={manage} ids={ids} />
+      )}
 
       <PromoCodes t={t} lang={lang} event={event} codes={codes} manage={manage} ids={ids} />
 
@@ -317,6 +324,58 @@ function OrderBadge({ t, order, price }: { t: Dictionary; order: EventOrder; pri
 
 function CodeChip({ code }: { code: string }) {
   return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-medium tracking-wider">{code}</span>;
+}
+
+function Messages({
+  t,
+  lang,
+  event,
+  messages,
+  manage,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  event: EventDetail;
+  messages: EventMessage[];
+  manage: boolean;
+  ids: { lang: Locale; organisation: string; event: string };
+}) {
+  const m = t.dashboard.messages;
+  return (
+    <Section title={m.title}>
+      {messages.length === 0 ? (
+        <p className="text-muted">{m.none}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {messages.map((message) => {
+            const date = formatWhen(message.created_at, event.time_zone, lang);
+            const count = message.recipients.toLocaleString(lang);
+            return (
+              <li key={message.id} className="flex flex-col gap-1 py-3 first:pt-0">
+                <span className="font-medium">{message.subject}</span>
+                <span className="text-sm text-muted">
+                  {message.sender
+                    ? m.by.replace("{name}", message.sender).replace("{date}", date).replace("{count}", count)
+                    : m.byGone.replace("{date}", date).replace("{count}", count)}
+                </span>
+                <Disclosure label={m.body}>
+                  <p className="max-w-prose whitespace-pre-line rounded-xl bg-surface-2 p-4 text-sm">{message.body}</p>
+                </Disclosure>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {manage && (
+        <Disclosure label={m.send} open={messages.length === 0}>
+          <div className="max-w-xl">
+            <EventMessageForm t={t} lang={lang} organisation={ids.organisation} event={ids.event} />
+          </div>
+        </Disclosure>
+      )}
+    </Section>
+  );
 }
 
 function PromoCodes({

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, ViewTransition } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { publicEvent, publicSeats, type PublicEvent } from "@/lib/public";
@@ -122,9 +122,12 @@ async function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event:
       <>
         {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <Badge tone={ticket.sales_status === "on_sale" ? "success" : "muted"}>
-            {t.event.status[ticket.sales_status].replace("{date}", ticket.sales_start ? when(ticket.sales_start) : "")}
-          </Badge>
+          {/* A ticket type that sells out while the buyer is here changes in place. */}
+          <ViewTransition key={ticket.sales_status} enter="status-in" exit="status-out" default="none">
+            <Badge tone={ticket.sales_status === "on_sale" ? "success" : "muted"}>
+              {t.event.status[ticket.sales_status].replace("{date}", ticket.sales_start ? when(ticket.sales_start) : "")}
+            </Badge>
+          </ViewTransition>
           {ticket.sales_status === "on_sale" && ticket.sales_end && (
             <span>{t.event.salesEnd.replace("{date}", when(ticket.sales_end))}</span>
           )}

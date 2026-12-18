@@ -1,12 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { call } from "./seed";
 import { seeded } from "./visits";
 
-/** Opens the seeded event from its card on the home page, and returns every animation that ran meanwhile. */
-async function openEvent(page: Page): Promise<string[]> {
-  const { slug } = seeded();
-  await page.goto("/en");
-  await page.waitForLoadState("networkidle");
-  // Every animation that runs, with how long it lasts, read on each frame.
+/** Starts writing down every animation that runs, with how long it lasts, on each frame. */
+async function record(page: Page) {
   await page.evaluate(() => {
     const seen = new Set<string>();
     (window as unknown as { seen: Set<string> }).seen = seen;
@@ -20,10 +17,21 @@ async function openEvent(page: Page): Promise<string[]> {
     };
     read();
   });
+}
+
+/** Every animation that ran since record. */
+const recorded = (page: Page) => page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+
+/** Opens the seeded event from its card on the home page, and returns every animation that ran meanwhile. */
+async function openEvent(page: Page): Promise<string[]> {
+  const { slug } = seeded();
+  await page.goto("/en");
+  await page.waitForLoadState("networkidle");
+  await record(page);
   await page.locator(`a[href="/en/events/${slug}"]`).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForTimeout(800);
-  return page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+  return recorded(page);
 }
 
 test("opening an event grows its card into the event's hero and slides the page forward", async ({ page }) => {
@@ -39,4 +47,43 @@ test("with reduced motion, nothing moves", async ({ page }) => {
   // The browser still opens a view transition, but nothing in it, or anywhere else, takes any time.
   const moving = ran.filter((a) => Number(a.split(" ").at(-1)) > 1);
   expect(moving, moving.join("\n")).toEqual([]);
+});
+
+test("a ticket type that sells out while the buyer chooses it changes in place", async ({ page }) => {
+  const { slug, lastFew } = seeded();
+  await page.goto(`/en/events/${slug}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "One more Last few" }).click();
+  await page.getByLabel("Name").fill("Dana Reyes");
+  await page.getByLabel("Email address").fill(`dana-${Date.now()}@example.com`);
+  // Someone else takes the last one.
+  await call("POST", `/public/events/${slug}/orders`, {
+    name: "Eli Park",
+    email: `eli-${Date.now()}@example.com`,
+    locale: "en",
+    items: [{ ticket_type_id: lastFew, quantity: 1 }],
+  });
+  // The button shows its work: it is marked busy and its light sweeps along it.
+  await page.evaluate(() => {
+    const busy: string[] = [];
+    (window as unknown as { busy: string[] }).busy = busy;
+    new MutationObserver((changes) => {
+      for (const change of changes) if ((change.target as Element).getAttribute("aria-busy") === "true") busy.push((change.target as Element).textContent ?? "");
+    }).observe(document.body, { attributes: true, attributeFilter: ["aria-busy"], subtree: true });
+  });
+  await record(page);
+  await page.getByRole("button", { name: "Get free tickets" }).click();
+
+  const row = page.getByRole("listitem").filter({ hasText: "Last few" });
+  await expect(row.getByText("Sold out")).toBeVisible();
+  await expect(row.getByRole("button", { name: "One more Last few" })).toHaveCount(0);
+  await expect(row.getByText("There aren't that many left.")).toBeVisible();
+  await page.waitForTimeout(600);
+  const ran = await recorded(page);
+  expect(ran.some((a) => / pop-in /.test(a)), ran.join("\n")).toBe(true);
+  expect(ran.some((a) => / shrink-out /.test(a)), ran.join("\n")).toBe(true);
+  expect(ran.some((a) => / sweep /.test(a)), ran.join("\n")).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { busy: string[] }).busy)).toContain("Get free tickets");
+  // Nothing is chosen any more, so there is nothing to send.
+  await expect(page.getByRole("button", { name: "Get free tickets" })).toHaveCount(0);
 });

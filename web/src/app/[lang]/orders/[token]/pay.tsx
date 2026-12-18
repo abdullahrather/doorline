@@ -5,8 +5,7 @@ import { loadStripe, type Appearance, type Stripe } from "@stripe/stripe-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Locale } from "@/i18n/locales";
-import { Spinner } from "../../forms";
-import { buttonClass } from "../../styles";
+import { ProgressButton, Spinner } from "../../forms";
 
 const hold = 10 * 60 * 1000;
 
@@ -165,10 +164,9 @@ function Checkout({ pay, failed }: { pay: string; failed: string }) {
           {error}
         </p>
       )}
-      <button type="submit" disabled={!stripe || busy} aria-busy={busy || undefined} className={`${buttonClass()} w-full`}>
-        {busy && <Spinner />}
+      <ProgressButton busy={busy} disabled={!stripe}>
         {pay}
-      </button>
+      </ProgressButton>
     </form>
   );
 }

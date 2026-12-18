@@ -82,6 +82,24 @@ export function Spinner() {
   );
 }
 
+/** A checkout's main button. While its work runs, a light sweeps along it and it can't be pressed again. */
+export function ProgressButton({ busy, disabled, children }: { busy: boolean; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="submit"
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+      className={`${buttonClass()} relative w-full overflow-hidden aria-busy:cursor-progress aria-busy:opacity-100`}
+    >
+      {busy && (
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1/2 animate-sweep bg-linear-to-r from-transparent via-white/30 to-transparent" />
+      )}
+      {busy && <Spinner />}
+      {children}
+    </button>
+  );
+}
+
 export function Message({ state }: { state: FormState }) {
   return (
     <p role="alert" className="animate-enter rounded-lg bg-danger-bg px-3 py-2.5 text-sm text-danger empty:hidden">

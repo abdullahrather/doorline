@@ -117,42 +117,54 @@ const (
 
 // liveReport streams the event's report as server-sent events; see getEventReport in the API spec.
 // It isn't a generated route: those write the whole answer at once and can't stream.
-func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
+// memberRequest checks a request that the strict handlers don't serve, such as a stream or a
+// download: its bearer token, and that its person belongs to the organisation of the event in
+// its path. It answers the request itself when not, and then ok is false.
+func (s *Server) memberRequest(w http.ResponseWriter, r *http.Request) (ctx context.Context, event db.Event, hash []byte, ok bool) {
+	ctx = r.Context()
+	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found || token == "" {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "Sign in first.", nil)
-		return
+		return ctx, event, nil, false
 	}
-	hash := auth.HashToken(token)
+	hash = auth.HashToken(token)
 	row, err := s.queries().GetSessionUser(ctx, hash)
 	if isNoRows(err) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "The token is unknown or expired.", nil)
-		return
+		return ctx, event, nil, false
 	}
 	if err != nil {
-		s.liveFailed(w, err)
-		return
+		s.requestFailed(w, err)
+		return ctx, event, nil, false
 	}
 	ctx = context.WithValue(ctx, userKey, row.User)
 	organisationID, err1 := uuid.Parse(r.PathValue("organisationId"))
 	eventID, err2 := uuid.Parse(r.PathValue("eventId"))
 	if err1 != nil || err2 != nil {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.", nil)
-		return
+		return ctx, event, nil, false
 	}
-	event, found, err := s.memberEvent(ctx, organisationID, eventID)
+	event, found, err = s.memberEvent(ctx, organisationID, eventID)
 	if err != nil {
-		s.liveFailed(w, err)
-		return
+		s.requestFailed(w, err)
+		return ctx, event, nil, false
 	}
 	if !found {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.", nil)
+		return ctx, event, nil, false
+	}
+	return ctx, event, hash, true
+}
+
+func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
+	ctx, event, hash, ok := s.memberRequest(w, r)
+	if !ok {
 		return
 	}
+	organisationID, eventID := event.OrganisationID, event.ID
 	changes, err := s.Live.Follow(ctx, event.ID)
 	if err != nil {
-		s.liveFailed(w, err)
+		s.requestFailed(w, err)
 		return
 	}
 
@@ -231,7 +243,7 @@ func notRows(err error) error {
 	return err
 }
 
-func (s *Server) liveFailed(w http.ResponseWriter, err error) {
-	s.Log.Error("live report failed", "err", err)
+func (s *Server) requestFailed(w http.ResponseWriter, err error) {
+	s.Log.Error("request failed", "err", err)
 	writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
 }

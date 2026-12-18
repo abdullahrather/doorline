@@ -108,6 +108,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /stripe/webhook", s.stripeWebhook)
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/live", s.liveReport)
+	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv", s.exportOrders)
+	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv", s.exportAttendees)
 	mux.Handle("/", api)
 	return s.withClientIP(limitBody(mux))
 }

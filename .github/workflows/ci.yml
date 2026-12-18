@@ -57,6 +57,60 @@ jobs:
       - run: go test -race ./...
       - run: docker build -t doorline-server .
 
+  # A small ticket rush on every pull request (load/rush.js): no ticket may be sold twice, with and
+  # without the waiting room, and answers must stay fast. docs/load-testing.md has the full-size runs.
+  load:
+    name: Load
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: doorline
+          POSTGRES_PASSWORD: doorline
+          POSTGRES_DB: doorline
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U doorline" --health-interval 2s --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgres://doorline:doorline@localhost:5432/doorline
+      REDIS_URL: redis://localhost:6379/0
+      # k6 gives every buyer its own address, which the server believes only from a trusted caller.
+      TRUSTED_PROXIES: 127.0.0.1,::1
+      # k6 hashes in JavaScript; browsers solve the default 16 bits in about a second.
+      QUEUE_PROOF_BITS: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Start the server
+        working-directory: server
+        run: |
+          go build -o "$RUNNER_TEMP/doorline" ./cmd/doorline
+          "$RUNNER_TEMP/doorline" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf localhost:8200/healthz > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+      - uses: grafana/setup-k6-action@v1
+      - name: Rush, straight to the tickets
+        run: |
+          slug=$(psql "$DATABASE_URL" -qAt -v tickets=200 -v admit_per_minute=NULL -f load/seed.sql)
+          k6 run --quiet -e SLUG="$slug" -e BUYERS=2000 -e TICKETS=200 -e VUS=100 load/rush.js
+      - name: Rush, through the waiting room
+        run: |
+          slug=$(psql "$DATABASE_URL" -qAt -v tickets=200 -v admit_per_minute=12000 -f load/seed.sql)
+          k6 run --quiet -e SLUG="$slug" -e BUYERS=2000 -e TICKETS=200 -e VUS=200 load/rush.js
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/server.log"
+
   web:
     name: Web
     runs-on: ubuntu-latest

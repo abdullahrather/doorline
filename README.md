@@ -21,6 +21,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 - **Organiser dashboard** on the website, in English and German: create an organisation, invite members and change their roles, add venues, create events, add ticket types and publish. Times are typed as the clocks at the venue show them and prices in the event's currency; the website converts both for the API. Door staff see everything but change nothing. An invitation link survives signing in or creating an account first.
 - **Public pages and checkout**: a home page with upcoming events, event pages with share images, and buying tickets.
   - Buyers pick tickets on the event page, which holds them for 10 minutes so nobody pays for a sold-out ticket. Two buyers can never both get the last ticket.
+  - Rushes stay correct: in load tests with 10,000 buyers for 1,000 tickets, every ticket was sold exactly once, with and without the waiting room ([results](docs/load-testing.md)).
   - For big on-sales an organiser can turn on a waiting room with a rate. Buyers join a first-come queue after a small proof-of-work puzzle their browser solves (the basic bot check), watch their place live, and are let in that many a minute, with 15 minutes to order.
   - They pay with Stripe's Payment Element (test mode), and the order is confirmed only by Stripe's signed webhook.
   - The order page counts the hold down and reveals the tickets, each with its own QR code, once the payment arrives. Buyers can add the event to their calendar and print their tickets.
@@ -115,6 +116,8 @@ cd server && go vet ./... && golangci-lint run ./... && \
 cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
+
+CI also runs a small ticket rush with [k6](https://k6.io) (`load/rush.js`): 2,000 buyers for 200 tickets, straight and through the waiting room, failing on any ticket sold twice or slow answers. [docs/load-testing.md](docs/load-testing.md) shows how to run it and has the results of 10,000 buyers for 1,000 tickets.
 
 ## Releases
 

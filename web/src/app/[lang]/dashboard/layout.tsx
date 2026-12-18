@@ -8,7 +8,7 @@ export default async function DashboardLayout({ children, params }: LayoutProps<
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 animate-enter flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 animate-enter @container flex-col gap-8 px-6 py-10">
       <Suspense fallback={<Loading label={t.dashboard.loading} />}>{children}</Suspense>
     </main>
   );

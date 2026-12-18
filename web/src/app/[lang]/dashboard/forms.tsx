@@ -130,13 +130,19 @@ export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: b
       }
     };
     place();
+    // On a phone the tabs scroll sideways: keep the current one in view.
+    const current = nav.current?.querySelector<HTMLElement>("[aria-current=page]");
+    if (nav.current && current) {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      nav.current.scrollTo({ left: current.offsetLeft - (nav.current.clientWidth - current.offsetWidth) / 2, behavior: reduce ? "instant" : "smooth" });
+    }
     const observer = new ResizeObserver(place);
     if (nav.current) observer.observe(nav.current);
     return () => observer.disconnect();
   }, [pathname]);
 
   return (
-    <nav ref={nav} className="relative flex self-start overflow-x-auto rounded-xl border border-line bg-surface-2 p-1 text-sm">
+    <nav ref={nav} className="relative flex max-w-full self-start overflow-x-auto rounded-xl [scrollbar-width:none] border border-line bg-surface-2 p-1 text-sm">
       <span
         ref={pill}
         aria-hidden
@@ -372,7 +378,7 @@ export function EventForm({
         multiline
       />
       <Field form={form} name="venue_id" label={f.venue_id} state={state} initial={event?.venue_id} options={[choose, ...venues]} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @sm:grid-cols-2">
         <Field form={form} name="starts_at" label={f.starts_at} type="datetime-local" state={state} initial={event?.starts_at} />
         <Field form={form} name="ends_at" label={f.ends_at} type="datetime-local" state={state} initial={event?.ends_at} />
       </div>
@@ -527,7 +533,7 @@ export function TicketTypeForm({
         required={false}
         multiline
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-4">
         <Field
           form={form}
           name="price"
@@ -557,7 +563,7 @@ export function TicketTypeForm({
           required={false}
         />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @sm:grid-cols-2">
         <Field
           form={form}
           name="sales_start"
@@ -672,7 +678,7 @@ export function PromoCodeForm({
     <form action={action} className="flex flex-col gap-4" noValidate>
       <Hidden fields={{ lang, organisation, event, time_zone: timeZone, currency }} />
       <Field form={form} name="code" label={p.code} state={state} hint={p.hints.code} maxLength={32} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @sm:grid-cols-2">
         <Field
           form={form}
           name="kind"
@@ -686,7 +692,7 @@ export function PromoCodeForm({
         />
         <Field form={form} name="value" label={p.value} state={state} inputMode="decimal" hint={p.hints.value.replace("{currency}", currency)} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @sm:grid-cols-2">
         <Field form={form} name="max_uses" label={p.maxUses} state={state} inputMode="numeric" hint={p.hints.maxUses} required={false} />
         <Field form={form} name="ends_at" label={p.endsAt} type="datetime-local" state={state} hint={p.hints.endsAt} required={false} />
       </div>

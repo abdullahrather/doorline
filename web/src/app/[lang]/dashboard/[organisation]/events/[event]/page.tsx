@@ -82,108 +82,115 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
         <Reports t={t.dashboard.reports} lang={lang} organisation={organisation.id} event={event.id} initial={report} />
       )}
 
-      <Section title={t.dashboard.ticketTypes.title}>
-        {event.ticket_types.length === 0 ? (
-          <p className="text-muted">{t.dashboard.ticketTypes.none}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {event.ticket_types.map((ticketType) => (
-              <li key={ticketType.id} className="flex flex-col gap-2 py-4 first:pt-0">
-                <TicketTypeSummary t={t} lang={lang} event={event} ticketType={ticketType} sections={sectionOptions} />
-                {manage && (
-                  <Disclosure label={t.dashboard.edit}>
-                    <div className="flex max-w-xl flex-col gap-4">
-                      <TicketTypeForm
-                        t={t}
-                        lang={lang}
-                        organisation={organisation.id}
-                        event={event.id}
-                        timeZone={event.time_zone}
-                        currency={event.currency}
-                        ticketType={{
-                          id: ticketType.id,
-                          name: ticketType.name,
-                          description: ticketType.description,
-                          price: fromMinor(ticketType.price_minor, event.currency),
-                          quantity: String(ticketType.quantity),
-                          max_per_order: String(ticketType.max_per_order),
-                          max_per_buyer: ticketType.max_per_buyer ? String(ticketType.max_per_buyer) : "",
-                          sales_start: ticketType.sales_start ? utcToZoned(ticketType.sales_start, event.time_zone) : "",
-                          sales_end: ticketType.sales_end ? utcToZoned(ticketType.sales_end, event.time_zone) : "",
-                          section_ids: ticketType.section_ids,
-                        }}
-                        sections={sectionOptions}
-                      />
-                      <ActionButton
-                        action={deleteTicketType}
-                        fields={{ ...ids, ticket_type: ticketType.id }}
-                        label={t.dashboard.delete}
-                        confirm={t.dashboard.confirmDelete}
-                        danger
-                      />
-                    </div>
-                  </Disclosure>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {manage && (
-          <Disclosure label={t.dashboard.ticketTypes.add} open={event.ticket_types.length === 0}>
-            <div className="max-w-xl">
-              <TicketTypeForm
-                t={t}
-                lang={lang}
-                organisation={organisation.id}
-                event={event.id}
-                timeZone={event.time_zone}
-                currency={event.currency}
-                sections={sectionOptions}
-              />
-            </div>
-          </Disclosure>
-        )}
-      </Section>
+      {/* On a wide screen: what is sold and the details on the left, the door and the buyers' messages and codes on the right. */}
+      <div className="grid items-start gap-8 xl:grid-cols-2">
+        <div className="flex flex-col gap-8">
+          <Section title={t.dashboard.ticketTypes.title}>
+            {event.ticket_types.length === 0 ? (
+              <p className="text-muted">{t.dashboard.ticketTypes.none}</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-line">
+                {event.ticket_types.map((ticketType) => (
+                  <li key={ticketType.id} className="flex flex-col gap-2 py-4 first:pt-0">
+                    <TicketTypeSummary t={t} lang={lang} event={event} ticketType={ticketType} sections={sectionOptions} />
+                    {manage && (
+                      <Disclosure label={t.dashboard.edit}>
+                        <div className="flex max-w-xl flex-col gap-4">
+                          <TicketTypeForm
+                            t={t}
+                            lang={lang}
+                            organisation={organisation.id}
+                            event={event.id}
+                            timeZone={event.time_zone}
+                            currency={event.currency}
+                            ticketType={{
+                              id: ticketType.id,
+                              name: ticketType.name,
+                              description: ticketType.description,
+                              price: fromMinor(ticketType.price_minor, event.currency),
+                              quantity: String(ticketType.quantity),
+                              max_per_order: String(ticketType.max_per_order),
+                              max_per_buyer: ticketType.max_per_buyer ? String(ticketType.max_per_buyer) : "",
+                              sales_start: ticketType.sales_start ? utcToZoned(ticketType.sales_start, event.time_zone) : "",
+                              sales_end: ticketType.sales_end ? utcToZoned(ticketType.sales_end, event.time_zone) : "",
+                              section_ids: ticketType.section_ids,
+                            }}
+                            sections={sectionOptions}
+                          />
+                          <ActionButton
+                            action={deleteTicketType}
+                            fields={{ ...ids, ticket_type: ticketType.id }}
+                            label={t.dashboard.delete}
+                            confirm={t.dashboard.confirmDelete}
+                            danger
+                          />
+                        </div>
+                      </Disclosure>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {manage && (
+              <Disclosure label={t.dashboard.ticketTypes.add} open={event.ticket_types.length === 0}>
+                <div className="max-w-xl">
+                  <TicketTypeForm
+                    t={t}
+                    lang={lang}
+                    organisation={organisation.id}
+                    event={event.id}
+                    timeZone={event.time_zone}
+                    currency={event.currency}
+                    sections={sectionOptions}
+                  />
+                </div>
+              </Disclosure>
+            )}
+          </Section>
 
-      {(event.status === "published" || orders.length > 0) && (
-        <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
-      )}
+          {(event.status === "published" || orders.length > 0) && (
+            <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
+          )}
 
-      <Door t={t} lang={lang} event={event} entrances={entrances} counts={counts} manage={manage} ids={ids} />
+          {manage && (
+            <Section title={t.dashboard.events.details}>
+              <div className="max-w-xl">
+                <EventForm
+                  t={t}
+                  lang={lang}
+                  organisation={organisation.id}
+                  event={{
+                    id: event.id,
+                    name: event.name,
+                    description: event.description,
+                    venue_id: event.venue_id,
+                    starts_at: utcToZoned(event.starts_at, event.time_zone),
+                    ends_at: utcToZoned(event.ends_at, event.time_zone),
+                    time_zone: event.time_zone,
+                    currency: event.currency,
+                    tax_rate: fromPpm(event.tax_rate_ppm),
+                    admit_per_minute: event.admit_per_minute ? String(event.admit_per_minute) : "",
+                  }}
+                  venues={venues.map((v) => ({ value: v.id, label: `${v.name}, ${v.city}` }))}
+                  timeZones={timeZoneOptions(event.time_zone)}
+                  currencies={currencyOptions(lang, event.currency)}
+                />
+              </div>
+            </Section>
+          )}
+          {!manage && event.description && <p className="whitespace-pre-line">{event.description}</p>}
+        </div>
+        <div className="flex flex-col gap-8">
+          <Door t={t} lang={lang} event={event} entrances={entrances} counts={counts} manage={manage} ids={ids} />
 
-      {(event.status === "published" || orders.length > 0) && (
-        <Messages t={t} lang={lang} event={event} messages={messages} manage={manage} ids={ids} />
-      )}
+          {(event.status === "published" || orders.length > 0) && (
+            <Messages t={t} lang={lang} event={event} messages={messages} manage={manage} ids={ids} />
+          )}
 
-      <PromoCodes t={t} lang={lang} event={event} codes={codes} manage={manage} ids={ids} />
+          <PromoCodes t={t} lang={lang} event={event} codes={codes} manage={manage} ids={ids} />
 
-      {manage && (
-        <Section title={t.dashboard.events.details}>
-          <div className="max-w-xl">
-            <EventForm
-              t={t}
-              lang={lang}
-              organisation={organisation.id}
-              event={{
-                id: event.id,
-                name: event.name,
-                description: event.description,
-                venue_id: event.venue_id,
-                starts_at: utcToZoned(event.starts_at, event.time_zone),
-                ends_at: utcToZoned(event.ends_at, event.time_zone),
-                time_zone: event.time_zone,
-                currency: event.currency,
-                tax_rate: fromPpm(event.tax_rate_ppm),
-                admit_per_minute: event.admit_per_minute ? String(event.admit_per_minute) : "",
-              }}
-              venues={venues.map((v) => ({ value: v.id, label: `${v.name}, ${v.city}` }))}
-              timeZones={timeZoneOptions(event.time_zone)}
-              currencies={currencyOptions(lang, event.currency)}
-            />
-          </div>
-        </Section>
-      )}
-      {!manage && event.description && <p className="whitespace-pre-line">{event.description}</p>}
+        </div>
+      </div>
 
       {manage && event.status === "draft" && (
         <ActionButton
@@ -256,7 +263,7 @@ function Orders({
   return (
     <Section title={o.title}>
       {partial && <p className="-mt-2 text-sm text-muted">{o.newest}</p>}
-      <dl className="grid gap-3 sm:grid-cols-3">
+      <dl className="grid gap-3 @md:grid-cols-3">
         {[
           [o.sold, sold.toLocaleString(lang)],
           [o.revenue, price(revenue)],
@@ -499,7 +506,7 @@ function Door({
             </p>
             <Bar value={percent(counts.checked_in, counts.tickets)} dark />
           </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3 @sm:grid-cols-2">
             {counts.ticket_types.filter((type) => type.tickets > 0).map((type) => (
               <li key={type.id} className="flex flex-col gap-2 rounded-xl bg-surface-2 p-4">
                 <p className="flex items-baseline justify-between gap-2">

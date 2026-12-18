@@ -6,6 +6,7 @@ import {
   checkInCounts as getCheckInCounts,
   entrances as getEntrances,
   event as getEvent,
+  eventReport as getEventReport,
   eventOrders as getEventOrders,
   organisation as getOrganisation,
   promoCodes as getPromoCodes,
@@ -22,6 +23,7 @@ import { deleteEntrance, deleteEvent, deleteTicketType, endPromoCode } from "@/l
 import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
+import { Reports } from "./reports";
 import { ActionButton, EntranceForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
@@ -29,7 +31,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes, entrances, counts] = await Promise.all([
+  const [organisation, event, venues, orders, codes, entrances, counts, report] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
@@ -37,6 +39,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
     getPromoCodes(lang, organisationId, eventId),
     getEntrances(lang, organisationId, eventId),
     getCheckInCounts(lang, organisationId, eventId),
+    getEventReport(lang, organisationId, eventId),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -61,6 +64,10 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
         <div className="max-w-xl">
           <PublishForm t={t} lang={lang} organisation={organisation.id} event={event.id} />
         </div>
+      )}
+
+      {(event.status === "published" || orders.length > 0) && (
+        <Reports t={t.dashboard.reports} lang={lang} organisation={organisation.id} event={event.id} initial={report} />
       )}
 
       <Section title={t.dashboard.ticketTypes.title}>

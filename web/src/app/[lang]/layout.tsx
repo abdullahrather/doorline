@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
@@ -10,6 +10,7 @@ import { AccountMenu } from "./account-menu";
 import { LanguageSwitch } from "./language-switch";
 import { localeOf } from "./locale";
 import { LogoMark } from "./logo";
+import { ServiceWorker } from "./service-worker";
 import { buttonClass } from "./styles";
 import "./globals.css";
 
@@ -37,6 +38,14 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     metadataBase: new URL(process.env.WEB_URL ?? "http://localhost:3000"),
   };
 }
+
+export const viewport: Viewport = {
+  // The browser's bar and an installed app's title bar take the page's background.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1220" },
+  ],
+};
 
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const lang = await localeOf(params);
@@ -75,6 +84,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           </div>
         </header>
         {children}
+        <ServiceWorker />
       </body>
     </html>
   );

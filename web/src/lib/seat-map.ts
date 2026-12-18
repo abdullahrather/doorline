@@ -174,3 +174,14 @@ export function toggleSeat(chosen: readonly string[], id: string, count: number)
   const next = [...chosen, id];
   return next.slice(Math.max(0, next.length - count));
 }
+
+/** A ticket's seat as the buyer reads it, such as "Stalls · Row C, seat 12 · Wheelchair space".
+ * template has {section}, {row} and {number}; kinds names the seats that aren't standard. */
+export function seatText(
+  template: string,
+  kinds: Record<SeatKind, string>,
+  seat: { section: string; row: string; number: string; kind: SeatKind },
+): string {
+  const text = template.replace("{section}", seat.section).replace("{row}", seat.row).replace("{number}", seat.number);
+  return seat.kind === "standard" ? text : `${text} · ${kinds[seat.kind]}`;
+}

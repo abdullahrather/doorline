@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDictionary } from "@/i18n/dictionaries";
 import { attendees as getAttendees, event as getEvent, type Attendee } from "@/lib/dashboard";
+import { seatText } from "@/lib/seat-map";
 import { localeOf } from "../../../../../locale";
 import { buttonClass, inputClass } from "../../../../../styles";
 import { Avatar, Badge, PageTitle, listClass } from "../../../../ui";
@@ -76,6 +77,9 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
                 <span className="truncate text-sm text-muted">{attendee.email}</span>
               </div>
               <Badge>{attendee.ticket_type}</Badge>
+              {attendee.seat && (
+                <span className="text-sm text-muted">{seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, attendee.seat)}</span>
+              )}
               <span className="flex w-full flex-col items-start gap-0.5 pl-14 text-sm sm:w-48 sm:items-end sm:pl-0">
                 <Status attendee={attendee} a={a} time={time} />
               </span>

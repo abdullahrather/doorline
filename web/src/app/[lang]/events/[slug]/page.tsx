@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
-import { publicEvent, type PublicEvent } from "@/lib/public";
+import { publicEvent, publicSeats, type PublicEvent } from "@/lib/public";
 import { taxLabel } from "@/lib/tax";
 import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
@@ -96,13 +96,15 @@ async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params:
   );
 }
 
-function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: PublicEvent }) {
+async function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: PublicEvent }) {
+  const seatMap = event.ticket_types.some((ticket) => ticket.seated) ? await publicSeats(event.slug) : undefined;
   const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
   const tickets: PickerTicket[] = event.ticket_types.map((ticket) => ({
     id: ticket.id,
     name: ticket.name,
     price_minor: ticket.price_minor,
     max: ticket.sales_status === "on_sale" ? Math.min(ticket.max_per_order, ticket.max_per_buyer ?? Infinity) : 0,
+    seated: ticket.seated,
     details: (
       <>
         {ticket.description && <p className="text-sm text-muted">{ticket.description}</p>}
@@ -132,9 +134,9 @@ function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event: Publi
     <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
       <h2 className="font-display text-xl font-bold tracking-tight">{t.checkout.choose}</h2>
       {event.waiting_room && event.ticket_types.some((ticket) => ticket.sales_status === "on_sale") ? (
-        <WaitingRoom t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+        <WaitingRoom t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} seatMap={seatMap} />
       ) : (
-        <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} />
+        <TicketPicker t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} seatMap={seatMap} />
       )}
       {tax.ratePpm > 0 && (
         <p className="text-xs text-muted">{(tax.included ? t.tax.included : t.tax.added).replace("{tax}", tax.label)}</p>

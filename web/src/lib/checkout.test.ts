@@ -56,6 +56,30 @@ describe("placeOrder", () => {
     ]);
   });
 
+  it("sends the seats chosen for a seated ticket type", async () => {
+    apiAnswers(201, { token: "t", order: {} });
+    const seats = { [`quantity.${seated}`]: "2", [`seats.${seated}`]: "s-1,s-2", [`quantity.${standing}`]: "1", [`seats.${standing}`]: "" };
+    await expect(placeOrder({}, form({ ...buyer, ...seats }))).rejects.toBeInstanceOf(Redirect);
+    expect(sent[0].body).toMatchObject({
+      items: [
+        { ticket_type_id: seated, quantity: 2, seat_ids: ["s-1", "s-2"] },
+        { ticket_type_id: standing, quantity: 1 },
+      ],
+    });
+    expect((sent[0].body as { items: object[] }).items[1]).not.toHaveProperty("seat_ids");
+  });
+
+  it("says what is wrong with a chosen seat, apart from a ticket type of the same reason", async () => {
+    apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { "s-1": "taken", "s-2": "not_found", [standing]: "not_found", [seated]: "seats" } });
+    const state = await placeOrder({}, form({ ...buyer, lang: "en", [`quantity.${seated}`]: "2", [`seats.${seated}`]: "s-1,s-2", [`quantity.${standing}`]: "1" }));
+    expect(state.fields).toEqual({
+      "s-1": "Someone else has just taken this seat. Choose another.",
+      "s-2": "This seat isn't sold with this ticket.",
+      [standing]: "This ticket isn't offered any more.",
+      [seated]: "Choose a seat for each ticket.",
+    });
+  });
+
   it("sends a promo code when there is one, and says why it was refused", async () => {
     apiAnswers(422, { code: "invalid", message: "Invalid.", fields: { promo_code: "used_up" } });
     const state = await placeOrder({}, form({ ...buyer, lang: "en", promo_code: " summer-20 ", [`quantity.${standing}`]: "1" }));

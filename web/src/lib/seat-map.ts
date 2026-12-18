@@ -137,3 +137,40 @@ export function neighbour(seats: { row: string; x: number }[], index: number, di
     }
   }
 }
+
+export type PickableSeat = { id: string; row: string; x: number; y: number; kind: SeatKind; status: "available" | "held" | "sold" };
+
+/**
+ * The best count seats side by side for a buyer: in the frontmost row that has them (front is up the
+ * map), as near the middle of the row as can be. Wheelchair spaces and companion seats are left for
+ * those who need them, and seats in skip are passed over. Null when no row has that many together.
+ */
+export function bestAvailable(sections: { seats: PickableSeat[] }[], count: number, skip: ReadonlySet<string> = new Set()): string[] | null {
+  if (count < 1) return [];
+  let best: { ids: string[]; front: number; offCentre: number } | null = null;
+  for (const section of sections) {
+    const rows = new Map<string, PickableSeat[]>();
+    for (const seat of section.seats) rows.set(seat.row, [...(rows.get(seat.row) ?? []), seat]);
+    for (const row of rows.values()) {
+      row.sort((a, b) => a.x - b.x);
+      const front = row.reduce((sum, s) => sum + s.y, 0) / row.length;
+      const middle = (row[0].x + row[row.length - 1].x) / 2;
+      for (let start = 0; start + count <= row.length; start++) {
+        const run = row.slice(start, start + count);
+        if (!run.every((s) => s.status === "available" && s.kind === "standard" && !skip.has(s.id))) continue;
+        const offCentre = Math.abs((run[0].x + run[count - 1].x) / 2 - middle);
+        if (!best || front < best.front || (front === best.front && offCentre < best.offCentre)) {
+          best = { ids: run.map((s) => s.id), front, offCentre };
+        }
+      }
+    }
+  }
+  return best?.ids ?? null;
+}
+
+/** The seats chosen after a click on id: off when it was chosen, else on, giving up the earliest when count are chosen already. */
+export function toggleSeat(chosen: readonly string[], id: string, count: number): string[] {
+  if (chosen.includes(id)) return chosen.filter((c) => c !== id);
+  const next = [...chosen, id];
+  return next.slice(Math.max(0, next.length - count));
+}

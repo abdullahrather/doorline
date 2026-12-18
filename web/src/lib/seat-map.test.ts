@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bounds, counted, layoutProblem, layoutSection, neighbour, nextKind, nextPlace, rowLabel } from "./seat-map";
+import { bestAvailable, bounds, counted, layoutProblem, layoutSection, neighbour, nextKind, nextPlace, rowLabel, toggleSeat } from "./seat-map";
 
 describe("counted", () => {
   it("uses the singular for one only, with the language's digit grouping", () => {
@@ -107,5 +107,55 @@ describe("neighbour", () => {
     expect(neighbour(seats, 4, "up")).toBe(2);
     expect(neighbour(seats, 1, "up")).toBe(1);
     expect(neighbour(seats, 3, "down")).toBe(3);
+  });
+});
+
+describe("bestAvailable", () => {
+  type S = Parameters<typeof bestAvailable>[0][number]["seats"][number];
+  const row = (label: string, y: number, statuses: string, kinds = ""): S[] =>
+    [...statuses].map((c, i) => ({
+      id: `${label}${i + 1}`,
+      row: label,
+      x: i * 10,
+      y,
+      status: c === "s" ? "sold" : c === "h" ? "held" : "available",
+      kind: kinds[i] === "w" ? "wheelchair" : kinds[i] === "c" ? "companion" : "standard",
+    }));
+
+  it("takes the frontmost row with seats together, nearest its middle", () => {
+    const seats = [...row("B", 12, "......."), ...row("A", 0, ".s.h...")];
+    expect(bestAvailable([{ seats }], 2)).toEqual(["A5", "A6"]);
+    expect(bestAvailable([{ seats }], 3)).toEqual(["A5", "A6", "A7"]);
+    expect(bestAvailable([{ seats }], 5)).toEqual(["B2", "B3", "B4", "B5", "B6"]);
+  });
+
+  it("finds rows by seat order, not by how the seats were listed", () => {
+    const seats = row("A", 0, ".....").reverse();
+    expect(bestAvailable([{ seats }], 1)).toEqual(["A3"]);
+  });
+
+  it("leaves wheelchair and companion places, and seats to skip, and says when nothing fits", () => {
+    const seats = row("A", 0, "....", "wc..");
+    expect(bestAvailable([{ seats }], 2)).toEqual(["A3", "A4"]);
+    expect(bestAvailable([{ seats }], 3)).toBeNull();
+    expect(bestAvailable([{ seats }], 1, new Set(["A3"]))).toEqual(["A4"]);
+    expect(bestAvailable([{ seats }], 0)).toEqual([]);
+  });
+
+  it("looks across sections and keeps their rows apart", () => {
+    const stalls = row("A", 50, "...");
+    const circle = row("A", 10, "s.s");
+    expect(bestAvailable([{ seats: stalls }, { seats: circle }], 1)).toEqual(["A2"]);
+    expect(bestAvailable([{ seats: stalls }, { seats: circle }], 2)).toEqual(["A1", "A2"]);
+    expect(bestAvailable([{ seats: stalls }, { seats: circle }], 2)?.every((id) => stalls.some((s) => s.id === id))).toBe(true);
+  });
+});
+
+describe("toggleSeat", () => {
+  it("adds a seat, takes one off, and gives up the earliest when the count is full", () => {
+    expect(toggleSeat([], "a", 2)).toEqual(["a"]);
+    expect(toggleSeat(["a", "b"], "a", 2)).toEqual(["b"]);
+    expect(toggleSeat(["a", "b"], "c", 2)).toEqual(["b", "c"]);
+    expect(toggleSeat(["a"], "b", 0)).toEqual([]);
   });
 });

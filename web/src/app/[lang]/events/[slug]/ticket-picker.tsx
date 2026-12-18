@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
-import { placeOrder } from "@/lib/checkout";
+import { currentSeats, placeOrder, type SeatMap } from "@/lib/checkout";
 import type { FormState } from "@/lib/form-data";
 import { formatPrice } from "@/lib/money";
 import { taxOn } from "@/lib/tax";
 import { Field, Spinner } from "../../forms";
 import { buttonClass, inputClass } from "../../styles";
+import { SeatPicker, seatName } from "./seat-picker";
 
 /** The event's tax, named and written as the visitor reads it. */
 export type PickerTax = { ratePpm: number; included: boolean; label: string };
@@ -19,6 +20,8 @@ export type PickerTicket = {
   price_minor: number;
   /** How many one order can have; 0 when it isn't on sale. */
   max: number;
+  /** Each ticket comes with a seat the buyer chooses on the map. */
+  seated: boolean;
   /** The description, sales status and limits, drawn by the page. */
   details: ReactNode;
 };
@@ -31,6 +34,7 @@ export function TicketPicker({
   currency,
   tickets,
   tax,
+  seatMap,
   queueToken,
   onQueueOver,
 }: {
@@ -40,19 +44,43 @@ export function TicketPicker({
   currency: string;
   tickets: PickerTicket[];
   tax: PickerTax;
+  /** The event's seats, when a ticket type sells seats. */
+  seatMap?: SeatMap;
   /** The waiting room's token of a buyer let in, sent with the order. */
   queueToken?: string;
   /** Called when the order was refused because the buyer's turn has run out. */
   onQueueOver?: () => void;
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [sections, setSections] = useState(seatMap?.sections ?? []);
+  // The seats chosen for each seated ticket type, in the order they were chosen.
+  const [seats, setSeats] = useState<Record<string, string[]>>({});
+  const change = (id: string, by: number, max: number) => {
+    const count = Math.min(max, Math.max(0, (counts[id] ?? 0) + by));
+    setCounts((now) => ({ ...now, [id]: count }));
+    setSeats((now) => (now[id] ? { ...now, [id]: now[id].slice(0, count) } : now));
+  };
+  // Fetches which seats are free now, and lets go of chosen seats someone else has taken since.
+  const refresh = useCallback(async () => {
+    const map = await currentSeats(slug);
+    if (!map) return;
+    const free = new Set(map.sections.flatMap((section) => section.seats.filter((seat) => seat.status === "available").map((seat) => seat.id)));
+    setSections(map.sections);
+    setSeats((now) => Object.fromEntries(Object.entries(now).map(([id, ids]) => [id, ids.filter((seat) => free.has(seat))])));
+  }, [slug]);
+  const [state, action, pending] = useActionState<FormState, FormData>(async (previous, form) => {
+    const next = await placeOrder(previous, form);
+    // A seat the server refused is let go, and the map is fetched again.
+    const sent = [...form.keys()].filter((key) => key.startsWith("seats.")).flatMap((key) => String(form.get(key)).split(","));
+    if (sent.some((id) => next.fields?.[id])) await refresh();
+    return next;
+  }, {});
   useEffect(() => {
     if (state.queueOver) onQueueOver?.();
   }, [state, onQueueOver]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const change = (id: string, by: number, max: number) =>
-    setCounts((now) => ({ ...now, [id]: Math.min(max, Math.max(0, (now[id] ?? 0) + by)) }));
   const chosen = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const seatsMissing = tickets.some((ticket) => ticket.seated && (counts[ticket.id] ?? 0) !== (seats[ticket.id]?.length ?? 0));
+  const seated = tickets.some((ticket) => ticket.seated && (counts[ticket.id] ?? 0) > 0);
   const total = tickets.reduce((sum, ticket) => sum + ticket.price_minor * (counts[ticket.id] ?? 0), 0);
   const price = (minor: number) => formatPrice(minor, currency, lang);
   const taxAmount = taxOn(total, tax.ratePpm, tax.included);
@@ -87,8 +115,24 @@ export function TicketPicker({
                 )}
               </div>
               {count > 0 && <input type="hidden" name={`quantity.${ticket.id}`} value={count} />}
+              {ticket.seated && count > 0 && (
+                <>
+                  <input type="hidden" name={`seats.${ticket.id}`} value={(seats[ticket.id] ?? []).join(",")} />
+                  <SeatPicker
+                    t={t}
+                    ticket={ticket}
+                    count={count}
+                    chosen={seats[ticket.id] ?? []}
+                    taken={new Set(Object.entries(seats).flatMap(([id, ids]) => (id === ticket.id ? [] : ids)))}
+                    sections={sections}
+                    onChange={(ids) => setSeats((now) => ({ ...now, [ticket.id]: ids }))}
+                    onOpen={() => void refresh()}
+                  />
+                </>
+              )}
               {ticket.details}
               {error && <p className="animate-enter text-sm text-danger">{error}</p>}
+              {ticket.seated && <SeatErrors t={t} ticketId={ticket.id} sections={sections} fields={state.fields} />}
             </li>
           );
         })}
@@ -127,15 +171,39 @@ export function TicketPicker({
           <Field name="name" label={t.fields.name} autoComplete="name" state={state} />
           <Field name="email" label={t.fields.email} type="email" autoComplete="email" hint={t.checkout.detailsNote} state={state} />
           <PromoCode t={t} state={state} />
-          <button type="submit" disabled={pending} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
+          {seatsMissing && <p className="text-sm text-muted">{t.checkout.seats.missing}</p>}
+          <button type="submit" disabled={pending || seatsMissing} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
             {pending && <Spinner />}
             {toPay === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(toPay))}
           </button>
-          {toPay > 0 && <p className="text-center text-xs text-muted">{t.checkout.hold}</p>}
+          {toPay > 0 && <p className="text-center text-xs text-muted">{seated ? t.checkout.holdSeats : t.checkout.hold}</p>}
         </fieldset>
       )}
     </form>
   );
+}
+
+/** What the server said about seats of this ticket type that it refused, each named. */
+function SeatErrors({
+  t,
+  ticketId,
+  sections,
+  fields,
+}: {
+  t: Dictionary;
+  ticketId: string;
+  sections: SeatMap["sections"];
+  fields?: Record<string, string>;
+}) {
+  if (!fields) return null;
+  const errors = sections
+    .filter((section) => section.ticket_type_ids.includes(ticketId))
+    .flatMap((section) => section.seats.filter((seat) => fields[seat.id]).map((seat) => `${seatName(t, section, seat)}: ${fields[seat.id]}`));
+  return errors.map((error) => (
+    <p key={error} className="animate-enter text-sm text-danger">
+      {error}
+    </p>
+  ));
 }
 
 function Stepper({

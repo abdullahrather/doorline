@@ -23,6 +23,13 @@ export const publicEvent = cache(async (slug: string): Promise<PublicEvent | nul
   return data;
 });
 
+/** The seats a published event sells, with which are free; asked for when the page is. */
+export async function publicSeats(slug: string): Promise<components["schemas"]["PublicSeatMap"]> {
+  const { data, response } = await api.GET("/public/events/{slug}/seats", { params: { path: { slug } } });
+  if (!data) throw new Error(`GET /public/events/{slug}/seats answered ${response.status}`);
+  return data;
+}
+
 export type Order = components["schemas"]["Order"];
 export type OrderStatus = components["schemas"]["OrderStatus"];
 

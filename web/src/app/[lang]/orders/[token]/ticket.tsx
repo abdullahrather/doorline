@@ -43,7 +43,7 @@ export function TicketPass({
   return (
     <div className="flex w-72 flex-col overflow-hidden rounded-2xl bg-white text-left text-night shadow-2xl">
       <div className="flex flex-col gap-1 px-5 pt-5 pb-4">
-        <span className="text-xs font-medium tracking-wide text-night/50 uppercase">{event}</span>
+        <span className="text-xs font-medium tracking-wide text-night/65 uppercase">{event}</span>
         <span className="font-display text-xl leading-tight font-bold">{name}</span>
         {seat && <span className="mt-1 self-start rounded-md bg-night px-2 py-1 text-sm font-semibold text-mint">{seat}</span>}
         <span className="text-sm text-night/70">{when}</span>

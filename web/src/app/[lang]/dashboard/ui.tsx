@@ -38,7 +38,7 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg"
   return (
     <span
       aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-xl bg-primary/12 font-display font-bold text-primary ${size === "lg" ? "size-12 text-lg" : "size-10 text-sm"}`}
+      className={`flex shrink-0 items-center justify-center rounded-xl bg-primary/12 font-display font-bold text-success-fg ${size === "lg" ? "size-12 text-lg" : "size-10 text-sm"}`}
     >
       {initials(name)}
     </span>

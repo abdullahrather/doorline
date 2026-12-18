@@ -56,7 +56,7 @@ async function Tickets({ t, lang, params }: { t: Dictionary; lang: Locale; param
             className="flex break-inside-avoid items-stretch overflow-hidden rounded-2xl border border-line bg-white text-night shadow-card print:rounded-none print:border-night/40 print:shadow-none"
           >
             <div className="flex flex-1 flex-col gap-1 p-6">
-              <span className="text-xs font-medium tracking-wide text-night/50 uppercase">Doorline</span>
+              <span className="text-xs font-medium tracking-wide text-night/65 uppercase">Doorline</span>
               <span className="font-display text-2xl leading-tight font-bold">{order.event.name}</span>
               <span className="text-night/70">{when}</span>
               {event && (
@@ -66,7 +66,7 @@ async function Tickets({ t, lang, params }: { t: Dictionary; lang: Locale; param
               )}
               <span className="mt-auto pt-4 font-display text-lg font-bold">{ticket.name}</span>
               {ticket.seat && (
-                <span className="font-semibold text-primary print:text-night">
+                <span className="font-semibold text-night">
                   {seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, ticket.seat)}
                 </span>
               )}

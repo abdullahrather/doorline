@@ -3,7 +3,12 @@ const en = {
     title: "Doorline – Event tickets & check-in",
     description: "Sell tickets to your events, keep them in the app, and scan them at the door, even offline.",
   },
-  nav: { home: "Doorline home", signIn: "Sign in", signUp: "Create account", otherLanguage: "Deutsch" },
+  nav: { skip: "Skip to content", home: "Doorline home", signIn: "Sign in", signUp: "Create account", otherLanguage: "Deutsch" },
+  notFound: {
+    title: "This page isn't here",
+    text: "The event may have ended or been taken down, or the link is wrong. A link from an email still works when it is copied whole.",
+    home: "See what's on",
+  },
   home: {
     tagline: "Event tickets & check-in",
     intro: "Sell tickets to your events, keep them in the app, and scan them at the door, even offline.",

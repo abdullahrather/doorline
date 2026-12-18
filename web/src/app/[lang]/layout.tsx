@@ -53,6 +53,12 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
+        <a
+          href="#content"
+          className="fixed top-3 left-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2.5 font-medium text-on-primary shadow-pop transition-transform focus-visible:translate-y-0 print:hidden"
+        >
+          {t.nav.skip}
+        </a>
         <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md print:hidden">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
             <Link
@@ -83,7 +89,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
             </nav>
           </div>
         </header>
-        {children}
+        <div id="content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+          {children}
+        </div>
         <ServiceWorker />
       </body>
     </html>

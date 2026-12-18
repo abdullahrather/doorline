@@ -9,5 +9,6 @@ export default defineConfig({
       "server-only": fileURLToPath(new URL("./test/empty.ts", import.meta.url)),
     },
   },
-  test: { environment: "node" },
+  // e2e/ holds the browser checks, which Playwright runs.
+  test: { environment: "node", exclude: ["e2e/**", "node_modules/**"] },
 });

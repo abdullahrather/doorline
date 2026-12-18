@@ -13,6 +13,9 @@ const SLUG = __ENV.SLUG;
 const BUYERS = Number(__ENV.BUYERS || 10000);
 const TICKETS = Number(__ENV.TICKETS || 1000);
 const VUS = Number(__ENV.VUS || 200);
+// SLACK widens the time limits for shared machines, such as CI runners, whose speed varies from
+// run to run; the oversell checks stay exact.
+const SLACK = Number(__ENV.SLACK || 1);
 
 const sold = new Counter('tickets_sold');
 const soldOut = new Counter('sold_out_answers');
@@ -25,9 +28,9 @@ export const options = {
     // Zero oversells: never more orders than tickets, and every answer one of the expected two.
     tickets_sold: [`count<=${TICKETS}`],
     unexpected_answers: ['count==0'],
-    'http_req_duration{name:order}': ['p(95)<500'],
-    'http_req_duration{name:event}': ['p(95)<300'],
-    'http_req_duration{name:place}': ['p(95)<100'],
+    'http_req_duration{name:order}': [`p(95)<${500 * SLACK}`],
+    'http_req_duration{name:event}': [`p(95)<${300 * SLACK}`],
+    'http_req_duration{name:place}': [`p(95)<${100 * SLACK}`],
   },
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
 };

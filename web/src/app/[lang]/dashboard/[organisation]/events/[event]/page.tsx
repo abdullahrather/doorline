@@ -122,6 +122,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                             fields={{ ...ids, ticket_type: ticketType.id }}
                             label={t.dashboard.delete}
                             confirm={t.dashboard.confirmDelete}
+                            hold={t.dashboard.hold}
                             danger
                           />
                         </div>
@@ -198,6 +199,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
           fields={ids}
           label={t.dashboard.events.deleteDraft}
           confirm={t.dashboard.confirmDelete}
+          hold={t.dashboard.hold}
           danger
         />
       )}
@@ -440,7 +442,7 @@ function PromoCodes({
                 )}
                 {manage && !ended && (
                   <div className="ml-auto">
-                    <ActionButton action={endPromoCode} fields={{ ...ids, promo_code: code.id }} label={p.end} confirm={p.confirmEnd} />
+                    <ActionButton action={endPromoCode} fields={{ ...ids, promo_code: code.id }} label={p.end} confirm={p.confirmEnd} hold={t.dashboard.hold} />
                   </div>
                 )}
               </li>
@@ -559,6 +561,7 @@ function Door({
                         fields={{ ...ids, entrance: entrance.id }}
                         label={t.dashboard.delete}
                         confirm={d.confirmDelete}
+                        hold={t.dashboard.hold}
                         danger
                       />
                     </div>

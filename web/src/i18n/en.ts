@@ -280,6 +280,7 @@ const en = {
     cancel: "Cancel",
     edit: "Edit",
     delete: "Delete",
+    hold: "Press and hold to confirm.",
     confirmDelete: "Delete this for good?",
     fields: {
       name: "Name",

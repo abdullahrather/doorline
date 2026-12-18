@@ -115,6 +115,7 @@ export function SeatMap({
                       fields={{ ...ids, section: section.id }}
                       label={t.dashboard.delete}
                       confirm={s.confirmDelete}
+                      hold={t.dashboard.hold}
                       danger
                     />
                   </div>

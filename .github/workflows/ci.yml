@@ -178,6 +178,17 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e
+      - name: Performance budgets
+        working-directory: web
+        run: |
+          export CHROME_PATH="$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')"
+          npm run test:perf
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: lighthouse-reports
+          path: web/.lighthouseci/reports
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

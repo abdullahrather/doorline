@@ -67,7 +67,7 @@ func TestExportsListOrdersAndAttendees(t *testing.T) {
 	}
 
 	rows = a.download(e.base+"/events/"+e.id+"/exports/attendees.csv", e.owner)
-	if strings.Join(rows[0], ",") != "ticket_id,ticket_type,status,name,email,order_id,checked_in_at,entrance" || len(rows) != 5 {
+	if strings.Join(rows[0], ",") != "ticket_id,ticket_type,status,name,email,order_id,checked_in_at,entrance,section,row,seat" || len(rows) != 5 {
 		t.Fatalf("attendees = %v", rows)
 	}
 	checked := 0
@@ -176,4 +176,36 @@ func TestAttendeeListSearchesAndPages(t *testing.T) {
 
 	stranger := a.signUpVerified("stranger@example.com", "stranger password")
 	a.expect("GET", list, stranger, nil, 404)
+}
+
+func TestAttendeesShowTheirSeats(t *testing.T) {
+	a := newTestAPI(t)
+	v := a.seatedVenue(map[string][]map[string]any{"Stalls": seatRows(2, "A")})
+	e := a.seatedEvent(v,
+		map[string]any{"name": "Stalls seat", "price_minor": 0, "quantity": 2, "max_per_order": 2, "sections": []string{"Stalls"}},
+		map[string]any{"name": "Standing", "price_minor": 0, "quantity": 5, "max_per_order": 2},
+	)
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", seatOrder("ada@example.com", e.types["Stalls seat"], v.seats["Stalls A2"]), 201)
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", buyer("Ben Standing", "ben@example.com", e.types["Standing"], 1), 201)
+
+	seats := map[string]any{}
+	for _, at := range a.expect("GET", e.base+"/events/"+e.id+"/attendees", e.owner, nil, 200)["attendees"].([]any) {
+		at := at.(map[string]any)
+		seats[at["ticket_type"].(string)] = at["seat"]
+	}
+	if seat, _ := seats["Stalls seat"].(map[string]any); seat["section"] != "Stalls" || seat["row"] != "A" || seat["number"] != "2" || seat["kind"] != "standard" {
+		t.Errorf("seated attendee's seat = %v", seats["Stalls seat"])
+	}
+	if seat, listed := seats["Standing"]; !listed || seat != nil {
+		t.Errorf("standing attendee's seat = %v (listed %v)", seat, listed)
+	}
+
+	rows := a.download(e.base+"/events/"+e.id+"/exports/attendees.csv", e.owner)
+	got := map[string][]string{}
+	for _, row := range rows[1:] {
+		got[row[1]] = row[8:]
+	}
+	if strings.Join(got["Stalls seat"], "|") != "Stalls|A|2" || strings.Join(got["Standing"], "|") != "||" {
+		t.Errorf("seat columns = %v", got)
+	}
 }

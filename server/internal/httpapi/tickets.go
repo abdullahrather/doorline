@@ -68,9 +68,17 @@ func (s *Server) ticketsPDF(ctx context.Context, r db.GetOrderForReceiptRow) ([]
 		Venue: r.VenueName + ", " + r.VenueAddress + ", " + r.VenueCity, Buyer: r.Order.Name, Order: orderNumber(r.Order),
 	}
 	for _, t := range list {
-		doc.Tickets = append(doc.Tickets, ticketpdf.Ticket{Name: t.Name, Code: t.Code})
+		doc.Tickets = append(doc.Tickets, ticketpdf.Ticket{Name: t.Name, Code: t.Code, Seat: pdfSeat(t.Seat)})
 	}
 	return ticketpdf.Render(doc)
+}
+
+// pdfSeat is a ticket's seat as the PDF prints it; nil for a ticket without one.
+func pdfSeat(seat *TicketSeat) *ticketpdf.Seat {
+	if seat == nil {
+		return nil
+	}
+	return &ticketpdf.Seat{Section: seat.Section, Row: seat.Row, Number: seat.Number, Kind: string(seat.Kind)}
 }
 
 func (s *Server) ListMyTickets(ctx context.Context, _ ListMyTicketsRequestObject) (ListMyTicketsResponseObject, error) {

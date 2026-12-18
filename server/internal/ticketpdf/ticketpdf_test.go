@@ -10,7 +10,7 @@ import (
 
 func TestOnePagePerTicket(t *testing.T) {
 	b, err := Render(Doc{Event: "Summer Jazz", When: "Sat, Jul 1", Venue: "Harbour Hall, Kai 1, Hamburg", Buyer: "Jörg Müller", Order: "1A2B3C4D",
-		Tickets: []Ticket{{"Standing", "code-1"}, {"Standing", "code-2"}, {"Balcony", "code-3"}}})
+		Tickets: []Ticket{{"Standing", "code-1", nil}, {"Standing", "code-2", nil}, {"Balcony", "code-3", &Seat{"Balcony", "C", "12", "wheelchair"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,6 +19,22 @@ func TestOnePagePerTicket(t *testing.T) {
 	}
 	if pages := len(regexp.MustCompile(`/Type /Page\b[^s]`).FindAll(b, -1)); pages != 3 {
 		t.Fatalf("%d pages, want 3", pages)
+	}
+}
+
+func TestSeatsAreWrittenInTheBuyersLanguage(t *testing.T) {
+	for _, c := range []struct {
+		w    words
+		seat Seat
+		want string
+	}{
+		{english, Seat{"Stalls", "C", "12", "standard"}, "Stalls · Row C, Seat 12"},
+		{english, Seat{"Stalls", "H", "1", "wheelchair"}, "Stalls · Row H, Seat 1 · Wheelchair space"},
+		{german, Seat{"Parkett", "C", "12", "companion"}, "Parkett · Reihe C, Platz 12 · Begleitplatz"},
+	} {
+		if got := c.w.seatText(c.seat); got != c.want {
+			t.Errorf("seatText(%v) = %q, want %q", c.seat, got, c.want)
+		}
 	}
 }
 

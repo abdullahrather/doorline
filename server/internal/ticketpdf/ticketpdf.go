@@ -21,9 +21,15 @@ var (
 	spaceGroteskBold []byte
 )
 
-// Ticket is one admission: its ticket type's name and its signed code.
+// Ticket is one admission: its ticket type's name, its signed code, and its seat, if it has one.
 type Ticket struct {
 	Name, Code string
+	Seat       *Seat
+}
+
+// Seat is where a seated ticket sits, as printed; Kind is standard, wheelchair or companion.
+type Seat struct {
+	Section, Row, Number, Kind string
 }
 
 // Doc is what the pages say, already formatted in the buyer's language.
@@ -33,10 +39,25 @@ type Doc struct {
 	Tickets                          []Ticket
 }
 
-type words struct{ bookedBy, order, ticketOf, atDoor, footer string }
+type words struct {
+	bookedBy, order, ticketOf, atDoor, footer string
+	seat                                      string
+	kinds                                     map[string]string
+}
 
-var english = words{"Booked by %s", "Order %s", "Ticket %d of %d", "Show this code at the door. Each code lets one person in.", "Doorline · Event tickets & check-in"}
-var german = words{"Gebucht von %s", "Bestellung %s", "Ticket %d von %d", "Zeigen Sie diesen Code am Einlass. Jeder Code gilt für eine Person.", "Doorline · Event-Tickets & Einlass"}
+var english = words{"Booked by %s", "Order %s", "Ticket %d of %d", "Show this code at the door. Each code lets one person in.", "Doorline · Event tickets & check-in",
+	"%s · Row %s, Seat %s", map[string]string{"wheelchair": "Wheelchair space", "companion": "Companion seat"}}
+var german = words{"Gebucht von %s", "Bestellung %s", "Ticket %d von %d", "Zeigen Sie diesen Code am Einlass. Jeder Code gilt für eine Person.", "Doorline · Event-Tickets & Einlass",
+	"%s · Reihe %s, Platz %s", map[string]string{"wheelchair": "Rollstuhlplatz", "companion": "Begleitplatz"}}
+
+// seatText is a seat as the page prints it, such as "Stalls · Row C, Seat 12 · Wheelchair space".
+func (w words) seatText(s Seat) string {
+	text := fmt.Sprintf(w.seat, s.Section, s.Row, s.Number)
+	if kind, ok := w.kinds[s.Kind]; ok {
+		text += " · " + kind
+	}
+	return text
+}
 
 const (
 	pageW, pageH = 595.28, 841.89
@@ -105,18 +126,23 @@ func page(pdf *gopdf.GoPdf, d Doc, w words, t Ticket, n, total int) error {
 
 	// What the ticket is for.
 	y = band + 40
-	for _, row := range []struct {
+	type row struct {
 		font string
 		size float64
 		c    [3]uint8
 		s    string
 		gap  float64
-	}{
+	}
+	rows := []row{
 		{"inter-medium", 14, night, d.When, 22},
 		{"inter", 12, muted, d.Venue, 44},
 		{"display", 22, night, t.Name, 30},
-		{"inter", 11, muted, fmt.Sprintf(w.bookedBy, d.Buyer) + "  ·  " + fmt.Sprintf(w.order, d.Order), 0},
-	} {
+	}
+	if t.Seat != nil {
+		rows = append(rows, row{"display", 18, green, w.seatText(*t.Seat), 30})
+	}
+	rows = append(rows, row{"inter", 11, muted, fmt.Sprintf(w.bookedBy, d.Buyer) + "  ·  " + fmt.Sprintf(w.order, d.Order), 0})
+	for _, row := range rows {
 		lines, err := wrap(pdf, row.font, row.size, row.s, width)
 		if err != nil {
 			return err

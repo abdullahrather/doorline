@@ -778,7 +778,7 @@ export interface paths {
         };
         /**
          * The event's tickets, whom each is for and its check-in, 50 at a time (all members)
-         * @description In ticket order, cancelled tickets too. Two downloads take the same bearer token and answer 401 and 404 as this does: `GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv`, the confirmed and refunded orders, and `GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv`, every ticket as here. Their times are in the event's time zone and their amounts in its currency.
+         * @description In ticket order, cancelled tickets too, each with its seat when it has one. Two downloads take the same bearer token and answer 401 and 404 as this does: `GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv`, the confirmed and refunded orders, and `GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv`, every ticket as here. Their times are in the event's time zone and their amounts in its currency.
          */
         get: operations["listAttendees"];
         put?: never;
@@ -1673,6 +1673,7 @@ export interface components {
             checked_in_at?: string;
             /** @description The entrance it was checked in at */
             entrance?: string;
+            seat?: components["schemas"]["TicketSeat"];
         };
         ReportEntrance: {
             /** Format: uuid */

@@ -47,7 +47,8 @@ export function AccountMenu({ t, lang, name, email }: { t: Dictionary; lang: Loc
       <button
         ref={button}
         type="button"
-        aria-label={t.account.menu}
+        // Starts with the initials it shows, so people who say what they see can name it (WCAG 2.5.3).
+        aria-label={`${initials(name)}, ${t.account.menu}`}
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen((o) => !o)}

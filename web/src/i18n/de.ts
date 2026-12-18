@@ -5,7 +5,12 @@ const de: Dictionary = {
     title: "Doorline – Tickets & Einlass",
     description: "Verkaufen Sie Tickets für Ihre Veranstaltungen, behalten Sie sie in der App und scannen Sie sie am Einlass, auch offline.",
   },
-  nav: { home: "Doorline-Startseite", signIn: "Anmelden", signUp: "Konto anlegen", otherLanguage: "English" },
+  nav: { skip: "Zum Inhalt springen", home: "Doorline-Startseite", signIn: "Anmelden", signUp: "Konto anlegen", otherLanguage: "English" },
+  notFound: {
+    title: "Diese Seite gibt es nicht",
+    text: "Die Veranstaltung ist vielleicht vorbei oder wurde entfernt, oder der Link stimmt nicht. Ein Link aus einer E-Mail funktioniert, wenn er vollständig kopiert wird.",
+    home: "Veranstaltungen ansehen",
+  },
   home: {
     tagline: "Tickets & Einlass",
     intro: "Verkaufen Sie Tickets für Ihre Veranstaltungen, behalten Sie sie in der App und scannen Sie sie am Einlass, auch offline.",

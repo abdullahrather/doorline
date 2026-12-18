@@ -123,6 +123,14 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 
+The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:
+
+```bash
+cd web && npx playwright install chromium && npm run test:e2e
+```
+
+`WEB_URL`, `API_URL` and `MAILPIT_URL` point them elsewhere; CI runs them against a production build.
+
 CI also runs small ticket rushes with [k6](https://k6.io) (`load/rush.js`): 2,000 buyers for 200 tickets, straight and through the waiting room, and 2,000 buyers for 200 seats. A run fails on any ticket or seat sold twice, or on slow answers. [docs/load-testing.md](docs/load-testing.md) shows how to run them and has the results of 10,000 buyers for 1,000 tickets and for 1,000 seats.
 
 ## Releases

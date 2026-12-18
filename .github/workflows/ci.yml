@@ -115,6 +115,79 @@ jobs:
         if: failure()
         run: cat "$RUNNER_TEMP/server.log"
 
+  # Every page type checked with axe for WCAG 2.2 A and AA in light and dark mode, and the keyboard
+  # paths, against a production build of the website talking to the real API (web/e2e).
+  accessibility:
+    name: Accessibility
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: doorline
+          POSTGRES_PASSWORD: doorline
+          POSTGRES_DB: doorline
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U doorline" --health-interval 2s --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 15
+      mailpit:
+        image: axllent/mailpit
+        ports: ["1025:1025", "8025:8025"]
+    env:
+      DATABASE_URL: postgres://doorline:doorline@localhost:5432/doorline
+      REDIS_URL: redis://localhost:6379/0
+      SMTP_ADDR: localhost:1025
+      WEB_URL: http://localhost:3000
+      API_URL: http://localhost:8200
+      MAILPIT_URL: http://localhost:8025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Start the server
+        working-directory: server
+        run: |
+          go build -o "$RUNNER_TEMP/doorline" ./cmd/doorline
+          "$RUNNER_TEMP/doorline" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf localhost:8200/healthz > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Start the website
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npm start > "$RUNNER_TEMP/web.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf localhost:3000/en > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/web.log"
+          exit 1
+      - name: Browser checks
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+      - name: Logs
+        if: failure()
+        run: cat "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/web.log"
+
   web:
     name: Web
     runs-on: ubuntu-latest

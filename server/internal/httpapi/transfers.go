@@ -195,10 +195,11 @@ func (s *Server) sendTransferredTicket(ctx context.Context, ticketID uuid.UUID, 
 		return
 	}
 	de := *d.Ticket.HolderLocale == "de"
+	seat, _ := ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
 	pdf, err := ticketpdf.Render(ticketpdf.Doc{
 		German: de, Event: d.EventName, When: formatWhen(d.EventStartsAt, d.EventTimeZone, de),
 		Venue: d.VenueName + ", " + d.VenueAddress + ", " + d.VenueCity, Buyer: *d.Ticket.HolderName, Order: orderNumber(db.Order{ID: d.Ticket.OrderID}),
-		Tickets: []ticketpdf.Ticket{{Name: d.TicketTypeName, Code: ticketCode(d)}},
+		Tickets: []ticketpdf.Ticket{{Name: d.TicketTypeName, Code: ticketCode(d), Seat: pdfSeat(seat)}},
 	})
 	if err != nil {
 		s.Log.Error("ticket PDF not attached", "ticket", ticketID, "err", err)

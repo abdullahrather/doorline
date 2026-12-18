@@ -46,9 +46,10 @@ func (s *Server) ListAttendees(ctx context.Context, request ListAttendeesRequest
 		page.Next = &rows[attendeePage-1].ID
 	}
 	for _, row := range rows {
+		seat, _ := ticketSeat(row.SectionName, row.SeatRow, row.SeatNumber, row.SeatKind)
 		page.Attendees = append(page.Attendees, Attendee{
 			TicketId: row.ID, OrderId: row.OrderID, TicketType: row.TicketType, Name: row.Name, Email: row.Email,
-			Status: AttendeeStatus(row.Status), CheckedInAt: row.CheckedInAt, Entrance: row.Entrance,
+			Status: AttendeeStatus(row.Status), CheckedInAt: row.CheckedInAt, Entrance: row.Entrance, Seat: seat,
 		})
 	}
 	return ListAttendees200JSONResponse(page), nil
@@ -108,14 +109,20 @@ func (s *Server) exportAttendees(w http.ResponseWriter, r *http.Request) {
 		}
 		if out == nil {
 			out = csvDownload(w, event, "attendees")
-			_ = out.Write([]string{"ticket_id", "ticket_type", "status", "name", "email", "order_id", "checked_in_at", "entrance"})
+			// Seat columns come last, so files read by position before seats keep working.
+			_ = out.Write([]string{"ticket_id", "ticket_type", "status", "name", "email", "order_id", "checked_in_at", "entrance", "section", "row", "seat"})
 		}
 		for _, a := range rows {
 			entrance := ""
 			if a.Entrance != nil {
 				entrance = *a.Entrance
 			}
-			_ = out.Write(csvSafe(a.ID.String(), a.TicketType, a.Status, a.Name, a.Email, a.OrderID.String(), timeText(a.CheckedInAt, zone), entrance))
+			seat, _ := ticketSeat(a.SectionName, a.SeatRow, a.SeatNumber, a.SeatKind)
+			section, row, number := "", "", ""
+			if seat != nil {
+				section, row, number = seat.Section, seat.Row, seat.Number
+			}
+			_ = out.Write(csvSafe(a.ID.String(), a.TicketType, a.Status, a.Name, a.Email, a.OrderID.String(), timeText(a.CheckedInAt, zone), entrance, section, row, number))
 		}
 		out.Flush()
 		if len(rows) < exportPage {

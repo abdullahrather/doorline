@@ -77,12 +77,15 @@ func (q *Queries) ExportOrders(ctx context.Context, eventID uuid.UUID) ([]Export
 const listAttendees = `-- name: ListAttendees :many
 SELECT tickets.id, tickets.status, tickets.order_id, ticket_types.name AS ticket_type,
     coalesce(tickets.holder_name, orders.name)::text AS name, coalesce(tickets.holder_email, orders.email)::text AS email,
-    check_ins.scanned_at AS checked_in_at, entrances.name AS entrance
+    check_ins.scanned_at AS checked_in_at, entrances.name AS entrance,
+    seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
 FROM tickets
 JOIN orders ON orders.id = tickets.order_id
 JOIN ticket_types ON ticket_types.id = tickets.ticket_type_id
 LEFT JOIN check_ins ON check_ins.ticket_id = tickets.id
 LEFT JOIN entrances ON entrances.id = check_ins.entrance_id
+LEFT JOIN seats ON seats.id = tickets.seat_id
+LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.event_id = $1 AND tickets.id > $2::uuid
     AND ($3::text = ''
         OR tickets.holder_name ILIKE '%' || $3 || '%' OR tickets.holder_email ILIKE '%' || $3 || '%'
@@ -107,6 +110,10 @@ type ListAttendeesRow struct {
 	Email       string
 	CheckedInAt *time.Time
 	Entrance    *string
+	SectionName *string
+	SeatRow     *string
+	SeatNumber  *string
+	SeatKind    *string
 }
 
 // An event's tickets with whom each is for and its check-in, in ticket order after the cursor.
@@ -135,6 +142,10 @@ func (q *Queries) ListAttendees(ctx context.Context, arg ListAttendeesParams) ([
 			&i.Email,
 			&i.CheckedInAt,
 			&i.Entrance,
+			&i.SectionName,
+			&i.SeatRow,
+			&i.SeatNumber,
+			&i.SeatKind,
 		); err != nil {
 			return nil, err
 		}

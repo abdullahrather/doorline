@@ -304,6 +304,7 @@ type Attendee struct {
 	// Name The holder's, for a ticket passed on; else the buyer's.
 	Name       string             `json:"name"`
 	OrderId    openapi_types.UUID `json:"order_id"`
+	Seat       *TicketSeat        `json:"seat,omitempty"`
 	Status     AttendeeStatus     `json:"status"`
 	TicketId   openapi_types.UUID `json:"ticket_id"`
 	TicketType string             `json:"ticket_type"`

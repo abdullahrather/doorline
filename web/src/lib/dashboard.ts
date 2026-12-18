@@ -17,6 +17,7 @@ export type EventOrder = components["schemas"]["EventOrder"];
 export type PromoCode = components["schemas"]["PromoCode"];
 export type Entrance = components["schemas"]["Entrance"];
 export type CheckInCounts = components["schemas"]["CheckInCounts"];
+export type Attendee = components["schemas"]["Attendee"];
 
 // What the dashboard pages read. Each call happens once per request, however many parts of the
 // page ask. Without a session the visitor signs in first and comes back here.
@@ -172,6 +173,19 @@ export const eventReport = cache(async (lang: Locale, organisationId: string, ev
     await api.GET("/organisations/{organisationId}/events/{eventId}/report", {
       headers: await headers(lang, back),
       params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
+/** A page of the event's tickets and whom each is for; q searches names and emails. */
+export const attendees = cache(async (lang: Locale, organisationId: string, eventId: string, q: string, after?: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}/attendees`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/attendees", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId }, query: { q: q || undefined, after } },
     }),
   );
 });

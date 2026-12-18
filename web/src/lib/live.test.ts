@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 let token: string | undefined = "session-token";
 vi.mock("./session", () => ({ sessionToken: async () => token }));
 
-const { liveReport } = await import("./live");
+const { exportFile, liveReport } = await import("./live");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,5 +42,31 @@ describe("liveReport", () => {
   it("answers 502 when the API can't be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
     expect((await liveReport("o", "e", new AbortController().signal)).status).toBe(502);
+  });
+});
+
+describe("exportFile", () => {
+  it("hands on the API's file under its name, never cached", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response("\uFEFForder_id\n", {
+          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="jazz-orders.csv"' },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const answer = await exportFile("o", "e", "orders.csv", new AbortController().signal);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:8200/organisations/o/events/e/exports/orders.csv");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer session-token");
+    expect(answer.headers.get("Content-Disposition")).toBe('attachment; filename="jazz-orders.csv"');
+    expect(answer.headers.get("Cache-Control")).toBe("private, no-store");
+    // The byte order mark, which spreadsheet apps read as UTF-8, arrives as it left.
+    expect([...new Uint8Array(await answer.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  it("answers 401 without a session", async () => {
+    token = undefined;
+    vi.stubGlobal("fetch", vi.fn());
+    expect((await exportFile("o", "e", "attendees.csv", new AbortController().signal)).status).toBe(401);
   });
 });

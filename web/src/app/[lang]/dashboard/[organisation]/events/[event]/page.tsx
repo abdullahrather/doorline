@@ -58,6 +58,12 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
           {formatWhen(event.starts_at, event.time_zone, lang)} – {formatWhen(event.ends_at, event.time_zone, lang)}
           {venue && ` · ${venue.name}, ${venue.city}`}
         </p>
+        <Link
+          href={`/${lang}/dashboard/${organisation.id}/events/${event.id}/attendees`}
+          className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {t.dashboard.attendees.open} →
+        </Link>
       </div>
       {!manage && <ReadOnlyNote t={t} />}
       {manage && event.status === "draft" && (

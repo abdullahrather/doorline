@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { orderByToken, publicEvent } from "@/lib/public";
+import { seatText } from "@/lib/seat-map";
 import { formatWhen } from "../../../dashboard/ui";
 import { localeOf } from "../../../locale";
 import { buttonClass, linkClass } from "../../../styles";
@@ -64,6 +65,11 @@ async function Tickets({ t, lang, params }: { t: Dictionary; lang: Locale; param
                 </span>
               )}
               <span className="mt-auto pt-4 font-display text-lg font-bold">{ticket.name}</span>
+              {ticket.seat && (
+                <span className="font-semibold text-primary print:text-night">
+                  {seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, ticket.seat)}
+                </span>
+              )}
               <span className="text-sm text-night/60">
                 {t.order.tickets.bookedBy.replace("{name}", order.name)} ·{" "}
                 {t.order.number.replace("{id}", order.id.slice(0, 8).toUpperCase())}

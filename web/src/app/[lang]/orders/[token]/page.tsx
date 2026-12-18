@@ -14,6 +14,7 @@ import { buttonClass, linkClass } from "../../styles";
 import OrderLoading from "./loading";
 import { Confirming, HoldTimer, PaymentForm } from "./pay";
 import { SendTicket } from "./send-ticket";
+import { seatText } from "@/lib/seat-map";
 import { TicketPass } from "./ticket";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/orders/[token]">): Promise<Metadata> {
@@ -188,6 +189,7 @@ function Confirmed({ t, lang, order, token }: { t: Dictionary; lang: Locale; ord
                   event={order.event.name}
                   when={when}
                   name={ticket.name}
+                  seat={ticket.seat && seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, ticket.seat)}
                   position={of(t.order.tickets.ofTotal, i)}
                   code={ticket.code}
                   codeLabel={of(t.order.tickets.qr, i)}
@@ -279,7 +281,7 @@ function Summary({ t, lang, order }: { t: Dictionary; lang: Locale; order: Order
                   .filter((seat) => seat.ticket_type_id === item.ticket_type_id)
                   .map(({ seat_id, seat }) => (
                     <li key={seat_id} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium">
-                      {t.checkout.seats.seat.replace("{section}", seat.section).replace("{row}", seat.row).replace("{number}", seat.number)}
+                      {seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, seat)}
                     </li>
                   ))}
               </ul>

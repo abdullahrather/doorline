@@ -10,6 +10,7 @@ import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
 import OrderLoading from "../../orders/[token]/loading";
 import { SendTicket } from "../../orders/[token]/send-ticket";
+import { seatText } from "@/lib/seat-map";
 import { TicketPass } from "../../orders/[token]/ticket";
 import { linkClass } from "../../styles";
 
@@ -52,6 +53,7 @@ async function Ticket({ t, lang, params }: { t: Dictionary; lang: Locale; params
               event={ticket.event.name}
               when={when}
               name={ticket.name}
+              seat={ticket.seat && seatText(t.checkout.seats.seat, t.dashboard.seats.kinds, ticket.seat)}
               position={ticket.holder_name}
               code={ticket.code}
               codeLabel={t.order.tickets.qr.replace("{n}", "1").replace("{total}", "1")}

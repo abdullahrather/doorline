@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestAvailable, bounds, counted, layoutProblem, layoutSection, neighbour, nextKind, nextPlace, rowLabel, toggleSeat } from "./seat-map";
+import { bestAvailable, bounds, counted, layoutProblem, layoutSection, neighbour, nextKind, nextPlace, rowLabel, seatText, toggleSeat } from "./seat-map";
 
 describe("counted", () => {
   it("uses the singular for one only, with the language's digit grouping", () => {
@@ -157,5 +157,15 @@ describe("toggleSeat", () => {
     expect(toggleSeat(["a", "b"], "a", 2)).toEqual(["b"]);
     expect(toggleSeat(["a", "b"], "c", 2)).toEqual(["b", "c"]);
     expect(toggleSeat(["a"], "b", 0)).toEqual([]);
+  });
+});
+
+describe("seatText", () => {
+  const kinds = { standard: "Seat", wheelchair: "Wheelchair space", companion: "Companion seat" };
+  it("fills the template, and names a seat that isn't standard", () => {
+    expect(seatText("{section} · Row {row}, seat {number}", kinds, { section: "Stalls", row: "C", number: "12", kind: "standard" })).toBe("Stalls · Row C, seat 12");
+    expect(seatText("{section} · Row {row}, seat {number}", kinds, { section: "Stalls", row: "H", number: "1", kind: "wheelchair" })).toBe(
+      "Stalls · Row H, seat 1 · Wheelchair space",
+    );
   });
 });

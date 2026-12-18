@@ -23,6 +23,7 @@ export function TicketPass({
   event,
   when,
   name,
+  seat,
   position,
   code,
   codeLabel,
@@ -31,6 +32,8 @@ export function TicketPass({
   event: string;
   when: string;
   name: string;
+  /** Where it sits, written out, for a seated ticket. */
+  seat?: string;
   position: string;
   code: string;
   codeLabel: string;
@@ -42,6 +45,7 @@ export function TicketPass({
       <div className="flex flex-col gap-1 px-5 pt-5 pb-4">
         <span className="text-xs font-medium tracking-wide text-night/50 uppercase">{event}</span>
         <span className="font-display text-xl leading-tight font-bold">{name}</span>
+        {seat && <span className="mt-1 self-start rounded-md bg-night px-2 py-1 text-sm font-semibold text-mint">{seat}</span>}
         <span className="text-sm text-night/70">{when}</span>
       </div>
       <div className="relative border-t-2 border-dashed border-night/15">

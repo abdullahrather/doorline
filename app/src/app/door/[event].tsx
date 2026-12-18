@@ -10,6 +10,7 @@ import { Sheet } from '@/components/sheet';
 import { deviceLocale, dictionary, type Dictionary, type Locale } from '@/i18n';
 import type { DoorTicket } from '@/lib/api/client';
 import { counts, findTickets, type Door, type Verdict } from '@/lib/door';
+import { seatText } from '@/lib/format';
 import { useDoor } from '@/lib/use-door';
 import { colors, fonts } from '@/theme';
 
@@ -277,6 +278,8 @@ function Result({
   const tone = tones[verdict.kind];
   let title: string;
   let lines: string[] = [];
+  // Where to send them, which ushers need at a glance.
+  const seat = verdict.kind !== 'invalid' && verdict.seat ? seatText(t, verdict.seat) : '';
   switch (verdict.kind) {
     case 'in':
       title = t.door.in;
@@ -301,7 +304,12 @@ function Result({
   }
   return (
     <Animated.View entering={reduced ? undefined : FadeIn.duration(120)} style={[StyleSheet.absoluteFill, { backgroundColor: tone.background }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${lines.filter(Boolean).join('. ')}. ${t.door.next}`} onPress={onNext} style={styles.result}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${[lines[0], seat, ...lines.slice(1)].filter(Boolean).join('. ')}. ${t.door.next}`}
+        onPress={onNext}
+        style={styles.result}
+      >
         <Animated.View entering={reduced ? undefined : ZoomIn.springify().damping(14)} style={styles.mark}>
           <Text style={[styles.markText, { color: tone.background }]}>{tone.mark}</Text>
         </Animated.View>
@@ -313,6 +321,11 @@ function Result({
             {line}
           </Text>
         ))}
+        {seat ? (
+          <View style={styles.resultSeat}>
+            <Text style={styles.resultSeatText}>{seat}</Text>
+          </View>
+        ) : null}
         <Text style={styles.resultHint}>{t.door.next}</Text>
       </Pressable>
     </Animated.View>
@@ -405,6 +418,8 @@ const styles = StyleSheet.create({
   markText: { fontFamily: fonts.display, fontSize: 64, lineHeight: 72 },
   resultTitle: { fontFamily: fonts.display, fontSize: 44, color: '#FFFFFF', textAlign: 'center', letterSpacing: -0.5 },
   resultName: { fontFamily: fonts.display, fontSize: 26, color: '#FFFFFF', textAlign: 'center' },
+  resultSeat: { marginTop: 6, borderRadius: 12, backgroundColor: 'rgba(11,18,32,0.35)', paddingHorizontal: 16, paddingVertical: 10 },
+  resultSeatText: { fontFamily: fonts.display, fontSize: 22, color: '#FFFFFF', textAlign: 'center' },
   resultLine: { fontFamily: fonts.text, fontSize: 18, lineHeight: 26, color: 'rgba(255,255,255,0.92)', textAlign: 'center' },
   resultHint: { position: 'absolute', bottom: 48, fontFamily: fonts.textMedium, fontSize: 15, color: 'rgba(255,255,255,0.8)' },
 });

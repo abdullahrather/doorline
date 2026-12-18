@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 
 import { api, type CheckIn, type DoorList, type DoorTicket, type Scan, type ScanSyncResult } from './api/client';
 import { doorFile, loadSaved, save, saveDoorList } from './saved';
-import { readCode } from './ticket-code';
+import { readCode, type CodeSeat } from './ticket-code';
 
 /** An event's door list on this phone, with the check-ins it knows of and the scans still to send. */
 export type Door = {
@@ -22,11 +22,14 @@ export type Door = {
 /** The ticket a code or a name stands for. */
 export type Entry = { id: string; ticketTypeId: string; version: number };
 
+/** A ticket's seat: from the door list, which knows its kind, or else from its code. */
+export type VerdictSeat = CodeSeat & { kind?: string };
+
 /** What scanning a code means for the person at the door. */
 export type Verdict =
-  | { kind: 'in'; ticket: DoorTicket | undefined; typeName: string | undefined; entry: Entry }
-  | { kind: 'used'; ticket: DoorTicket | undefined; typeName: string | undefined; checkIn: CheckIn }
-  | { kind: 'wrong_entrance'; ticket: DoorTicket | undefined; typeName: string | undefined }
+  | { kind: 'in'; ticket: DoorTicket | undefined; typeName: string | undefined; seat?: VerdictSeat; entry: Entry }
+  | { kind: 'used'; ticket: DoorTicket | undefined; typeName: string | undefined; seat?: VerdictSeat; checkIn: CheckIn }
+  | { kind: 'wrong_entrance'; ticket: DoorTicket | undefined; typeName: string | undefined; seat?: VerdictSeat }
   | { kind: 'invalid'; reason: 'not_a_ticket' | 'other_event' | 'cancelled' | 'replaced' };
 
 /**
@@ -38,7 +41,7 @@ export function check(door: Door, code: string): Verdict {
   const read = readCode(code, door.list.ticket_key.public_key);
   if (!read) return { kind: 'invalid', reason: 'not_a_ticket' };
   if (read.eventId !== door.list.event.id) return { kind: 'invalid', reason: 'other_event' };
-  return verdictFor(door, { id: read.id, ticketTypeId: read.ticketTypeId, version: read.version });
+  return verdictFor(door, { id: read.id, ticketTypeId: read.ticketTypeId, version: read.version }, read.seat);
 }
 
 /** Checks a ticket found by name, as if its current code were scanned. */
@@ -46,18 +49,20 @@ export function checkTicket(door: Door, ticket: DoorTicket): Verdict {
   return verdictFor(door, { id: ticket.id, ticketTypeId: ticket.ticket_type_id, version: ticket.version });
 }
 
-function verdictFor(door: Door, entry: Entry): Verdict {
+function verdictFor(door: Door, entry: Entry, codeSeat?: CodeSeat): Verdict {
   const ticket = door.list.tickets.find((t) => t.id === entry.id);
+  // A ticket bought after the list came is only on its code.
+  const seat = ticket?.seat ?? codeSeat;
   if (ticket?.status === 'cancelled') return { kind: 'invalid', reason: 'cancelled' };
   if (ticket && entry.version < ticket.version) return { kind: 'invalid', reason: 'replaced' };
   const typeName = door.list.ticket_types.find((t) => t.id === entry.ticketTypeId)?.name;
   const entrance = door.list.entrances.find((e) => e.id === door.entranceId);
   if (entrance && entrance.ticket_type_ids.length > 0 && !entrance.ticket_type_ids.includes(entry.ticketTypeId)) {
-    return { kind: 'wrong_entrance', ticket, typeName };
+    return { kind: 'wrong_entrance', ticket, typeName, seat };
   }
   const checkIn = door.checkIns[entry.id];
-  if (checkIn) return { kind: 'used', ticket, typeName, checkIn };
-  return { kind: 'in', ticket, typeName, entry };
+  if (checkIn) return { kind: 'used', ticket, typeName, seat, checkIn };
+  return { kind: 'in', ticket, typeName, seat, entry };
 }
 
 /** Lets a ticket in: a check-in here at once, and a scan to send. */

@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TicketPass } from '@/components/ticket-pass';
 import { deviceLocale, dictionary } from '@/i18n';
-import { formatWhen } from '@/lib/format';
+import { formatWhen, seatText } from '@/lib/format';
 import { useSavedTicket } from '@/lib/tickets';
 import { colors, fonts } from '@/theme';
 
@@ -36,6 +36,7 @@ export default function TicketScreen() {
               event={ticket.event.name}
               when={formatWhen(ticket.event.starts_at, ticket.event.time_zone, locale)}
               name={ticket.name}
+              seat={ticket.seat ? seatText(t, ticket.seat) : undefined}
               footer={t.tickets.for.replace('{name}', ticket.holder_name)}
               code={ticket.code}
               codeLabel={t.tickets.qr}

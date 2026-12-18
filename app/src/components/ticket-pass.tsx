@@ -26,6 +26,7 @@ export function TicketPass({
   event,
   when,
   name,
+  seat,
   footer,
   code,
   codeLabel,
@@ -35,6 +36,8 @@ export function TicketPass({
   event: string;
   when: string;
   name: string;
+  /** Where it sits, written out, for a seated ticket. */
+  seat?: string;
   footer: string;
   code: string;
   codeLabel: string;
@@ -48,6 +51,11 @@ export function TicketPass({
           {event.toUpperCase()}
         </Text>
         <Text style={styles.name}>{name}</Text>
+        {seat ? (
+          <View style={styles.seat}>
+            <Text style={styles.seatText}>{seat}</Text>
+          </View>
+        ) : null}
         <Text style={styles.when}>{when}</Text>
       </View>
       <View style={styles.tear}>
@@ -68,6 +76,8 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 4 },
   event: { fontFamily: fonts.textMedium, fontSize: 12, letterSpacing: 0.6, color: '#0B122080' },
   name: { fontFamily: fonts.display, fontSize: 22, color: colors.night },
+  seat: { alignSelf: 'flex-start', marginTop: 2, marginBottom: 2, borderRadius: 8, backgroundColor: colors.night, paddingHorizontal: 8, paddingVertical: 4 },
+  seatText: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.mint },
   when: { fontFamily: fonts.text, fontSize: 15, color: '#0B1220B3' },
   tear: { height: 24, justifyContent: 'center' },
   dashes: { marginHorizontal: 16, borderTopWidth: 2, borderStyle: 'dashed', borderColor: '#0B122026' },

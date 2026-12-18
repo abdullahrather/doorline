@@ -299,3 +299,23 @@ test('two phones that let the same ticket in offline both show it used once they
   expect(screen.getByText('Already used')).toBeOnTheScreen();
   expect(screen.getByText('Checked in at 18:00, on another device')).toBeOnTheScreen();
 });
+
+test('a seated ticket shows its seat on the result, for the usher', async () => {
+  const seated = { ...guest, seat: { section: 'Stalls', row: 'C', number: '12', kind: 'standard' } };
+  api({
+    '/me': [200, mira],
+    '/me/tickets': [200, []],
+    '/organisations': [200, [{ id: org, name: 'Night Owl Concerts', role: 'door_staff' }]],
+    [`/organisations/${org}/events`]: [200, [event(ev, 'Harbour Lights', 'published', '2027-07-01T23:00:00Z')]],
+    [doorPath]: [200, { ...list, tickets: [seated] }],
+    [`${doorPath}/scans`]: syncAnswer,
+  });
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('link', { name: 'Scan tickets' }));
+  await fireEvent.press(await screen.findByRole('link', { name: /Harbour Lights/ }));
+  expect(await screen.findByTestId('camera')).toBeOnTheScreen();
+  await scan(sign({ id: guest.id, eventId: ev, ticketTypeId: standing, version: 1, seat: { section: 'Stalls', row: 'C', number: '12' } }));
+  expect(screen.getByText('Come in')).toBeOnTheScreen();
+  expect(screen.getByText('Stalls · Row C, Seat 12')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /^Come in\. Ada Lindqvist\. Stalls · Row C, Seat 12\. Standing\./ })).toBeOnTheScreen();
+});

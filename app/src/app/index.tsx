@@ -3,9 +3,9 @@ import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } fr
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deviceLocale, dictionary } from '@/i18n';
+import { deviceLocale, dictionary, type Dictionary } from '@/i18n';
 import type { MyTicket } from '@/lib/api/client';
-import { formatWhen } from '@/lib/format';
+import { formatWhen, seatText } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useMyTickets } from '@/lib/tickets';
 import { useCanScan } from '@/lib/use-door';
@@ -56,7 +56,7 @@ export default function MyTickets() {
         refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
-            <Row ticket={item} label={t.tickets.open} locale={locale} />
+            <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
           </Animated.View>
         )}
         ListEmptyComponent={
@@ -74,7 +74,7 @@ export default function MyTickets() {
   );
 }
 
-function Row({ ticket, label, locale }: { ticket: MyTicket; label: string; locale: 'en' | 'de' }) {
+function Row({ t, ticket, label, locale }: { t: Dictionary; ticket: MyTicket; label: string; locale: 'en' | 'de' }) {
   return (
     <Link href={{ pathname: '/tickets/[id]', params: { id: ticket.id } }} asChild>
       <Pressable accessibilityHint={label}>
@@ -90,6 +90,11 @@ function Row({ ticket, label, locale }: { ticket: MyTicket; label: string; local
               <Text style={styles.meta} numberOfLines={1}>
                 {ticket.name} · {formatWhen(ticket.event.starts_at, ticket.event.time_zone, locale)}
               </Text>
+              {ticket.seat ? (
+                <Text style={styles.meta} numberOfLines={1}>
+                  {seatText(t, ticket.seat)}
+                </Text>
+              ) : null}
               <Text style={styles.meta} numberOfLines={1}>
                 {ticket.event.venue.name}, {ticket.event.venue.city}
               </Text>

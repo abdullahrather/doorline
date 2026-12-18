@@ -32,6 +32,10 @@ const de: Dictionary = {
     gone: 'Dieses Ticket ist nicht mehr auf diesem Telefon. Gehen Sie zurück und ziehen Sie die Liste nach unten, um sie neu zu laden.',
     qr: 'Einlasscode',
   },
+  seat: {
+    text: '{section} · Reihe {row}, Platz {number}',
+    kinds: { wheelchair: 'Rollstuhlplatz', companion: 'Begleitplatz' },
+  },
   door: {
     open: 'Tickets scannen',
     title: 'Einlass',

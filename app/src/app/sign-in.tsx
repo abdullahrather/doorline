@@ -15,9 +15,11 @@ import {
 import { deviceLocale, dictionary } from '@/i18n';
 import { api, webURL } from '@/lib/api/client';
 import { useSession, type SignInProblem } from '@/lib/session';
-import { colors, fonts } from '@/theme';
+import { fonts, themedStyles, useColors } from '@/theme';
 
 export default function SignIn() {
+  const styles = useStyles();
+  const colors = useColors();
   const locale = deviceLocale();
   const t = dictionary(locale);
   const { signIn } = useSession();
@@ -116,29 +118,31 @@ export default function SignIn() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logo: { width: 48, height: 48 },
-  title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },
-  tagline: { fontFamily: fonts.text, fontSize: 18, color: colors.muted },
-  form: { marginTop: 32, gap: 8 },
-  heading: { fontFamily: fonts.display, fontSize: 24, color: colors.text, marginBottom: 8 },
-  label: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.text },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.input,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: fonts.text,
-    fontSize: 16,
-    color: colors.text,
-  },
-  error: { fontFamily: fonts.text, color: colors.danger, fontSize: 14 },
-  note: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
-  button: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
-  busy: { opacity: 0.6 },
-  buttonText: { fontFamily: fonts.textMedium, color: colors.onPrimary, fontSize: 16 },
-  link: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary, textDecorationLine: 'underline', paddingVertical: 4 },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    logo: { width: 48, height: 48 },
+    title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },
+    tagline: { fontFamily: fonts.text, fontSize: 18, color: colors.muted },
+    form: { marginTop: 32, gap: 8 },
+    heading: { fontFamily: fonts.display, fontSize: 24, color: colors.text, marginBottom: 8 },
+    label: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.text },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.input,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontFamily: fonts.text,
+      fontSize: 16,
+      color: colors.text,
+    },
+    error: { fontFamily: fonts.text, color: colors.danger, fontSize: 14 },
+    note: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
+    button: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+    busy: { opacity: 0.6 },
+    buttonText: { fontFamily: fonts.textMedium, color: colors.onPrimary, fontSize: 16 },
+    link: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary, textDecorationLine: 'underline', paddingVertical: 4 },
+  }),
+);

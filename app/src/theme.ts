@@ -1,5 +1,7 @@
-// Doorline's colours and fonts, as on the website (web/src/app/[lang]/globals.css).
-export const colors = {
+import { useColorScheme } from 'react-native';
+
+// Doorline's colours and fonts, as on the website (web/src/app/[lang]/globals.css), light and dark.
+const light = {
   background: '#FFFFFF',
   text: '#0B1220',
   muted: '#4B5563',
@@ -11,7 +13,48 @@ export const colors = {
   night: '#0B1220',
   mint: '#34D399',
   surface: '#F6F7F9',
+  /** The dark chips (scan button, ticket stubs) that stand out on the screen. */
+  chip: '#0B1220',
+  warningBg: '#FEF3C7',
+  warningText: '#78350F',
 };
+
+export type Palette = typeof light;
+
+const dark: Palette = {
+  background: '#111A2C',
+  text: '#F3F4F6',
+  muted: '#A7B0C0',
+  line: '#233049',
+  input: '#6B7A93',
+  primary: '#34D399',
+  onPrimary: '#0B1220',
+  danger: '#F87171',
+  night: '#0B1220',
+  mint: '#34D399',
+  surface: '#0B1220',
+  chip: '#172238',
+  warningBg: '#3A2A0A',
+  warningText: '#FDE68A',
+};
+
+/** The light colours; the door and ticket screens are dark in both modes and use their night and mint. */
+export const colors = light;
+
+/** The colours for the phone's light or dark mode. */
+export function useColors(): Palette {
+  return useColorScheme() === 'dark' ? dark : light;
+}
+
+/** A screen's styles made from the colours of the phone's mode, once per mode. */
+export function themedStyles<T>(make: (c: Palette) => T): () => T {
+  const made = new Map<Palette, T>();
+  return function useStyles() {
+    const c = useColors();
+    if (!made.has(c)) made.set(c, make(c));
+    return made.get(c)!;
+  };
+}
 
 export const fonts = {
   text: 'Inter_400Regular',

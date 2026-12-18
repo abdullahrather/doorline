@@ -25,13 +25,21 @@ export async function placeOrder(_: FormState, form: FormData): Promise<FormStat
   const result = await reach(() =>
     api.POST("/public/events/{slug}/orders", {
       params: { path: { slug: text(form, "slug") } },
-      body: { name: values.name, email: values.email, promo_code: values.promo_code.trim() || undefined, locale: lang, items },
+      body: {
+        name: values.name,
+        email: values.email,
+        promo_code: values.promo_code.trim() || undefined,
+        locale: lang,
+        items,
+        queue_token: text(form, "queue_token") || undefined,
+      },
     }),
   );
   if (!result) return { error: t.errors.generic, values };
   const { data, error, response } = result;
   if (data) redirect(`/${lang}/orders/${encodeURIComponent(data.token)}`);
   if (response.status === 429) return { error: t.errors.rateLimited, values };
+  if (response.status === 403) return { error: t.queue.over, values, queueOver: true };
   if (response.status === 404) return { error: t.checkout.eventGone, values };
   if (response.status === 422 && error?.fields) {
     const reasons: Record<string, string> = { ...t.reasons, ...t.checkout.reasons };

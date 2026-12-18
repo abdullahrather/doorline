@@ -8,6 +8,8 @@ export type FormState = {
   values?: Record<string, string>;
   /** Sign-in was refused because the email address isn't confirmed yet. */
   unverified?: boolean;
+  /** The order was refused because the buyer's turn in the waiting room has run out. */
+  queueOver?: boolean;
 };
 
 export function text(form: FormData, name: string): string {

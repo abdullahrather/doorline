@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { placeOrder } from "@/lib/checkout";
@@ -31,6 +31,8 @@ export function TicketPicker({
   currency,
   tickets,
   tax,
+  queueToken,
+  onQueueOver,
 }: {
   t: Dictionary;
   lang: Locale;
@@ -38,8 +40,15 @@ export function TicketPicker({
   currency: string;
   tickets: PickerTicket[];
   tax: PickerTax;
+  /** The waiting room's token of a buyer let in, sent with the order. */
+  queueToken?: string;
+  /** Called when the order was refused because the buyer's turn has run out. */
+  onQueueOver?: () => void;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
+  useEffect(() => {
+    if (state.queueOver) onQueueOver?.();
+  }, [state, onQueueOver]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const change = (id: string, by: number, max: number) =>
     setCounts((now) => ({ ...now, [id]: Math.min(max, Math.max(0, (now[id] ?? 0) + by)) }));
@@ -53,6 +62,7 @@ export function TicketPicker({
     <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="slug" value={slug} />
+      {queueToken && <input type="hidden" name="queue_token" value={queueToken} />}
       <ul className="flex flex-col divide-y divide-line">
         {tickets.map((ticket) => {
           const count = counts[ticket.id] ?? 0;

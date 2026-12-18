@@ -21,6 +21,7 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 - **Organiser dashboard** on the website, in English and German: create an organisation, invite members and change their roles, add venues, create events, add ticket types and publish. Times are typed as the clocks at the venue show them and prices in the event's currency; the website converts both for the API. Door staff see everything but change nothing. An invitation link survives signing in or creating an account first.
 - **Public pages and checkout**: a home page with upcoming events, event pages with share images, and buying tickets.
   - Buyers pick tickets on the event page, which holds them for 10 minutes so nobody pays for a sold-out ticket. Two buyers can never both get the last ticket.
+  - For big on-sales an organiser can turn on a waiting room with a rate. Buyers join a first-come queue after a small proof-of-work puzzle their browser solves (the basic bot check), watch their place live, and are let in that many a minute, with 15 minutes to order.
   - They pay with Stripe's Payment Element (test mode), and the order is confirmed only by Stripe's signed webhook.
   - The order page counts the hold down and reveals the tickets, each with its own QR code, once the payment arrives. Buyers can add the event to their calendar and print their tickets.
   - Promo codes take a percentage or an amount off. Tax is shown the way the venue's country expects: included in the prices, or added at checkout in the US and Canada.

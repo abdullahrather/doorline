@@ -333,6 +333,7 @@ export type EventValues = {
   currency: string;
   /** In percent, such as "7". */
   tax_rate: string;
+  admit_per_minute: string;
 };
 
 export function EventForm({
@@ -400,6 +401,16 @@ export function EventForm({
         initial={event?.tax_rate ?? "0"}
         inputMode="decimal"
         hint={t.dashboard.hints.taxRate}
+        required={false}
+      />
+      <Field
+        form={form}
+        name="admit_per_minute"
+        label={f.admit_per_minute}
+        state={state}
+        initial={event?.admit_per_minute}
+        inputMode="numeric"
+        hint={t.dashboard.hints.waitingRoom}
         required={false}
       />
       <Message state={state} />

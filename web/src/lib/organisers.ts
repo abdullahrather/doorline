@@ -215,7 +215,7 @@ export async function deleteVenue(_: FormState, form: FormData): Promise<FormSta
   return { done: true };
 }
 
-const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency", "tax_rate"];
+const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency", "tax_rate", "admit_per_minute"];
 
 /**
  * Creates a draft event, or changes the one named in the form. The times are typed as the clocks
@@ -237,7 +237,9 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   if (!startsAt) missing.starts_at = t.reasons.required;
   if (!endsAt) missing.ends_at = t.reasons.required;
   if (taxRate === null) missing.tax_rate = reason(t, "tax_rate_ppm", "out_of_range");
-  if (!startsAt || !endsAt || taxRate === null) return { fields: missing, values: entered };
+  const admitPerMinute = entered.admit_per_minute.trim() ? whole(entered.admit_per_minute) : undefined;
+  if (Number.isNaN(admitPerMinute)) missing.admit_per_minute = reason(t, "admit_per_minute", "out_of_range");
+  if (Object.keys(missing).length > 0 || !startsAt || !endsAt || taxRate === null) return { fields: missing, values: entered };
 
   const body = {
     name: entered.name,
@@ -248,6 +250,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     time_zone: entered.time_zone,
     currency: entered.currency,
     tax_rate_ppm: taxRate,
+    admit_per_minute: admitPerMinute,
   };
   const eventId = text(form, "event");
   const answer = await reach(() =>

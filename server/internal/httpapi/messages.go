@@ -123,7 +123,7 @@ func messageEmail(r db.EventRecipientsRow, organiser string, event db.Event, sub
 
 // SendReminders emails the ticket holders of every published event that starts within a day
 // and wasn't reminded yet. Each event is marked first, so it is reminded once, even when two
-// servers look at the same time.
+// servers look at the same time; an event whose ticket holders can't be read is logged and skipped.
 func (s *Server) SendReminders(ctx context.Context) error {
 	q := s.queries()
 	events, err := q.ClaimReminders(ctx, int32(reminderWithin/time.Minute))
@@ -133,7 +133,9 @@ func (s *Server) SendReminders(ctx context.Context) error {
 	for _, event := range events {
 		recipients, err := q.EventRecipients(ctx, event.ID)
 		if err != nil {
-			return err
+			// The event is marked already, so it isn't tried again; the others still go out.
+			s.Log.Error("reminder recipients failed", "event", event.ID, "err", err)
+			continue
 		}
 		for _, r := range recipients {
 			s.send(ctx, reminderEmail(r, event, s.WebURL))

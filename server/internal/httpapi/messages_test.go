@@ -1,8 +1,12 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/abdullahrather/doorline/server/internal/mail"
 )
@@ -167,5 +171,46 @@ func TestDraftsAreNotReminded(t *testing.T) {
 	a.server.WaitForMail()
 	if got := withSubject(a.mail.to("ada@example.com"), "Reminder: Summer Jazz"); len(got) != 0 {
 		t.Errorf("a draft was reminded: %v", got)
+	}
+}
+
+// recipientsFail is the database, except that the first read of an event's ticket holders
+// fails; it counts every read.
+type recipientsFail struct {
+	Database
+	reads *int
+}
+
+func (d recipientsFail) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "name: EventRecipients") {
+		*d.reads++
+		if *d.reads == 1 {
+			return nil, errors.New("connection lost")
+		}
+	}
+	return d.Database.Query(ctx, sql, args...)
+}
+
+func TestOneFailedEventDoesNotStopTheOtherReminders(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 20, "max_per_order": 4})
+	// Two events of the organiser start within the day.
+	if _, err := a.pool.Exec(t.Context(), `
+		INSERT INTO events (organisation_id, venue_id, name, description, slug, starts_at, ends_at, time_zone, currency, published_at)
+		SELECT organisation_id, venue_id, 'Late Night', '', 'late-night', now() + interval '3 hours', now() + interval '6 hours', time_zone, currency, now()
+		FROM events WHERE id = $1`, e.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.pool.Exec(t.Context(), "UPDATE events SET starts_at = now() + interval '20 hours', ends_at = now() + interval '23 hours' WHERE id = $1", e.id); err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	a.server.DB = recipientsFail{Database: a.server.DB, reads: &reads}
+	if err := a.server.SendReminders(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Reading the first event's ticket holders failed; the second event is still reminded.
+	if reads != 2 {
+		t.Errorf("read the ticket holders of %d events, want 2", reads)
 	}
 }

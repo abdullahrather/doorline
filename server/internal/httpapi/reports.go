@@ -124,7 +124,8 @@ func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "Sign in first.", nil)
 		return
 	}
-	row, err := s.queries().GetSessionUser(ctx, auth.HashToken(token))
+	hash := auth.HashToken(token)
+	row, err := s.queries().GetSessionUser(ctx, hash)
 	if isNoRows(err) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "The token is unknown or expired.", nil)
 		return
@@ -161,7 +162,23 @@ func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
 	var last time.Time
+	// allowed asks again whether the session and the membership still hold, so a stream ends
+	// once its reader logs out, the session runs out or they leave the organisation.
+	allowed := func() (bool, error) {
+		if _, err := s.queries().GetSessionUser(ctx, hash); err != nil {
+			return false, notRows(err)
+		}
+		_, found, err := s.memberEvent(ctx, organisationID, eventID)
+		return found, err
+	}
 	send := func() bool {
+		ok, err := allowed()
+		if !ok {
+			if err != nil && ctx.Err() == nil {
+				s.Log.Error("live report failed", "event", event.ID, "err", err)
+			}
+			return false
+		}
 		report, err := s.eventReport(ctx, event)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -202,6 +219,14 @@ func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// notRows is err unless it only says there was no row.
+func notRows(err error) error {
+	if isNoRows(err) {
+		return nil
+	}
+	return err
 }
 
 func (s *Server) liveFailed(w http.ResponseWriter, err error) {

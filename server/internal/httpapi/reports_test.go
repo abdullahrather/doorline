@@ -129,6 +129,7 @@ func (a *testAPI) followLive(url, token string) (*http.Response, *reportStream) 
 					stream.reports <- report
 				}
 			}
+			close(stream.reports)
 		}()
 	}
 	return res, stream
@@ -137,11 +138,27 @@ func (a *testAPI) followLive(url, token string) (*http.Response, *reportStream) 
 func (s *reportStream) next(within time.Duration) map[string]any {
 	s.t.Helper()
 	select {
-	case r := <-s.reports:
+	case r, ok := <-s.reports:
+		if !ok {
+			s.t.Fatal("the stream ended")
+		}
 		return r
 	case <-time.After(within):
 		s.t.Fatalf("no report within %v", within)
 		return nil
+	}
+}
+
+// ends waits for the server to end the stream, with no report before it.
+func (s *reportStream) ends(within time.Duration) {
+	s.t.Helper()
+	select {
+	case r, ok := <-s.reports:
+		if ok {
+			s.t.Fatalf("a report instead of the end: %v", r)
+		}
+	case <-time.After(within):
+		s.t.Fatalf("the stream still runs after %v", within)
 	}
 }
 
@@ -182,4 +199,25 @@ func TestLiveReportFollowsChanges(t *testing.T) {
 	if sold != float64(3) {
 		t.Fatalf("sold = %v", sold)
 	}
+
+	// Once the owner logs out, the next change ends the stream instead of reporting it.
+	a.expect("POST", "/auth/logout", e.owner, nil, 204)
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("dan@example.com", e.types["Guest list"], 1), 201)
+	stream.ends(3 * time.Second)
+}
+
+func TestLiveReportEndsWhenTheMemberLeaves(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 10, "max_per_order": 4})
+	server := httptest.NewServer(a.handler)
+	t.Cleanup(server.Close)
+	kai := a.signUpVerified("kai@example.com", "kai password")
+	a.join(e.owner, strings.TrimPrefix(e.base, "/organisations/"), "kai@example.com", kai, "door_staff")
+	kaiID := a.expect("GET", "/me", kai, nil, 200)["id"].(string)
+
+	_, stream := a.followLive(server.URL+e.base+"/events/"+e.id+"/live", kai)
+	stream.next(2 * time.Second)
+	a.expect("DELETE", e.base+"/members/"+kaiID, e.owner, nil, 204)
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("ada@example.com", e.types["Guest list"], 1), 201)
+	stream.ends(3 * time.Second)
 }

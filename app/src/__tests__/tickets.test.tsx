@@ -20,6 +20,10 @@ jest.mock('expo-brightness', () => ({
   restoreSystemBrightnessAsync: jest.fn(async () => undefined),
 }));
 
+// The phone's light or dark mode, light unless a test says otherwise.
+const mockScheme = jest.fn((): 'light' | 'dark' => 'light');
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({ __esModule: true, default: () => mockScheme() }));
+
 const mira = { id: '0193', email: 'mira@example.com', name: 'Mira', locale: 'en', email_verified: true };
 const ticket = {
   id: '01a2-ticket',
@@ -58,6 +62,7 @@ beforeEach(() => {
   paths = [];
   jest.clearAllMocks();
   mockStore.set('doorline.session', 'stored-token');
+  mockScheme.mockReturnValue('light');
 });
 
 test('lists the tickets, keeps them on the phone, and shows one at full brightness', async () => {
@@ -88,6 +93,15 @@ test('without a connection, the saved tickets open and say how old they are', as
   expect(await screen.findByText(/No connection. These are your tickets as of/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('link', { name: /Summer Jazz/ }));
   expect(await screen.findByLabelText('Entry code')).toBeOnTheScreen();
+});
+
+test('follows the phone into dark mode', async () => {
+  mockScheme.mockReturnValue('dark');
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]] });
+  await renderRouter('./src/app');
+  expect(await screen.findByText('Summer Jazz')).toHaveStyle({ color: '#F3F4F6' });
+  expect(screen.getByText('My tickets')).toHaveStyle({ color: '#F3F4F6' });
+  expect(screen.getByText('Harbour Hall, Hamburg')).toHaveStyle({ color: '#A7B0C0' });
 });
 
 test('says where tickets come from when there are none', async () => {

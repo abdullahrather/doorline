@@ -9,10 +9,12 @@ import { formatWhen, seatText } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useMyTickets } from '@/lib/tickets';
 import { useCanScan } from '@/lib/use-door';
-import { colors, fonts } from '@/theme';
+import { fonts, themedStyles, useColors } from '@/theme';
 
 /** The signed-in person's tickets, soonest event first. They stay on the phone for use offline. */
 export default function MyTickets() {
+  const styles = useStyles();
+  const colors = useColors();
   const locale = deviceLocale();
   const t = dictionary(locale);
   const { user, signOut } = useSession();
@@ -75,6 +77,7 @@ export default function MyTickets() {
 }
 
 function Row({ t, ticket, label, locale }: { t: Dictionary; ticket: MyTicket; label: string; locale: 'en' | 'de' }) {
+  const styles = useStyles();
   return (
     <Link href={{ pathname: '/tickets/[id]', params: { id: ticket.id } }} asChild>
       <Pressable accessibilityHint={label}>
@@ -107,37 +110,39 @@ function Row({ t, ticket, label, locale }: { t: Dictionary; ticket: MyTicket; la
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 32, height: 32 },
-  title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, letterSpacing: -0.4 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  scan: { backgroundColor: colors.night, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  scanText: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.mint },
-  signOut: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary },
-  offline: { marginHorizontal: 20, marginBottom: 4, borderRadius: 12, backgroundColor: '#FEF3C7', padding: 12 },
-  offlineText: { fontFamily: fonts.text, fontSize: 14, color: '#78350F' },
-  list: { padding: 20, gap: 12, flexGrow: 1 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: colors.background,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 14,
-  },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  stub: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.night, alignItems: 'center', justifyContent: 'center' },
-  stubText: { fontFamily: fonts.display, fontSize: 20, color: colors.mint },
-  rowText: { flex: 1, gap: 2 },
-  event: { fontFamily: fonts.display, fontSize: 17, color: colors.text },
-  meta: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
-  chevron: { fontFamily: fonts.text, fontSize: 28, color: colors.muted },
-  empty: { flex: 1, justifyContent: 'center', gap: 8, paddingBottom: 80 },
-  emptyTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
-  note: { fontFamily: fonts.text, fontSize: 15, color: colors.muted, lineHeight: 22 },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.surface },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    logo: { width: 32, height: 32 },
+    title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, letterSpacing: -0.4 },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+    scan: { backgroundColor: colors.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+    scanText: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.mint },
+    signOut: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary },
+    offline: { marginHorizontal: 20, marginBottom: 4, borderRadius: 12, backgroundColor: colors.warningBg, padding: 12 },
+    offlineText: { fontFamily: fonts.text, fontSize: 14, color: colors.warningText },
+    list: { padding: 20, gap: 12, flexGrow: 1 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      backgroundColor: colors.background,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.line,
+      padding: 14,
+    },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+    stub: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center' },
+    stubText: { fontFamily: fonts.display, fontSize: 20, color: colors.mint },
+    rowText: { flex: 1, gap: 2 },
+    event: { fontFamily: fonts.display, fontSize: 17, color: colors.text },
+    meta: { fontFamily: fonts.text, fontSize: 14, color: colors.muted },
+    chevron: { fontFamily: fonts.text, fontSize: 28, color: colors.muted },
+    empty: { flex: 1, justifyContent: 'center', gap: 8, paddingBottom: 80 },
+    emptyTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.text },
+    note: { fontFamily: fonts.text, fontSize: 15, color: colors.muted, lineHeight: 22 },
+  }),
+);

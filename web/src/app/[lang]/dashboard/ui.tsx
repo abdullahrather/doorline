@@ -83,7 +83,7 @@ export function CalendarTile({ iso, timeZone, lang }: { iso: string; timeZone: s
 /** A part that opens on a click, such as a form to change a row. */
 export function Disclosure({ label, open, children }: { label: string; open?: boolean; children: ReactNode }) {
   return (
-    <details className="group/disclosure" open={open}>
+    <details className="disclosure group/disclosure" open={open}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg py-1 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
         {label}
         <svg

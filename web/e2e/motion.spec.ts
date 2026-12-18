@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { call } from "./seed";
+import { call, signedInFile } from "./seed";
 import { seeded } from "./visits";
 
 /** Starts writing down every animation that runs, with how long it lasts, on each frame. */
@@ -10,7 +10,8 @@ async function record(page: Page) {
     const read = () => {
       for (const animation of document.getAnimations()) {
         const effect = animation.effect as KeyframeEffect;
-        const name = animation instanceof CSSAnimation ? animation.animationName : "";
+        const name =
+          animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? `transition:${animation.transitionProperty}` : "";
         seen.add(`${effect.pseudoElement ?? effect.target?.nodeName} ${name} ${effect.getComputedTiming().duration}`);
       }
       requestAnimationFrame(read);
@@ -86,4 +87,54 @@ test("a ticket type that sells out while the buyer chooses it changes in place",
   expect(await page.evaluate(() => (window as unknown as { busy: string[] }).busy)).toContain("Get free tickets");
   // Nothing is chosen any more, so there is nothing to send.
   await expect(page.getByRole("button", { name: "Get free tickets" })).toHaveCount(0);
+});
+
+test.describe("dashboard", () => {
+  test.use({ storageState: signedInFile });
+
+  test("the account menu grows out of the avatar and shrinks back into it", async ({ page }) => {
+    await page.goto("/en/dashboard");
+    await page.waitForLoadState("networkidle");
+    const menu = page.getByRole("button", { name: /Account menu/ });
+    const signOut = page.getByRole("button", { name: "Sign out" });
+    await expect(signOut).toBeHidden();
+    await record(page);
+    await menu.click();
+    await expect(signOut).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(signOut).toBeHidden();
+    await expect(menu).toBeFocused();
+    const ran = await recorded(page);
+    expect(ran.filter((a) => a.startsWith("DIV transition:scale")).length, ran.join("\n")).toBeGreaterThan(0);
+  });
+
+  test("an edit panel grows open and shrinks shut", async ({ page }) => {
+    await page.goto(`/en/dashboard/${seeded().organisation}/venues`);
+    await page.waitForLoadState("networkidle");
+    const panel = page.locator("details.disclosure").first();
+    // The browser doesn't list a panel's transition among its animations, so its height is measured on each frame.
+    const heights = async (toggle: () => Promise<void>) => {
+      await panel.evaluate((details) => {
+        const seen: number[] = [];
+        (window as unknown as { heights: number[] }).heights = seen;
+        const read = () => {
+          seen.push(Math.round(details.getBoundingClientRect().height));
+          if (seen.length < 40) requestAnimationFrame(read);
+        };
+        read();
+      });
+      await toggle();
+      await page.waitForTimeout(700);
+      return page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    };
+    const between = (seen: number[]) => {
+      const low = Math.min(...seen);
+      const high = Math.max(...seen);
+      return seen.filter((h) => h > low + 20 && h < high - 20);
+    };
+    const opening = await heights(() => page.getByText("Edit").first().click());
+    expect(between(opening).length, opening.join(",")).toBeGreaterThan(0);
+    const closing = await heights(() => page.getByText("Edit").first().click());
+    expect(between(closing).length, closing.join(",")).toBeGreaterThan(0);
+  });
 });

@@ -43,6 +43,7 @@ export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboar
                       fields={{ lang, organisation: organisation.id, venue: venue.id }}
                       label={t.dashboard.delete}
                       confirm={t.dashboard.confirmDelete}
+                      hold={t.dashboard.hold}
                       danger
                     />
                   </div>

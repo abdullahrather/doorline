@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useActionState, useLayoutEffect, useRef } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import type { FormState } from "@/lib/form-data";
@@ -165,38 +165,106 @@ export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: b
   );
 }
 
-/** A single button that runs an action, asking first when confirm is set. */
+/** How long a destructive button has to be held. */
+const holdMs = 900;
+
+/**
+ * A single button that runs an action. With confirm set it is held to confirm: pressed and held with a
+ * pointer, Enter or Space while it fills, and let go early to call it off. A click with neither, as
+ * assistive technology sends, asks the confirm question instead.
+ */
 export function ActionButton({
   action,
   fields,
   label,
   confirm,
+  hold,
   danger,
 }: {
   action: Action;
   fields: Record<string, string>;
   label: string;
+  /** The question asked when the button can't be held. */
   confirm?: string;
+  /** Says to hold the button; shown after a press too short to count. */
+  hold?: string;
   danger?: boolean;
 }) {
   const [state, run, pending] = useActionState(action, {});
+  const form = useRef<HTMLFormElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [holding, setHolding] = useState(false);
+  const [short, setShort] = useState(false);
+  const hintId = useId();
+
+  const start = () => {
+    clearTimeout(timer.current);
+    setHolding(true);
+    setShort(false);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      setHolding(false);
+      form.current?.requestSubmit();
+    }, holdMs);
+  };
+  const stop = () => {
+    if (!timer.current) return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    setHolding(false);
+    setShort(true);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const activates = (key: string) => key === "Enter" || key === " ";
+
   return (
-    <form
-      action={run}
-      className="flex flex-col gap-1"
-      onSubmit={(e) => {
-        if (confirm && !window.confirm(confirm)) e.preventDefault();
-      }}
-    >
+    <form action={run} ref={form} className="flex flex-col gap-1">
       <Hidden fields={fields} />
       <button
         type="submit"
         disabled={pending}
-        className={`self-start ${buttonClass(danger ? "danger" : "secondary", "sm")}`}
+        aria-describedby={confirm ? hintId : undefined}
+        className={`relative self-start overflow-hidden ${confirm ? "touch-none select-none" : ""} ${buttonClass(danger ? "danger" : "secondary", "sm")}`}
+        {...(confirm && {
+          onPointerDown: (e) => e.button === 0 && start(),
+          onPointerUp: stop,
+          onPointerLeave: stop,
+          onPointerCancel: stop,
+          onContextMenu: (e) => e.preventDefault(),
+          onKeyDown: (e) => {
+            if (!activates(e.key)) return;
+            e.preventDefault();
+            if (!e.repeat) start();
+          },
+          onKeyUp: (e) => {
+            if (!activates(e.key)) return;
+            e.preventDefault();
+            stop();
+          },
+          onClick: (e) => {
+            e.preventDefault();
+            // Neither a pointer nor a key was held: ask instead.
+            if (e.detail === 0 && !holding && window.confirm(confirm)) form.current?.requestSubmit();
+          },
+        })}
       >
-        {pending && <Spinner />}
-        {label}
+        {confirm && (
+          <span
+            aria-hidden
+            className={`absolute inset-0 origin-left bg-current/15 ${holding ? "scale-x-100 transition-transform ease-linear" : "scale-x-0 transition-transform duration-150 ease-out"}`}
+            style={holding ? { transitionDuration: `${holdMs}ms` } : undefined}
+          />
+        )}
+        <span className="relative inline-flex items-center gap-2">
+          {pending && <Spinner />}
+          {label}
+        </span>
       </button>
+      {confirm && (
+        <span id={hintId} className={short ? "animate-enter text-xs text-muted" : "sr-only"}>
+          {hold}
+        </span>
+      )}
       <Message state={state} />
     </form>
   );
@@ -293,6 +361,7 @@ export function RemoveMemberButton({
       fields={{ lang, organisation, user, ...(leave ? { leave: "1" } : {}) }}
       label={leave ? t.dashboard.members.leave : t.dashboard.members.remove}
       confirm={leave ? t.dashboard.members.confirmLeave : t.dashboard.confirmDelete}
+      hold={t.dashboard.hold}
       danger
     />
   );

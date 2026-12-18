@@ -282,6 +282,7 @@ const de: Dictionary = {
     cancel: "Abbrechen",
     edit: "Bearbeiten",
     delete: "Löschen",
+    hold: "Zum Bestätigen gedrückt halten.",
     confirmDelete: "Endgültig löschen?",
     fields: {
       name: "Name",

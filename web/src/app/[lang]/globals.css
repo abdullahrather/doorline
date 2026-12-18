@@ -85,6 +85,7 @@
   --animate-scan: scan 2.8s ease-in-out infinite;
   --animate-reveal: reveal 700ms var(--ease-out-soft) both;
   --animate-fill: fill 900ms var(--ease-out-soft) both;
+  --animate-sweep: sweep 1.1s ease-in-out infinite;
 
   @keyframes enter {
     from {
@@ -112,6 +113,14 @@
   @keyframes fill {
     from {
       transform: scaleX(0);
+    }
+  }
+  @keyframes sweep {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 200% 0;
     }
   }
   @keyframes scan {
@@ -188,6 +197,24 @@ body {
   animation:
     210ms ease-out 120ms both fade-in,
     360ms var(--ease-out-soft) both rise-in;
+}
+/* A ticket type selling out while the buyer chooses: the stepper and old status shrink away, the new status pops in. */
+::view-transition-old(.status-out) {
+  animation: 160ms ease-in both fade-out, 160ms ease-in both shrink-out;
+}
+::view-transition-new(.status-in) {
+  animation: 260ms var(--ease-out-soft) 120ms both pop-in;
+}
+@keyframes shrink-out {
+  to {
+    scale: 0.85;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
 }
 @keyframes fade-in {
   from {

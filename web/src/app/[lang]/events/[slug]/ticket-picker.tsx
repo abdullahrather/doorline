@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useCallback, useEffect, useState, ViewTransition, type ReactNode } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { currentSeats, placeOrder, type SeatMap } from "@/lib/checkout";
 import type { FormState } from "@/lib/form-data";
 import { formatPrice } from "@/lib/money";
 import { taxOn } from "@/lib/tax";
-import { Field, Spinner } from "../../forms";
-import { buttonClass, inputClass } from "../../styles";
+import { Field, ProgressButton } from "../../forms";
+import { inputClass } from "../../styles";
 import { SeatPicker, seatName } from "./seat-picker";
 
 /** The event's tax, named and written as the visitor reads it. */
@@ -51,7 +52,10 @@ export function TicketPicker({
   /** Called when the order was refused because the buyer's turn has run out. */
   onQueueOver?: () => void;
 }) {
+  const router = useRouter();
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // A ticket type that went off sale since the buyer chose it counts as none.
+  const countOf = (ticket: PickerTicket) => Math.min(counts[ticket.id] ?? 0, ticket.max);
   const [sections, setSections] = useState(seatMap?.sections ?? []);
   // The seats chosen for each seated ticket type, in the order they were chosen.
   const [seats, setSeats] = useState<Record<string, string[]>>({});
@@ -73,15 +77,17 @@ export function TicketPicker({
     // A seat the server refused is let go, and the map is fetched again.
     const sent = [...form.keys()].filter((key) => key.startsWith("seats.")).flatMap((key) => String(form.get(key)).split(","));
     if (sent.some((id) => next.fields?.[id])) await refresh();
+    // A ticket type the server refused may have sold out or gone off sale: the page shows it as it is now.
+    if (tickets.some((ticket) => next.fields?.[ticket.id])) router.refresh();
     return next;
   }, {});
   useEffect(() => {
     if (state.queueOver) onQueueOver?.();
   }, [state, onQueueOver]);
-  const chosen = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  const seatsMissing = tickets.some((ticket) => ticket.seated && (counts[ticket.id] ?? 0) !== (seats[ticket.id]?.length ?? 0));
-  const seated = tickets.some((ticket) => ticket.seated && (counts[ticket.id] ?? 0) > 0);
-  const total = tickets.reduce((sum, ticket) => sum + ticket.price_minor * (counts[ticket.id] ?? 0), 0);
+  const chosen = tickets.reduce((sum, ticket) => sum + countOf(ticket), 0);
+  const seatsMissing = tickets.some((ticket) => ticket.seated && countOf(ticket) !== (seats[ticket.id]?.length ?? 0));
+  const seated = tickets.some((ticket) => ticket.seated && countOf(ticket) > 0);
+  const total = tickets.reduce((sum, ticket) => sum + ticket.price_minor * countOf(ticket), 0);
   const price = (minor: number) => formatPrice(minor, currency, lang);
   const taxAmount = taxOn(total, tax.ratePpm, tax.included);
   const toPay = tax.included ? total : total + taxAmount;
@@ -93,7 +99,7 @@ export function TicketPicker({
       {queueToken && <input type="hidden" name="queue_token" value={queueToken} />}
       <ul className="flex flex-col divide-y divide-line">
         {tickets.map((ticket) => {
-          const count = counts[ticket.id] ?? 0;
+          const count = countOf(ticket);
           const error = state.fields?.[ticket.id];
           return (
             <li key={ticket.id} className="flex flex-col gap-1.5 py-4 first:pt-0">
@@ -105,13 +111,15 @@ export function TicketPicker({
                   </span>
                 </div>
                 {ticket.max > 0 && (
-                  <Stepper
-                    count={count}
-                    max={ticket.max}
-                    fewer={t.checkout.fewer.replace("{name}", ticket.name)}
-                    more={t.checkout.more.replace("{name}", ticket.name)}
-                    onChange={(by) => change(ticket.id, by, ticket.max)}
-                  />
+                  <ViewTransition exit="status-out" default="none">
+                    <Stepper
+                      count={count}
+                      max={ticket.max}
+                      fewer={t.checkout.fewer.replace("{name}", ticket.name)}
+                      more={t.checkout.more.replace("{name}", ticket.name)}
+                      onChange={(by) => change(ticket.id, by, ticket.max)}
+                    />
+                  </ViewTransition>
                 )}
               </div>
               {count > 0 && <input type="hidden" name={`quantity.${ticket.id}`} value={count} />}
@@ -172,10 +180,9 @@ export function TicketPicker({
           <Field name="email" label={t.fields.email} type="email" autoComplete="email" hint={t.checkout.detailsNote} state={state} />
           <PromoCode t={t} state={state} />
           {seatsMissing && <p className="text-sm text-muted">{t.checkout.seats.missing}</p>}
-          <button type="submit" disabled={pending || seatsMissing} aria-busy={pending || undefined} className={`${buttonClass()} w-full`}>
-            {pending && <Spinner />}
+          <ProgressButton busy={pending} disabled={seatsMissing}>
             {toPay === 0 ? t.checkout.getFree : t.checkout.reserve.replace("{total}", price(toPay))}
-          </button>
+          </ProgressButton>
           {toPay > 0 && <p className="text-center text-xs text-muted">{seated ? t.checkout.holdSeats : t.checkout.hold}</p>}
         </fieldset>
       )}

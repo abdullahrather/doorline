@@ -7,6 +7,8 @@ export type Seeded = {
   venue: string;
   event: string;
   slug: string;
+  /** A ticket type with one ticket. */
+  lastFew: string;
   paidOrder: string;
   freeOrder: string;
   heldTicket: string;
@@ -19,7 +21,7 @@ const api = process.env.API_URL ?? "http://localhost:8200";
 const web = process.env.WEB_URL ?? "http://localhost:3000";
 const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8026";
 
-async function call<T = Record<string, unknown>>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+export async function call<T = Record<string, unknown>>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
   const response = await fetch(api + path, {
     method,
     headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
@@ -83,6 +85,8 @@ export default async function seed() {
   const standing = (await type({ name: "Standing", price_minor: 0, quantity: 100, max_per_order: 4 })).id;
   const seated = (await type({ name: "Stalls seat", price_minor: 0, quantity: 30, max_per_order: 4, section_ids: [section.id] })).id;
   const balcony = (await type({ name: "Balcony", price_minor: 3500, quantity: 50, max_per_order: 4 })).id;
+  // One ticket, which the motion check sells while a buyer is choosing it.
+  const lastFew = (await type({ name: "Last few", price_minor: 0, quantity: 1, max_per_order: 1 })).id;
   await call("POST", `${event}/entrances`, { name: "Main gate", ticket_type_ids: [] }, token);
   await call("POST", `${event}/publish`, undefined, token);
 
@@ -105,6 +109,7 @@ export default async function seed() {
     venue,
     event: created.id,
     slug: created.slug,
+    lastFew,
     paidOrder: paid.token,
     freeOrder: free.token,
     heldTicket: await tokenFromMail(holder, "/tickets/"),

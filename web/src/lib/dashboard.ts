@@ -89,6 +89,19 @@ export const venues = cache(async (lang: Locale, organisationId: string) => {
   );
 });
 
+/** A venue's seat map: its sections with their seats. */
+export const sections = cache(async (lang: Locale, organisationId: string, venueId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/venues/${venueId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/venues/{venueId}/sections", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, venueId } },
+    }),
+  );
+});
+
 export const events = cache(async (lang: Locale, organisationId: string) => {
   const back = `/${lang}/dashboard/${organisationId}`;
   return await dataOf(

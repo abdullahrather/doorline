@@ -12,6 +12,7 @@ import {
   organisation as getOrganisation,
   promoCodes as getPromoCodes,
   venues as getVenues,
+  sections as getSections,
   type CheckInCounts,
   type Entrance,
   type EventDetail,
@@ -46,6 +47,8 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
+  const sections = await getSections(lang, organisationId, event.venue_id);
+  const sectionOptions = sections.map((s) => ({ value: s.id, label: s.name }));
   const ids = { lang, organisation: organisation.id, event: event.id };
   return (
     <>
@@ -86,7 +89,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
           <ul className="flex flex-col divide-y divide-line">
             {event.ticket_types.map((ticketType) => (
               <li key={ticketType.id} className="flex flex-col gap-2 py-4 first:pt-0">
-                <TicketTypeSummary t={t} lang={lang} event={event} ticketType={ticketType} />
+                <TicketTypeSummary t={t} lang={lang} event={event} ticketType={ticketType} sections={sectionOptions} />
                 {manage && (
                   <Disclosure label={t.dashboard.edit}>
                     <div className="flex max-w-xl flex-col gap-4">
@@ -107,7 +110,9 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                           max_per_buyer: ticketType.max_per_buyer ? String(ticketType.max_per_buyer) : "",
                           sales_start: ticketType.sales_start ? utcToZoned(ticketType.sales_start, event.time_zone) : "",
                           sales_end: ticketType.sales_end ? utcToZoned(ticketType.sales_end, event.time_zone) : "",
+                          section_ids: ticketType.section_ids,
                         }}
+                        sections={sectionOptions}
                       />
                       <ActionButton
                         action={deleteTicketType}
@@ -133,6 +138,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                 event={event.id}
                 timeZone={event.time_zone}
                 currency={event.currency}
+                sections={sectionOptions}
               />
             </div>
           </Disclosure>
@@ -197,12 +203,15 @@ function TicketTypeSummary({
   lang,
   event,
   ticketType,
+  sections,
 }: {
   t: Dictionary;
   lang: Locale;
   event: EventDetail;
   ticketType: TicketType;
+  sections: { value: string; label: string }[];
 }) {
+  const seatedIn = sections.filter((s) => ticketType.section_ids.includes(s.value)).map((s) => s.label);
   const tt = t.dashboard.ticketTypes;
   const price = ticketType.price_minor === 0 ? tt.free : formatPrice(ticketType.price_minor, event.currency, lang);
   const start = ticketType.sales_start ? formatWhen(ticketType.sales_start, event.time_zone, lang) : tt.salesOpen;
@@ -220,6 +229,7 @@ function TicketTypeSummary({
         {ticketType.max_per_buyer && <> · {tt.perBuyer.replace("{count}", String(ticketType.max_per_buyer))}</>}
       </p>
       <p className="text-sm text-muted">{tt.sales.replace("{start}", start).replace("{end}", end)}</p>
+      {seatedIn.length > 0 && <p className="text-sm text-muted">{tt.seated.replace("{sections}", seatedIn.join(", "))}</p>}
     </div>
   );
 }

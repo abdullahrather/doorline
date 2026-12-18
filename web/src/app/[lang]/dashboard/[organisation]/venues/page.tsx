@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getDictionary } from "@/i18n/dictionaries";
 import { canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
 import { deleteVenue } from "@/lib/organisers";
@@ -27,6 +28,12 @@ export default async function VenuesPage({ params }: PageProps<"/[lang]/dashboar
                   {venue.address}, {venue.city}, {countryName(venue.country, lang)}
                 </p>
               </div>
+              <Link
+                href={`/${lang}/dashboard/${organisation.id}/venues/${venue.id}`}
+                className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {t.dashboard.venues.seatMap} →
+              </Link>
               {manage && (
                 <Disclosure label={t.dashboard.edit}>
                   <div className="flex max-w-sm flex-col gap-4">

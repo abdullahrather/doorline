@@ -25,6 +25,7 @@ const {
   acceptInvitation,
   createPromoCode,
   deleteEntrance,
+  deleteSection,
   deleteTicketType,
   endPromoCode,
   deleteVenue,
@@ -34,6 +35,7 @@ const {
   removeMember,
   saveEntrance,
   saveEvent,
+  saveSection,
   saveTicketType,
   sendEventMessage,
   setMemberRole,
@@ -209,8 +211,23 @@ describe("saveTicketType", () => {
       quantity: 200,
       max_per_order: 4,
       sales_end: "2027-04-30T21:59:00.000Z",
+      section_ids: [],
     });
     expect(state).toEqual({ done: true });
+  });
+
+  it("sells seats in the sections ticked, and keeps them when the API refuses", async () => {
+    apiAnswers(201, {});
+    const ticked = form(ticketForm);
+    ticked.append("section", "s1");
+    ticked.append("section", "s2");
+    await saveTicketType({}, ticked);
+    expect(calls[0].body).toMatchObject({ section_ids: ["s1", "s2"] });
+
+    apiAnswers(422, { code: "invalid", message: "…", fields: { section_ids: "has_orders" } });
+    const state = await saveTicketType({}, ticked);
+    expect(state.fields).toEqual({ sections: "Für diese Ticketart gibt es Bestellungen, daher bleiben ihre Bereiche, wie sie sind." });
+    expect(state.values?.sections).toBe("s1,s2");
   });
 
   it("sends a limit per person when one is set", async () => {
@@ -459,5 +476,48 @@ describe("deleteEntrance", () => {
     apiAnswers(204);
     expect(await deleteEntrance({}, form({ lang: "en", organisation: org, event: eventId, entrance: "e1" }))).toEqual({ done: true });
     expect(calls[0]).toMatchObject({ method: "DELETE", path: `/organisations/${org}/events/${eventId}/entrances/e1` });
+  });
+});
+
+describe("saveSection", () => {
+  const seats = [{ row: "A", number: "1", x: 0, y: 0, kind: "wheelchair" }];
+  const section = (fields: Record<string, string>) =>
+    form({ lang: "en", organisation: org, venue: venueId, name: "Stalls", seats: JSON.stringify(seats), ...fields });
+
+  it("adds a section with its seats, or changes one", async () => {
+    apiAnswers(201, { id: "s1", name: "Stalls", seats: [] });
+    expect(await saveSection({}, section({}))).toEqual({ done: true });
+    expect(await saveSection({}, section({ section: "s1", name: "Parkett" }))).toMatchObject({ done: true, values: { name: "Parkett" } });
+    expect(calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `/organisations/${org}/venues/${venueId}/sections`, { name: "Stalls", seats }],
+      ["PUT", `/organisations/${org}/venues/${venueId}/sections/s1`, { name: "Parkett", seats }],
+    ]);
+    expect(revalidated).toContain("/[lang]/dashboard layout");
+  });
+
+  it("says why the API refused, in words for seat maps", async () => {
+    apiAnswers(422, { code: "invalid", message: "…", fields: { name: "taken" } });
+    expect((await saveSection({}, section({}))).fields).toEqual({ name: "The venue has a section with this name." });
+    apiAnswers(422, { code: "invalid", message: "…", fields: { seats: "invalid" } });
+    expect((await saveSection({}, section({}))).error).toBe("Two seats share a row and number, or a seat is off the map.");
+    apiAnswers(409, { code: "in_use", message: "…" });
+    expect((await saveSection({}, section({ section: "s1" }))).error).toBe("A seat this would remove was sold or is held, so it stays.");
+  });
+
+  it("sends nothing when the seats aren't JSON", async () => {
+    apiAnswers(201, {});
+    expect((await saveSection({}, section({ seats: "not json" }))).error).toBe("Something went wrong. Please try again.");
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("deleteSection", () => {
+  it("removes the section, or says why it stays", async () => {
+    apiAnswers(204);
+    const fields = form({ lang: "de", organisation: org, venue: venueId, section: "s1" });
+    expect(await deleteSection({}, fields)).toEqual({ done: true });
+    expect(calls[0]).toMatchObject({ method: "DELETE", path: `/organisations/${org}/venues/${venueId}/sections/s1` });
+    apiAnswers(409, { code: "in_use", message: "…" });
+    expect((await deleteSection({}, fields)).error).toMatch(/^Eine Ticketart verkauft diesen Bereich/);
   });
 });

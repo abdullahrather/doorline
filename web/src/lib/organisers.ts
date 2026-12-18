@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
+import type { components } from "./api/schema";
 import { localeOf, reach, text, type FormState } from "./form-data";
 import { toMinor } from "./money";
 import { toPpm } from "./tax";
@@ -12,6 +13,7 @@ import { sessionToken } from "./session";
 import { isTimeZone, zonedToUtc } from "./zoned-time";
 
 type Role = "owner" | "manager" | "door_staff";
+type SeatInput = components["schemas"]["SeatInput"];
 type Answer = { error?: ApiError; response: Response };
 
 /** The signed-in person's token for the API; without a session, off to sign in. */
@@ -215,6 +217,64 @@ export async function deleteVenue(_: FormState, form: FormData): Promise<FormSta
   return { done: true };
 }
 
+/**
+ * Adds a section of seats to a venue, or changes the one named in the form: its name, and its seats
+ * as drawn in the editor, sent as JSON.
+ */
+export async function saveSection(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const s = t.dashboard.seats;
+  const headers = await auth(lang);
+  const entered = values(form, ["name", "seats"]);
+  let seats: SeatInput[];
+  try {
+    seats = JSON.parse(entered.seats);
+  } catch {
+    return { error: t.errors.generic, values: entered };
+  }
+  const body = { name: entered.name, seats };
+  const path = { ...orgPath(form), venueId: text(form, "venue") };
+  const sectionId = text(form, "section");
+  const answer = await reach(() =>
+    sectionId
+      ? api.PUT("/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}", {
+          headers,
+          params: { path: { ...path, sectionId } },
+          body,
+        })
+      : api.POST("/organisations/{organisationId}/venues/{venueId}/sections", { headers, params: { path }, body }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) {
+    const { status } = answer.response;
+    const fields = answer.error?.fields ?? {};
+    if (status === 409) return { error: s.inUse, values: entered };
+    if (status === 422 && fields.name === "taken") return { fields: { name: s.nameTaken }, values: entered };
+    if (status === 422 && fields.seats) return { error: s.seatsInvalid, values: entered };
+    return failed(t, lang, answer, entered);
+  }
+  changed();
+  return sectionId ? { done: true, values: entered } : { done: true };
+}
+
+export async function deleteSection(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}", {
+      headers,
+      params: { path: { ...orgPath(form), venueId: text(form, "venue"), sectionId: text(form, "section") } },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status === 409) return { error: t.dashboard.seats.sectionInUse };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
+}
+
 const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency", "tax_rate", "admit_per_minute"];
 
 /**
@@ -321,7 +381,8 @@ export async function saveTicketType(_: FormState, form: FormData): Promise<Form
   const lang = localeOf(form);
   const t = getDictionary(lang);
   const headers = await auth(lang);
-  const entered = values(form, ticketTypeFields);
+  const sections = form.getAll("section").map(String);
+  const entered: Record<string, string> = { ...values(form, ticketTypeFields), sections: sections.join(",") };
   const currency = text(form, "currency");
   const timeZone = text(form, "time_zone");
 
@@ -349,6 +410,7 @@ export async function saveTicketType(_: FormState, form: FormData): Promise<Form
     max_per_buyer: maxPerBuyer,
     sales_start: salesStart ?? undefined,
     sales_end: salesEnd ?? undefined,
+    section_ids: sections,
   };
   const path = { ...orgPath(form), eventId: text(form, "event") };
   const ticketTypeId = text(form, "ticket_type");
@@ -362,7 +424,7 @@ export async function saveTicketType(_: FormState, form: FormData): Promise<Form
       : api.POST("/organisations/{organisationId}/events/{eventId}/ticket-types", { headers, params: { path }, body }),
   );
   if (!answer) return { error: t.errors.generic, values: entered };
-  if (!answer.data) return failed(t, lang, answer, entered, { price_minor: "price" });
+  if (!answer.data) return failed(t, lang, answer, entered, { price_minor: "price", section_ids: "sections" });
   changed();
   return ticketTypeId ? { done: true, values: entered } : { done: true };
 }

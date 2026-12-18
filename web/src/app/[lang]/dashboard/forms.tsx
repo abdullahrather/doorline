@@ -443,7 +443,49 @@ export type TicketTypeValues = {
   max_per_buyer: string;
   sales_start: string;
   sales_end: string;
+  section_ids: string[];
 };
+
+/** Ticked chips, one per option, sent as name once for each ticked. */
+function ChipChoice({
+  form,
+  name,
+  legend,
+  hint,
+  options,
+  ticked,
+  error,
+}: {
+  form: string;
+  name: string;
+  legend: string;
+  hint: string;
+  options: Option[];
+  ticked: string[];
+  error?: string;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2" aria-describedby={`${form}-${name}-hint`}>
+      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
+      {/* Drawn afresh when the ticked options to keep change, as React resets a form after its action. */}
+      <div key={ticked.join(",")} className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm transition-colors select-none hover:border-primary/60 has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary motion-reduce:transition-none"
+          >
+            <input type="checkbox" name={name} value={option.value} defaultChecked={ticked.includes(option.value)} className="size-4 accent-primary" />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      <p id={`${form}-${name}-hint`} className="text-sm text-muted">
+        {hint}
+      </p>
+      {error && <p className="text-sm text-danger">{error}</p>}
+    </fieldset>
+  );
+}
 
 export function TicketTypeForm({
   t,
@@ -453,6 +495,7 @@ export function TicketTypeForm({
   timeZone,
   currency,
   ticketType,
+  sections,
 }: Common & {
   organisation: string;
   event: string;
@@ -460,11 +503,14 @@ export function TicketTypeForm({
   currency: string;
   /** The ticket type to change, with its price in the major unit and times as the venue's clocks show them. */
   ticketType?: TicketTypeValues;
+  /** The venue's sections; none when it has no seat map. */
+  sections: Option[];
 }) {
   const [state, action, pending] = useActionState(saveTicketType, {});
   const form = ticketType ? `ticket-type-${ticketType.id}` : "new-ticket-type";
   const f = t.dashboard.fields;
   const h = t.dashboard.hints;
+  const ticked = state.values ? state.values.sections.split(",").filter(Boolean) : (ticketType?.section_ids ?? []);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <Hidden
@@ -533,6 +579,17 @@ export function TicketTypeForm({
           required={false}
         />
       </div>
+      {sections.length > 0 && (
+        <ChipChoice
+          form={form}
+          name="section"
+          legend={t.dashboard.ticketTypes.sections}
+          hint={t.dashboard.ticketTypes.sectionsHint}
+          options={sections}
+          ticked={ticked}
+          error={state.fields?.sections}
+        />
+      )}
       <Message state={state} />
       {state.done && <Done>{t.dashboard.saved}</Done>}
       <Submit pending={pending}>{ticketType ? t.dashboard.ticketTypes.save : t.dashboard.ticketTypes.add}</Submit>
@@ -663,25 +720,15 @@ export function EntranceForm({
     <form action={action} className="flex flex-col gap-4" noValidate>
       <Hidden fields={{ lang, organisation, event, ...(entrance ? { entrance: entrance.id } : {}) }} />
       <Field form={form} name="name" label={d.name} state={state} initial={entrance?.name} maxLength={80} />
-      <fieldset className="flex flex-col gap-2" aria-describedby={`${form}-admits-hint`}>
-        <legend className="mb-1.5 text-sm font-medium">{d.admits}</legend>
-        {/* Drawn afresh when the ticked types to keep change, as React resets a form after its action. */}
-        <div key={ticked.join(",")} className="flex flex-wrap gap-2">
-          {ticketTypes.map((type) => (
-            <label
-              key={type.value}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm transition-colors select-none hover:border-primary/60 has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary motion-reduce:transition-none"
-            >
-              <input type="checkbox" name="ticket_type" value={type.value} defaultChecked={ticked.includes(type.value)} className="size-4 accent-primary" />
-              {type.label}
-            </label>
-          ))}
-        </div>
-        <p id={`${form}-admits-hint`} className="text-sm text-muted">
-          {d.admitsHint}
-        </p>
-        {error && <p className="text-sm text-danger">{error}</p>}
-      </fieldset>
+      <ChipChoice
+        form={form}
+        name="ticket_type"
+        legend={d.admits}
+        hint={d.admitsHint}
+        options={ticketTypes}
+        ticked={ticked}
+        error={error}
+      />
       <Message state={state} />
       {state.done && <Done>{t.dashboard.saved}</Done>}
       <Submit pending={pending}>{entrance ? d.save : d.add}</Submit>

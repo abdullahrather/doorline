@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:perf": "lhci autorun --config=lighthouserc.mjs",
     "generate:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.ts"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@lhci/cli": "0.18.0",
     "@playwright/test": "1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",

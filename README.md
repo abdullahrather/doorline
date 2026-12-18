@@ -131,6 +131,14 @@ cd web && npx playwright install chromium && npm run test:e2e
 
 `WEB_URL`, `API_URL` and `MAILPIT_URL` point them elsewhere; CI runs them against a production build.
 
+After them, [Lighthouse CI](https://github.com/GoogleChrome/lighthouse-ci) holds the home page, an event page, an order and the event dashboard to performance budgets on a phone with slow 4G and a four times slower CPU: Largest Contentful Paint at most 2.5 s, layout shift at most 0.1, blocking time at most 200 ms, and at most 200 KB of JavaScript. It uses the data the browser checks made, so run it right after them, against a production build:
+
+```bash
+cd web && CHROME_PATH="$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" npm run test:perf
+```
+
+On WSL, Lighthouse can't start Chrome itself: start it with `--headless=new --remote-debugging-port=9333` and add `-- --collect.settings.port=9333`.
+
 CI also runs small ticket rushes with [k6](https://k6.io) (`load/rush.js`): 2,000 buyers for 200 tickets, straight and through the waiting room, and 2,000 buyers for 200 seats. A run fails on any ticket or seat sold twice, or on slow answers. [docs/load-testing.md](docs/load-testing.md) shows how to run them and has the results of 10,000 buyers for 1,000 tickets and for 1,000 seats.
 
 ## Releases

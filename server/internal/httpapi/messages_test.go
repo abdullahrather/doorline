@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -225,12 +226,19 @@ func TestMessagesSentAtOnceKeepToTheDailyLimit(t *testing.T) {
 	statuses := make(chan int, 2*messagesPerDay)
 	var wg sync.WaitGroup
 	for range 2 * messagesPerDay {
+		// Straight to the handler: a.send waits for mail after each call, and a wait while another
+		// request starts an email is a race of the test's own making.
 		wg.Go(func() {
-			status, _ := a.send("POST", messages, e.owner, map[string]any{"subject": "News", "body": "News"})
-			statuses <- status
+			req := httptest.NewRequest("POST", messages, strings.NewReader(`{"subject":"News","body":"News"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+e.owner)
+			rec := httptest.NewRecorder()
+			a.handler.ServeHTTP(rec, req)
+			statuses <- rec.Code
 		})
 	}
 	wg.Wait()
+	a.server.WaitForMail()
 	close(statuses)
 	counts := map[int]int{}
 	for status := range statuses {

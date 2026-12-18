@@ -368,11 +368,12 @@ function Messages({
         </ul>
       )}
       {manage && (
-        <Disclosure label={m.send} open={messages.length === 0}>
-          <div className="max-w-xl">
-            <EventMessageForm t={t} lang={lang} organisation={ids.organisation} event={ids.event} />
-          </div>
-        </Disclosure>
+        // Open, not folded away: a fold that opens while the history is empty would close over
+        // the "Sent" note once the first message is in it.
+        <div className="flex max-w-xl flex-col gap-3 border-t border-line pt-5">
+          <h3 className="font-display font-bold">{m.write}</h3>
+          <EventMessageForm t={t} lang={lang} organisation={ids.organisation} event={ids.event} />
+        </div>
       )}
     </Section>
   );

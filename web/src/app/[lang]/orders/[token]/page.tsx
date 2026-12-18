@@ -11,7 +11,8 @@ import { formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
 import { buttonClass, linkClass } from "../../styles";
-import OrderLoading from "./loading";
+import { Arrival, PageSlide, StandIn } from "../../motion";
+import { OrderSkeleton } from "./loading";
 import { Confirming, HoldTimer, PaymentForm } from "./pay";
 import { SendTicket } from "./send-ticket";
 import { seatText } from "@/lib/seat-map";
@@ -27,11 +28,21 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <main className="flex flex-1 flex-col">
-      <Suspense fallback={<OrderLoading />}>
-        <OrderView t={t} lang={lang} params={params} searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <PageSlide>
+      <main className="flex flex-1 flex-col">
+        <Suspense
+          fallback={
+            <StandIn>
+              <OrderSkeleton />
+            </StandIn>
+          }
+        >
+          <Arrival>
+            <OrderView t={t} lang={lang} params={params} searchParams={searchParams} />
+          </Arrival>
+        </Suspense>
+      </main>
+    </PageSlide>
   );
 }
 

@@ -135,6 +135,96 @@ body {
   outline-offset: 2px;
 }
 
+/* Page changes (React's <ViewTransition>, see motion.tsx). Short: the old page leaves fast, the new one arrives gently. */
+::view-transition {
+  /* Clicks during a change reach the page. */
+  pointer-events: none;
+}
+/* The header stays put while the page under it moves. */
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+/* A card's poster growing into the event's hero. */
+::view-transition-group(.morph) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out-soft);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: via-blur;
+}
+/* Opening an event slides the page forward; the way back slides it back. */
+::view-transition-old(.nav-forward),
+::view-transition-old(.nav-back) {
+  animation:
+    150ms ease-in both fade-out,
+    300ms var(--ease-out-soft) both slide-out;
+}
+::view-transition-new(.nav-forward),
+::view-transition-new(.nav-back) {
+  animation:
+    210ms ease-out 90ms both fade-in,
+    300ms var(--ease-out-soft) both slide-in;
+}
+::view-transition-old(.nav-forward),
+::view-transition-new(.nav-back) {
+  --slide: -48px;
+}
+::view-transition-new(.nav-forward),
+::view-transition-old(.nav-back) {
+  --slide: 48px;
+}
+/* A stand-in slips down and away, then what it stood in for rises into place. */
+::view-transition-old(.slide-down) {
+  animation: 150ms ease-in both fade-out, 150ms ease-in both drop-out;
+}
+::view-transition-new(.slide-up) {
+  animation:
+    210ms ease-out 120ms both fade-in,
+    360ms var(--ease-out-soft) both rise-in;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes slide-in {
+  from {
+    translate: var(--slide) 0;
+  }
+}
+@keyframes slide-out {
+  to {
+    translate: var(--slide) 0;
+  }
+}
+@keyframes drop-out {
+  to {
+    translate: 0 8px;
+  }
+}
+@keyframes rise-in {
+  from {
+    translate: 0 10px;
+  }
+}
+@keyframes via-blur {
+  30% {
+    filter: blur(3px);
+  }
+}
+
 /* Motion is decoration here: people who ask for less get none. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -144,5 +234,11 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-image-pair(*) {
+    animation: none !important;
   }
 }

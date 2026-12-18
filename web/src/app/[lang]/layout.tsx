@@ -59,7 +59,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         >
           {t.nav.skip}
         </a>
-        <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md print:hidden">
+        <header className="sticky top-0 z-40 border-b border-line/70 bg-background/80 backdrop-blur-md [view-transition-name:site-header] print:hidden">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
             <Link
               href={`/${lang}`}

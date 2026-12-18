@@ -6,7 +6,7 @@ const web = process.env.WEB_URL ?? "http://localhost:3000";
 const seeded = JSON.parse(readFileSync("e2e/.state/seeded.json", "utf8"));
 const session = JSON.parse(readFileSync("e2e/.state/signed-in.json", "utf8")).cookies.find((c) => c.name === "doorline_session");
 
-export default {
+const config = {
   ci: {
     collect: {
       url: [
@@ -32,3 +32,4 @@ export default {
     upload: { target: "filesystem", outputDir: ".lighthouseci/reports" },
   },
 };
+export default config;

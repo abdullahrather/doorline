@@ -8,7 +8,8 @@ import { heldTicket } from "@/lib/public";
 import { formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
-import OrderLoading from "../../orders/[token]/loading";
+import { Arrival, PageSlide, StandIn } from "../../motion";
+import { OrderSkeleton } from "../../orders/[token]/loading";
 import { SendTicket } from "../../orders/[token]/send-ticket";
 import { seatText } from "@/lib/seat-map";
 import { TicketPass } from "../../orders/[token]/ticket";
@@ -24,11 +25,21 @@ export default async function HeldTicketPage({ params }: PageProps<"/[lang]/tick
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <main className="flex flex-1 flex-col">
-      <Suspense fallback={<OrderLoading />}>
-        <Ticket t={t} lang={lang} params={params} />
-      </Suspense>
-    </main>
+    <PageSlide>
+      <main className="flex flex-1 flex-col">
+        <Suspense
+          fallback={
+            <StandIn>
+              <OrderSkeleton />
+            </StandIn>
+          }
+        >
+          <Arrival>
+            <Ticket t={t} lang={lang} params={params} />
+          </Arrival>
+        </Suspense>
+      </main>
+    </PageSlide>
   );
 }
 

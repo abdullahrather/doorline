@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { formatPrice } from "@/lib/money";
 import type { PublicEventSummary } from "@/lib/public";
+import { CardLink, CardPoster } from "./card-link";
 import { CalendarTile, formatWhen } from "./dashboard/ui";
 
 /** Where an event poster's glows sit: the same for an event every time, different between events. */
@@ -26,11 +26,11 @@ export function priceFrom(t: Dictionary, lang: Locale, minor: number, currency: 
 export function EventCard({ t, lang, event }: { t: Dictionary; lang: Locale; event: PublicEventSummary }) {
   return (
     <li>
-      <Link
+      <CardLink
         href={`/${lang}/events/${event.slug}`}
         className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-pop"
       >
-        <div className="relative h-36 overflow-hidden" style={{ background: posterBackground(event.slug) }}>
+        <CardPoster className="relative h-36 overflow-hidden" style={{ background: posterBackground(event.slug) }}>
           <div
             aria-hidden
             className="absolute inset-0 opacity-[0.08] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:24px_24px] transition-transform duration-500 group-hover:scale-110"
@@ -38,7 +38,7 @@ export function EventCard({ t, lang, event }: { t: Dictionary; lang: Locale; eve
           <div className="absolute bottom-4 left-4">
             <CalendarTile iso={event.starts_at} timeZone={event.time_zone} lang={lang} />
           </div>
-        </div>
+        </CardPoster>
         <div className="flex flex-1 flex-col gap-2 p-5">
           <p className="font-display text-lg leading-snug font-bold tracking-tight">{event.name}</p>
           <p className="text-sm text-muted">{formatWhen(event.starts_at, event.time_zone, lang)}</p>
@@ -52,7 +52,7 @@ export function EventCard({ t, lang, event }: { t: Dictionary; lang: Locale; eve
             </span>
           </div>
         </div>
-      </Link>
+      </CardLink>
     </li>
   );
 }

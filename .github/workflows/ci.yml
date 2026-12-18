@@ -107,6 +107,10 @@ jobs:
         run: |
           slug=$(psql "$DATABASE_URL" -qAt -v tickets=200 -v admit_per_minute=12000 -f load/seed.sql)
           k6 run --quiet -e SLUG="$slug" -e BUYERS=2000 -e TICKETS=200 -e VUS=200 -e SLACK=5 load/rush.js
+      - name: Rush on seats
+        run: |
+          slug=$(psql "$DATABASE_URL" -qAt -v seats=200 -f load/seed-seated.sql)
+          k6 run --quiet -e SLUG="$slug" -e BUYERS=2000 -e TICKETS=200 -e VUS=100 -e SLACK=5 load/rush.js
       - name: Server log
         if: failure()
         run: cat "$RUNNER_TEMP/server.log"

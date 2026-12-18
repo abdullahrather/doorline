@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.abdullahrather.doorline"
+      "bundleIdentifier": "com.abdullahrather.doorline",
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {

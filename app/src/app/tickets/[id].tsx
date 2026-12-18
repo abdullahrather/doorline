@@ -9,7 +9,7 @@ import { TicketPass } from '@/components/ticket-pass';
 import { deviceLocale, dictionary } from '@/i18n';
 import { formatWhen, seatText } from '@/lib/format';
 import { useSavedTicket } from '@/lib/tickets';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, widths } from '@/theme';
 
 /** One ticket, ready for the door: a large code at full brightness, from the phone's own copy. */
 export default function TicketScreen() {
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   back: { paddingHorizontal: 20, paddingVertical: 12, alignSelf: 'flex-start' },
   backText: { fontFamily: fonts.textMedium, fontSize: 16, color: '#FFFFFFD9' },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: 0 },
-  passWrap: { gap: 16, alignItems: 'center' },
+  passWrap: { gap: 16, alignItems: 'center', width: '100%', maxWidth: widths.form, alignSelf: 'center' },
   venue: { fontFamily: fonts.text, fontSize: 14, color: '#FFFFFFB3', textAlign: 'center' },
   note: { fontFamily: fonts.text, fontSize: 14, lineHeight: 20, color: '#FFFFFFB3', textAlign: 'center' },
 });

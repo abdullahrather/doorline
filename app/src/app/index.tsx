@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +9,7 @@ import { formatWhen, seatText } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useMyTickets } from '@/lib/tickets';
 import { useCanScan } from '@/lib/use-door';
-import { fonts, themedStyles, useColors } from '@/theme';
+import { fonts, themedStyles, useColors, widths } from '@/theme';
 
 /** The signed-in person's tickets, soonest event first. They stay on the phone for use offline. */
 export default function MyTickets() {
@@ -20,58 +20,65 @@ export default function MyTickets() {
   const { user, signOut } = useSession();
   const { tickets, savedAt, offline, refreshing, refresh } = useMyTickets();
   const canScan = useCanScan();
+  // On a tablet the tickets sit two side by side.
+  const columns = useWindowDimensions().width >= widths.columns ? 2 : 1;
   const time = savedAt ? new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(savedAt)) : '';
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.brand}>
-          <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-          <Text style={styles.title}>{t.tickets.title}</Text>
+      <View style={styles.column}>
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <Image source={require('@/../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+            <Text style={styles.title}>{t.tickets.title}</Text>
+          </View>
+          <View style={styles.actions}>
+            {canScan && (
+              <Link href="/door" asChild>
+                <Pressable>
+                  {({ pressed }) => (
+                    <View style={[styles.scan, pressed && styles.pressed]}>
+                      <Text style={styles.scanText}>{t.door.open}</Text>
+                    </View>
+                  )}
+                </Pressable>
+              </Link>
+            )}
+            <Pressable accessibilityRole="button" onPress={signOut} hitSlop={8}>
+              <Text style={styles.signOut}>{t.account.signOut}</Text>
+            </Pressable>
+          </View>
         </View>
-        <View style={styles.actions}>
-          {canScan && (
-            <Link href="/door" asChild>
-              <Pressable>
-                {({ pressed }) => (
-                  <View style={[styles.scan, pressed && styles.pressed]}>
-                    <Text style={styles.scanText}>{t.door.open}</Text>
-                  </View>
-                )}
-              </Pressable>
-            </Link>
-          )}
-          <Pressable accessibilityRole="button" onPress={signOut} hitSlop={8}>
-            <Text style={styles.signOut}>{t.account.signOut}</Text>
-          </Pressable>
-        </View>
-      </View>
-      {offline && tickets && (
-        <View style={styles.offline} accessibilityRole="alert">
-          <Text style={styles.offlineText}>{t.tickets.offline.replace('{time}', time)}</Text>
-        </View>
-      )}
-      <FlatList
-        data={tickets ?? []}
-        keyExtractor={(ticket) => ticket.id}
-        contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
-        renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)}>
-            <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
-          </Animated.View>
+        {offline && tickets && (
+          <View style={styles.offline} accessibilityRole="alert">
+            <Text style={styles.offlineText}>{t.tickets.offline.replace('{time}', time)}</Text>
+          </View>
         )}
-        ListEmptyComponent={
-          tickets === undefined ? (
-            <Text style={styles.note}>{t.tickets.loading}</Text>
-          ) : (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>{t.tickets.emptyTitle}</Text>
-              <Text style={styles.note}>{t.tickets.empty.replace('{email}', user?.email ?? '')}</Text>
-            </View>
-          )
-        }
-      />
+        <FlatList
+          data={tickets ?? []}
+          key={columns}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? styles.columns : undefined}
+          keyExtractor={(ticket) => ticket.id}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
+          renderItem={({ item, index }) => (
+            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)} style={styles.cell}>
+              <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
+            </Animated.View>
+          )}
+          ListEmptyComponent={
+            tickets === undefined ? (
+              <Text style={styles.note}>{t.tickets.loading}</Text>
+            ) : (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>{t.tickets.emptyTitle}</Text>
+                <Text style={styles.note}>{t.tickets.empty.replace('{email}', user?.email ?? '')}</Text>
+              </View>
+            )
+          }
+        />
+      </View>
     </SafeAreaView>
   );
 }
@@ -113,6 +120,9 @@ function Row({ t, ticket, label, locale }: { t: Dictionary; ticket: MyTicket; la
 const useStyles = themedStyles((colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.surface },
+    column: { flex: 1, width: '100%', maxWidth: widths.content, alignSelf: 'center' },
+    columns: { gap: 12 },
+    cell: { flex: 1 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     logo: { width: 32, height: 32 },

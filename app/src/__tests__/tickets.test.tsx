@@ -1,5 +1,6 @@
 import * as Brightness from 'expo-brightness';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import { files } from '../test/fake-file-system';
 
@@ -23,6 +24,10 @@ jest.mock('expo-brightness', () => ({
 // The phone's light or dark mode, light unless a test says otherwise.
 const mockScheme = jest.fn((): 'light' | 'dark' => 'light');
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({ __esModule: true, default: () => mockScheme() }));
+
+// The window's size, a phone's unless a test says otherwise.
+const mockWindow = jest.fn(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockWindow() }));
 
 const mira = { id: '0193', email: 'mira@example.com', name: 'Mira', locale: 'en', email_verified: true };
 const ticket = {
@@ -63,6 +68,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockStore.set('doorline.session', 'stored-token');
   mockScheme.mockReturnValue('light');
+  mockWindow.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
 });
 
 test('lists the tickets, keeps them on the phone, and shows one at full brightness', async () => {
@@ -102,6 +108,32 @@ test('follows the phone into dark mode', async () => {
   expect(await screen.findByText('Summer Jazz')).toHaveStyle({ color: '#F3F4F6' });
   expect(screen.getByText('My tickets')).toHaveStyle({ color: '#F3F4F6' });
   expect(screen.getByText('Harbour Hall, Hamburg')).toHaveStyle({ color: '#A7B0C0' });
+});
+
+/** The row the list puts side by side tickets in, if there is one around this element. */
+function rowAround(element: ReturnType<typeof screen.getByText>) {
+  for (let node = element.parent; node; node = node.parent) {
+    const style = StyleSheet.flatten(node.props.style);
+    if (style?.flexDirection === 'row' && style.gap === 12) return node;
+  }
+  return null;
+}
+
+test('on a tablet the tickets sit two side by side', async () => {
+  const second = { ...ticket, id: '01a2-second', event: { ...ticket.event, slug: 'night-market-abcdefgh', name: 'Night Market' } };
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket, second]] });
+  mockWindow.mockReturnValue({ width: 1024, height: 1366, scale: 2, fontScale: 1 });
+  await renderRouter('./src/app');
+  const row = rowAround(await screen.findByText('Summer Jazz'));
+  expect(row).not.toBeNull();
+  expect(within(row!).getByText('Night Market')).toBeOnTheScreen();
+});
+
+test('on a phone the tickets sit one under the other', async () => {
+  const second = { ...ticket, id: '01a2-second', event: { ...ticket.event, slug: 'night-market-abcdefgh', name: 'Night Market' } };
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket, second]] });
+  await renderRouter('./src/app');
+  expect(rowAround(await screen.findByText('Summer Jazz'))).toBeNull();
 });
 
 test('says where tickets come from when there are none', async () => {

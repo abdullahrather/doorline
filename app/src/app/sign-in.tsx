@@ -15,7 +15,7 @@ import {
 import { deviceLocale, dictionary } from '@/i18n';
 import { api, webURL } from '@/lib/api/client';
 import { useSession, type SignInProblem } from '@/lib/session';
-import { fonts, themedStyles, useColors } from '@/theme';
+import { fonts, themedStyles, useColors, widths } from '@/theme';
 
 export default function SignIn() {
   const styles = useStyles();
@@ -120,7 +120,7 @@ export default function SignIn() {
 
 const useStyles = themedStyles((colors) =>
   StyleSheet.create({
-    container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24 },
+    container: { flex: 1, justifyContent: 'center', gap: 8, padding: 24, width: '100%', maxWidth: widths.form, alignSelf: 'center' },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     logo: { width: 48, height: 48 },
     title: { fontFamily: fonts.display, fontSize: 34, color: colors.text, letterSpacing: -0.5 },

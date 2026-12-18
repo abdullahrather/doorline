@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -150,7 +151,8 @@ func TestRemindersGoOutOnceADayBefore(t *testing.T) {
 			t.Errorf("%s got %v", address, got)
 		}
 	}
-	if got := withSubject(a.mail.to("bea@example.com"), "Erinnerung: Summer Jazz"); len(got) != 1 || !strings.Contains(got[0].Body, "/de/events/") {
+	if got := withSubject(a.mail.to("bea@example.com"), "Erinnerung: Summer Jazz"); len(got) != 1 || !strings.Contains(got[0].Body, "/de/events/") ||
+		!strings.Contains(got[0].Body, "scannen wir die QR-Codes der Tickets") {
 		t.Errorf("bea got %v", got)
 	}
 	if got := withSubject(a.mail.to("dan@example.com"), "Reminder: Summer Jazz"); len(got) != 0 {
@@ -212,5 +214,29 @@ func TestOneFailedEventDoesNotStopTheOtherReminders(t *testing.T) {
 	// Reading the first event's ticket holders failed; the second event is still reminded.
 	if reads != 2 {
 		t.Errorf("read the ticket holders of %d events, want 2", reads)
+	}
+}
+
+func TestMessagesSentAtOnceKeepToTheDailyLimit(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 20, "max_per_order": 4})
+	a.ticketHolders(e)
+	messages := e.base + "/events/" + e.id + "/messages"
+	statuses := make(chan int, 2*messagesPerDay)
+	var wg sync.WaitGroup
+	for range 2 * messagesPerDay {
+		wg.Go(func() {
+			status, _ := a.send("POST", messages, e.owner, map[string]any{"subject": "News", "body": "News"})
+			statuses <- status
+		})
+	}
+	wg.Wait()
+	close(statuses)
+	counts := map[int]int{}
+	for status := range statuses {
+		counts[status]++
+	}
+	if counts[201] != messagesPerDay || counts[429] != messagesPerDay {
+		t.Errorf("answers = %v, want %d of 201 and of 429", counts, messagesPerDay)
 	}
 }

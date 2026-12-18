@@ -215,3 +215,14 @@ func (q *Queries) ListEventMessages(ctx context.Context, eventID uuid.UUID) ([]L
 	}
 	return items, nil
 }
+
+const lockEventMessages = `-- name: LockEventMessages :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7))
+`
+
+// An event's messages are counted and added one transaction at a time, so two sent at once can't
+// both slip under the daily limit.
+func (q *Queries) LockEventMessages(ctx context.Context, eventID string) error {
+	_, err := q.db.Exec(ctx, lockEventMessages, eventID)
+	return err
+}

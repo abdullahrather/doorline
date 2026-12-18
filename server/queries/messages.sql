@@ -39,3 +39,8 @@ RETURNING events.id, events.name, events.slug, events.starts_at, events.time_zon
 
 -- name: GetEventOrganiser :one
 SELECT organisations.name FROM organisations JOIN events ON events.organisation_id = organisations.id WHERE events.id = $1;
+
+-- name: LockEventMessages :exec
+-- An event's messages are counted and added one transaction at a time, so two sent at once can't
+-- both slip under the daily limit.
+SELECT pg_advisory_xact_lock(hashtextextended(@event_id::text, 7));

@@ -16,9 +16,10 @@ import (
 const (
 	maxMessageSubject = 150
 	maxMessageBody    = 5000
-	// messagesPerDay is how many messages an event sends in 24 hours at most, so a ticket holder's
-	// inbox isn't flooded.
+	// messagesPerDay is how many messages an event sends in messageWindow at most, so a ticket
+	// holder's inbox isn't flooded.
 	messagesPerDay = 5
+	messageWindow  = 24 * time.Hour
 	// reminderWithin is how long before an event starts its ticket holders are reminded.
 	reminderWithin = 24 * time.Hour
 )
@@ -74,8 +75,16 @@ func (s *Server) SendEventMessage(ctx context.Context, request SendEventMessageR
 		return SendEventMessage422JSONResponse{invalid(fields)}, nil
 	}
 
-	q := s.queries()
-	recent, err := q.CountRecentEventMessages(ctx, db.CountRecentEventMessagesParams{EventID: event.ID, CreatedAt: time.Now().Add(-24 * time.Hour)})
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	if err := q.LockEventMessages(ctx, event.ID.String()); err != nil {
+		return nil, err
+	}
+	recent, err := q.CountRecentEventMessages(ctx, db.CountRecentEventMessagesParams{EventID: event.ID, CreatedAt: time.Now().Add(-messageWindow)})
 	if err != nil {
 		return nil, err
 	}
@@ -98,6 +107,9 @@ func (s *Server) SendEventMessage(ctx context.Context, request SendEventMessageR
 		EventID: event.ID, SentBy: &sender.ID, Subject: subject, Body: body, Recipients: int32(len(recipients)),
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	for _, r := range recipients {
@@ -171,7 +183,7 @@ func reminderEmail(r db.EventRecipientsRow, event db.ClaimRemindersRow, webURL s
 	where := fmt.Sprintf("%s, %s, %s", event.VenueName, event.VenueAddress, event.VenueCity)
 	if de {
 		return mail.Message{To: r.Email, Subject: "Erinnerung: " + event.Name, Body: fmt.Sprintf(
-			"Hallo %s,\n\nbald ist es so weit: %s von %s.\n\nWann: %s\nWo: %s\n\nIhre Tickets sind in der E-Mail zu Ihrer Bestellung. Am Einlass scannen wir ihre QR-Codes, auf dem Handy oder ausgedruckt.\n\n%s\n\nDoorline",
+			"Hallo %s,\n\nbald ist es so weit: %s von %s.\n\nWann: %s\nWo: %s\n\nIhre Tickets sind in der E-Mail zu Ihrer Bestellung. Am Einlass scannen wir die QR-Codes der Tickets, auf dem Handy oder ausgedruckt.\n\n%s\n\nDoorline",
 			r.Name, event.Name, event.Organiser, formatWhen(event.StartsAt, event.TimeZone, true), where, link)}
 	}
 	return mail.Message{To: r.Email, Subject: "Reminder: " + event.Name, Body: fmt.Sprintf(

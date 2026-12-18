@@ -447,6 +447,26 @@ type EventInput struct {
 	VenueId openapi_types.UUID `json:"venue_id"`
 }
 
+// EventMessage defines model for EventMessage.
+type EventMessage struct {
+	Body      string             `json:"body"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Recipients How many addresses it went to.
+	Recipients int `json:"recipients"`
+
+	// Sender The name of the member who sent it; empty once their account is gone.
+	Sender  string `json:"sender"`
+	Subject string `json:"subject"`
+}
+
+// EventMessageInput defines model for EventMessageInput.
+type EventMessageInput struct {
+	Body    string `json:"body"`
+	Subject string `json:"subject"`
+}
+
 // EventOrder defines model for EventOrder.
 type EventOrder struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -1163,6 +1183,9 @@ type CreateEntranceJSONRequestBody = EntranceInput
 // UpdateEntranceJSONRequestBody defines body for UpdateEntrance for application/json ContentType.
 type UpdateEntranceJSONRequestBody = EntranceInput
 
+// SendEventMessageJSONRequestBody defines body for SendEventMessage for application/json ContentType.
+type SendEventMessageJSONRequestBody = EventMessageInput
+
 // RefundOrderJSONRequestBody defines body for RefundOrder for application/json ContentType.
 type RefundOrderJSONRequestBody = RefundInput
 
@@ -1285,6 +1308,12 @@ type ServerInterface interface {
 	// UpdateEntrance Rename an entrance and choose the ticket types it admits (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
 	UpdateEntrance(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, entranceId openapi_types.UUID)
+	// ListEventMessages The messages sent to the event's ticket holders, newest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/messages)
+	ListEventMessages(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// SendEventMessage Email everyone with a valid ticket (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/messages)
+	SendEventMessage(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -2095,6 +2124,76 @@ func (siw *ServerInterfaceWrapper) UpdateEntrance(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateEntrance(w, r, organisationId, eventId, entranceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEventMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListEventMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventMessages(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendEventMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendEventMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendEventMessage(w, r, organisationId, eventId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3228,6 +3327,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/counts", wrapper.GetCheckInCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/report", wrapper.GetEventReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/attendees", wrapper.ListAttendees)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/messages", wrapper.ListEventMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/messages", wrapper.SendEventMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -4762,6 +4863,165 @@ func (response UpdateEntrance422JSONResponse) VisitUpdateEntranceResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventMessagesRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListEventMessagesResponseObject interface {
+	VisitListEventMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListEventMessages200JSONResponse []EventMessage
+
+func (response ListEventMessages200JSONResponse) VisitListEventMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventMessages401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListEventMessages401JSONResponse) VisitListEventMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventMessages404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListEventMessages404JSONResponse) VisitListEventMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessageRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Body           *SendEventMessageJSONRequestBody
+}
+
+type SendEventMessageResponseObject interface {
+	VisitSendEventMessageResponse(w http.ResponseWriter) error
+}
+
+type SendEventMessage201JSONResponse EventMessage
+
+func (response SendEventMessage201JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SendEventMessage401JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SendEventMessage403JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SendEventMessage404JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage409JSONResponse Error
+
+func (response SendEventMessage409JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage422JSONResponse struct{ InvalidJSONResponse }
+
+func (response SendEventMessage422JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEventMessage429JSONResponse struct{ TooManyJSONResponse }
+
+func (response SendEventMessage429JSONResponse) VisitSendEventMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6824,6 +7084,12 @@ type StrictServerInterface interface {
 	// UpdateEntrance Rename an entrance and choose the ticket types it admits (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId}/entrances/{entranceId})
 	UpdateEntrance(ctx context.Context, request UpdateEntranceRequestObject) (UpdateEntranceResponseObject, error)
+	// ListEventMessages The messages sent to the event's ticket holders, newest first (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/messages)
+	ListEventMessages(ctx context.Context, request ListEventMessagesRequestObject) (ListEventMessagesResponseObject, error)
+	// SendEventMessage Email everyone with a valid ticket (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/messages)
+	SendEventMessage(ctx context.Context, request SendEventMessageRequestObject) (SendEventMessageResponseObject, error)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error)
@@ -7765,6 +8031,67 @@ func (sh *strictHandler) UpdateEntrance(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateEntranceResponseObject); ok {
 		if err := validResponse.VisitUpdateEntranceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEventMessages operation middleware
+func (sh *strictHandler) ListEventMessages(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListEventMessagesRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEventMessages(ctx, request.(ListEventMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventMessagesResponseObject); ok {
+		if err := validResponse.VisitListEventMessagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendEventMessage operation middleware
+func (sh *strictHandler) SendEventMessage(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request SendEventMessageRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	var body SendEventMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SendEventMessage(ctx, request.(SendEventMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendEventMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendEventMessageResponseObject); ok {
+		if err := validResponse.VisitSendEventMessageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

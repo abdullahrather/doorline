@@ -58,6 +58,17 @@ type Event struct {
 	TaxRatePpm     int32
 	TicketKeySeed  []byte
 	AdmitPerMinute *int32
+	ReminderSentAt *time.Time
+}
+
+type EventMessage struct {
+	ID         uuid.UUID
+	EventID    uuid.UUID
+	SentBy     *uuid.UUID
+	Subject    string
+	Body       string
+	Recipients int32
+	CreatedAt  time.Time
 }
 
 type Invitation struct {

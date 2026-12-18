@@ -960,6 +960,54 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organisations/{organisationId}/events/{eventId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: listEventMessages
+      summary: The messages sent to the event's ticket holders, newest first (all members)
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/EventMessage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Events]
+      operationId: sendEventMessage
+      summary: Email everyone with a valid ticket (owners and managers)
+      description: >-
+        Each email address hears once, in its language's frame around the message. In `fields`,
+        `subject` and `body` are `required` when empty and `too_long` past 150 and 5,000 characters;
+        `subject` is `invalid` with a line break in it. An event sends at most 5 messages a day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventMessageInput' }
+      responses:
+        '201':
+          description: Sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventMessage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Nobody has a valid ticket yet (`no_recipients`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
   /public/events:
     get:
       tags: [Public]
@@ -1930,6 +1978,24 @@ components:
         entrance_id: { type: string, format: uuid, description: None for check-ins at no entrance. }
         at: { type: string, format: date-time, description: The start of the 15 minutes. }
         count: { type: integer }
+
+    EventMessageInput:
+      type: object
+      required: [subject, body]
+      properties:
+        subject: { type: string }
+        body: { type: string }
+
+    EventMessage:
+      type: object
+      required: [id, subject, body, recipients, sender, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        subject: { type: string }
+        body: { type: string }
+        recipients: { type: integer, description: How many addresses it went to. }
+        sender: { type: string, description: 'The name of the member who sent it; empty once their account is gone.' }
+        created_at: { type: string, format: date-time }
 
     AttendeePage:
       type: object

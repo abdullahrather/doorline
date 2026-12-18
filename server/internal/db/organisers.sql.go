@@ -32,7 +32,7 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 const createEvent = `-- name: CreateEvent :one
 INSERT INTO events (organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, admit_per_minute)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute
+RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at
 `
 
 type CreateEventParams struct {
@@ -80,6 +80,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.TaxRatePpm,
 		&i.TicketKeySeed,
 		&i.AdmitPerMinute,
+		&i.ReminderSentAt,
 	)
 	return i, err
 }
@@ -268,7 +269,7 @@ func (q *Queries) DeleteVenue(ctx context.Context, arg DeleteVenueParams) (int64
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute FROM events WHERE organisation_id = $1 AND id = $2
+SELECT id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at FROM events WHERE organisation_id = $1 AND id = $2
 `
 
 type GetEventParams struct {
@@ -295,6 +296,7 @@ func (q *Queries) GetEvent(ctx context.Context, arg GetEventParams) (Event, erro
 		&i.TaxRatePpm,
 		&i.TicketKeySeed,
 		&i.AdmitPerMinute,
+		&i.ReminderSentAt,
 	)
 	return i, err
 }
@@ -350,7 +352,7 @@ func (q *Queries) GetPendingInvitation(ctx context.Context, tokenHash []byte) (I
 }
 
 const getPublishedEvent = `-- name: GetPublishedEvent :one
-SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name FROM events
+SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, events.reminder_sent_at, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name FROM events
 JOIN venues ON venues.id = events.venue_id
 JOIN organisations ON organisations.id = events.organisation_id
 WHERE events.slug = $1 AND events.published_at IS NOT NULL
@@ -381,6 +383,7 @@ func (q *Queries) GetPublishedEvent(ctx context.Context, slug string) (GetPublis
 		&i.Event.TaxRatePpm,
 		&i.Event.TicketKeySeed,
 		&i.Event.AdmitPerMinute,
+		&i.Event.ReminderSentAt,
 		&i.Venue.ID,
 		&i.Venue.OrganisationID,
 		&i.Venue.Name,
@@ -437,7 +440,7 @@ func (q *Queries) IsMemberByEmail(ctx context.Context, arg IsMemberByEmailParams
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute FROM events WHERE organisation_id = $1 ORDER BY starts_at, id
+SELECT id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at FROM events WHERE organisation_id = $1 ORDER BY starts_at, id
 `
 
 func (q *Queries) ListEvents(ctx context.Context, organisationID uuid.UUID) ([]Event, error) {
@@ -465,6 +468,7 @@ func (q *Queries) ListEvents(ctx context.Context, organisationID uuid.UUID) ([]E
 			&i.TaxRatePpm,
 			&i.TicketKeySeed,
 			&i.AdmitPerMinute,
+			&i.ReminderSentAt,
 		); err != nil {
 			return nil, err
 		}
@@ -584,7 +588,7 @@ func (q *Queries) ListTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 }
 
 const listUpcomingPublishedEvents = `-- name: ListUpcomingPublishedEvents :many
-SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name, prices.price_from_minor
+SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, events.reminder_sent_at, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name, prices.price_from_minor
 FROM events
 JOIN venues ON venues.id = events.venue_id
 JOIN organisations ON organisations.id = events.organisation_id
@@ -629,6 +633,7 @@ func (q *Queries) ListUpcomingPublishedEvents(ctx context.Context) ([]ListUpcomi
 			&i.Event.TaxRatePpm,
 			&i.Event.TicketKeySeed,
 			&i.Event.AdmitPerMinute,
+			&i.Event.ReminderSentAt,
 			&i.Venue.ID,
 			&i.Venue.OrganisationID,
 			&i.Venue.Name,
@@ -760,7 +765,7 @@ func (q *Queries) MarkInvitationAccepted(ctx context.Context, tokenHash []byte) 
 const publishEvent = `-- name: PublishEvent :one
 UPDATE events SET published_at = coalesce(published_at, now())
 WHERE organisation_id = $1 AND id = $2
-RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute
+RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at
 `
 
 type PublishEventParams struct {
@@ -787,6 +792,7 @@ func (q *Queries) PublishEvent(ctx context.Context, arg PublishEventParams) (Eve
 		&i.TaxRatePpm,
 		&i.TicketKeySeed,
 		&i.AdmitPerMinute,
+		&i.ReminderSentAt,
 	)
 	return i, err
 }
@@ -846,7 +852,7 @@ const updateEvent = `-- name: UpdateEvent :one
 UPDATE events SET venue_id = $3, name = $4, description = $5, starts_at = $6, ends_at = $7, time_zone = $8, currency = $9,
     tax_rate_ppm = $10, admit_per_minute = $11
 WHERE organisation_id = $1 AND id = $2
-RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute
+RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at
 `
 
 type UpdateEventParams struct {
@@ -894,6 +900,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.TaxRatePpm,
 		&i.TicketKeySeed,
 		&i.AdmitPerMinute,
+		&i.ReminderSentAt,
 	)
 	return i, err
 }

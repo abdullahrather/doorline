@@ -740,6 +740,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /** The messages sent to the event's ticket holders, newest first (all members) */
+        get: operations["listEventMessages"];
+        put?: never;
+        /**
+         * Email everyone with a valid ticket (owners and managers)
+         * @description Each email address hears once, in its language's frame around the message. In `fields`, `subject` and `body` are `required` when empty and `too_long` past 150 and 5,000 characters; `subject` is `invalid` with a line break in it. An event sends at most 5 messages a day.
+         */
+        post: operations["sendEventMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -1531,6 +1555,22 @@ export interface components {
              */
             at: string;
             count: number;
+        };
+        EventMessageInput: {
+            subject: string;
+            body: string;
+        };
+        EventMessage: {
+            /** Format: uuid */
+            id: string;
+            subject: string;
+            body: string;
+            /** @description How many addresses it went to. */
+            recipients: number;
+            /** @description The name of the member who sent it; empty once their account is gone. */
+            sender: string;
+            /** Format: date-time */
+            created_at: string;
         };
         AttendeePage: {
             attendees: components["schemas"]["Attendee"][];
@@ -3104,6 +3144,72 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listEventMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventMessage"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendEventMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventMessageInput"];
+            };
+        };
+        responses: {
+            /** @description Sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventMessage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nobody has a valid ticket yet (`no_recipients`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
         };
     };
     listPublicEvents: {

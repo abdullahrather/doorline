@@ -129,6 +129,22 @@ test('on a tablet the tickets sit two side by side', async () => {
   expect(within(row!).getByText('Night Market')).toBeOnTheScreen();
 });
 
+test('on a tablet an odd last ticket stays as wide as the others', async () => {
+  const more = ['Night Market', 'Harbour Lights'].map((name, i) => ({ ...ticket, id: `01a2-more-${i}`, event: { ...ticket.event, slug: `more-${i}-abcdefgh`, name } }));
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket, ...more]] });
+  mockWindow.mockReturnValue({ width: 1024, height: 1366, scale: 2, fontScale: 1 });
+  await renderRouter('./src/app');
+  await screen.findByText('Summer Jazz');
+  // The width each ticket's cell may take, from the animated cell around its name.
+  const widthOf = (name: string) => {
+    for (let node = screen.getByText(name).parent; node; node = node.parent) {
+      if (node.props.entering) return StyleSheet.flatten(node.props.style)?.maxWidth;
+    }
+  };
+  // The content stops at 960 points; less 40 of padding and the 12 between the two columns, halved.
+  expect(['Summer Jazz', 'Night Market', 'Harbour Lights'].map(widthOf)).toEqual([454, 454, 454]);
+});
+
 test('on a phone the tickets sit one under the other', async () => {
   const second = { ...ticket, id: '01a2-second', event: { ...ticket.event, slug: 'night-market-abcdefgh', name: 'Night Market' } };
   api({ '/me': [200, mira], '/me/tickets': [200, [ticket, second]] });

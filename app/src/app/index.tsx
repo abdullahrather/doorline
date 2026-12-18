@@ -21,7 +21,10 @@ export default function MyTickets() {
   const { tickets, savedAt, offline, refreshing, refresh } = useMyTickets();
   const canScan = useCanScan();
   // On a tablet the tickets sit two side by side.
-  const columns = useWindowDimensions().width >= widths.columns ? 2 : 1;
+  const { width } = useWindowDimensions();
+  const columns = width >= widths.columns ? 2 : 1;
+  // Half a row each, so a ticket left alone on the last row stays as wide as the others.
+  const cell = columns > 1 ? [styles.cell, { maxWidth: (Math.min(width, widths.content) - 2 * 20 - 12) / 2 }] : styles.cell;
   const time = savedAt ? new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(savedAt)) : '';
 
   return (
@@ -63,7 +66,7 @@ export default function MyTickets() {
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
           renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)} style={styles.cell}>
+            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)} style={cell}>
               <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
             </Animated.View>
           )}

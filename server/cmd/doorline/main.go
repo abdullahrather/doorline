@@ -83,6 +83,8 @@ func run(log *slog.Logger) error {
 	}
 	srv.RegisterOnShutdown(api.EndStreams)
 
+	go api.RemindEvery(ctx, 5*time.Minute)
+
 	errs := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", cfg.Addr)

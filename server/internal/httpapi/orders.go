@@ -188,6 +188,7 @@ func (s *Server) CreateOrder(ctx context.Context, request CreateOrderRequestObje
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.changed(ctx, event.ID)
 	if order.Status == "confirmed" {
 		s.sendReceipt(ctx, order.ID, token)
 	}

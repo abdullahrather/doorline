@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/abdullahrather/doorline/server/internal/db"
+	"github.com/abdullahrather/doorline/server/internal/live"
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
@@ -49,6 +50,8 @@ type Server struct {
 	QueueLimit ratelimit.Limiter
 	// Queue is the waiting room for events that have one.
 	Queue queue.Room
+	// Live tells events' live dashboards about changes.
+	Live live.Hub
 	// TrustedProxies are the addresses, such as the website's server, whose X-Forwarded-For
 	// header names the caller they ask for. Anyone else's is ignored.
 	TrustedProxies []netip.Prefix
@@ -59,6 +62,22 @@ type Server struct {
 	Log    *slog.Logger
 
 	mailing sync.WaitGroup // emails being sent in the background
+	// ended closes when EndStreams is called; made on first use.
+	ended     chan struct{}
+	endedMade sync.Once
+	endedOnce sync.Once
+}
+
+func (s *Server) streamsEnded() <-chan struct{} {
+	s.endedMade.Do(func() { s.ended = make(chan struct{}) })
+	return s.ended
+}
+
+// EndStreams ends the open live streams, which never end by themselves, so a shutdown doesn't
+// wait for them. Register it with http.Server.RegisterOnShutdown.
+func (s *Server) EndStreams() {
+	s.streamsEnded()
+	s.endedOnce.Do(func() { close(s.ended) })
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -88,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	// Stripe's calls are signed over the raw body, so they skip the generated handler.
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /stripe/webhook", s.stripeWebhook)
+	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/live", s.liveReport)
 	mux.Handle("/", api)
 	return s.withClientIP(limitBody(mux))
 }

@@ -142,6 +142,7 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	s.changed(ctx, order.EventID)
 	s.sendReceipt(ctx, order.ID, token)
 	return nil
 }

@@ -22,6 +22,8 @@ tags:
   - name: Events
   - name: Door
     description: Checking tickets at the door, with or without a connection.
+  - name: Reports
+    description: Sales and check-ins for organisers, live.
   - name: Public
     description: What anyone can see, without signing in.
   - name: Health
@@ -902,6 +904,28 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CheckInCounts' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/report:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Reports]
+      operationId: getEventReport
+      summary: The event's sales and check-ins, for its live dashboard (all members)
+      description: >-
+        `GET /organisations/{organisationId}/events/{eventId}/live`, with the same bearer token,
+        streams this report as server-sent events: an event named `report` whose data is the report
+        as JSON, at once and again whenever an order is made, paid or refunded or check-ins arrive
+        (at most once a second), and every 30 seconds besides. It answers 401 and 404 as this does.
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventReport' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -1817,6 +1841,71 @@ components:
           items: { $ref: '#/components/schemas/CheckIn' }
           description: Check-ins that changed after the cursor sent, this device's included.
         cursor: { type: integer, format: int64 }
+
+    EventReport:
+      type: object
+      required: [generated_at, currency, time_zone, totals, ticket_types, days, check_ins, entrances]
+      properties:
+        generated_at: { type: string, format: date-time }
+        currency: { type: string }
+        time_zone: { type: string, description: 'The event''s; `days` are its calendar days.' }
+        totals: { $ref: '#/components/schemas/ReportTotals' }
+        ticket_types: { type: array, items: { $ref: '#/components/schemas/ReportTicketType' } }
+        days:
+          type: array
+          description: Each day with sales, oldest first.
+          items: { $ref: '#/components/schemas/ReportDay' }
+        check_ins:
+          type: array
+          description: Check-ins in 15-minute steps, oldest first.
+          items: { $ref: '#/components/schemas/ReportCheckIns' }
+        entrances: { type: array, items: { $ref: '#/components/schemas/ReportEntrance' } }
+
+    ReportTotals:
+      type: object
+      required: [capacity, sold, held, checked_in, revenue_minor, refunded_minor]
+      properties:
+        capacity: { type: integer, description: Tickets on offer over all ticket types. }
+        sold: { type: integer, description: Valid tickets. }
+        held: { type: integer, description: Tickets in orders waiting to be paid. }
+        checked_in: { type: integer }
+        revenue_minor: { type: integer, format: int64, description: After discounts and refunds. }
+        refunded_minor: { type: integer, format: int64 }
+
+    ReportTicketType:
+      type: object
+      required: [id, name, capacity, sold, held, checked_in, revenue_minor]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        capacity: { type: integer }
+        sold: { type: integer }
+        held: { type: integer }
+        checked_in: { type: integer }
+        revenue_minor: { type: integer, format: int64, description: 'From confirmed orders, before discounts.' }
+
+    ReportDay:
+      type: object
+      required: [date, tickets, revenue_minor]
+      properties:
+        date: { type: string, format: date }
+        tickets: { type: integer, description: Valid tickets issued that day. }
+        revenue_minor: { type: integer, format: int64, description: 'From orders confirmed that day, after refunds.' }
+
+    ReportCheckIns:
+      type: object
+      required: [at, count]
+      properties:
+        entrance_id: { type: string, format: uuid, description: None for check-ins at no entrance. }
+        at: { type: string, format: date-time, description: The start of the 15 minutes. }
+        count: { type: integer }
+
+    ReportEntrance:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
 
     CheckInCounts:
       type: object

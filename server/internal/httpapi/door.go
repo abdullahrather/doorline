@@ -291,6 +291,9 @@ func (s *Server) SyncScans(ctx context.Context, request SyncScansRequestObject) 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if len(in.Scans) > 0 {
+		s.changed(ctx, event.ID)
+	}
 	return SyncScans200JSONResponse{Results: results, CheckIns: checkIns, Cursor: cursor}, nil
 }
 

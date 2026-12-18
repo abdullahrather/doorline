@@ -9,7 +9,8 @@ import { taxLabel } from "@/lib/tax";
 import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
-import EventLoading from "./loading";
+import { Arrival, Hero, PageSlide, StandIn } from "../../motion";
+import { EventSkeleton } from "./loading";
 import { TicketPicker, type PickerTicket } from "./ticket-picker";
 import { WaitingRoom } from "./waiting-room";
 
@@ -32,11 +33,21 @@ export default async function EventPage({ params }: PageProps<"/[lang]/events/[s
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   return (
-    <main className="flex flex-1 flex-col">
-      <Suspense fallback={<EventLoading />}>
-        <Event t={t} lang={lang} params={params} />
-      </Suspense>
-    </main>
+    <PageSlide>
+      <main className="flex flex-1 flex-col">
+        <Suspense
+          fallback={
+            <StandIn>
+              <EventSkeleton />
+            </StandIn>
+          }
+        >
+          <Arrival>
+            <Event t={t} lang={lang} params={params} />
+          </Arrival>
+        </Suspense>
+      </main>
+    </PageSlide>
   );
 }
 
@@ -47,29 +58,31 @@ async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params:
   const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
   return (
     <>
-      <section className="relative overflow-hidden text-white" style={{ background: posterBackground(event.slug) }}>
-        <div
-          aria-hidden
-          className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:32px_32px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
-        />
-        <div className="relative mx-auto flex w-full max-w-6xl animate-enter flex-col gap-6 px-6 pt-10 pb-14">
-          <Link href={`/${lang}#events`} className="self-start text-sm text-white/70 transition-colors hover:text-white">
-            ← {t.event.allEvents}
-          </Link>
-          <div className="flex items-start gap-5">
-            <CalendarTile iso={event.starts_at} timeZone={event.time_zone} lang={lang} />
-            <div className="flex flex-col gap-3">
-              <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl">{event.name}</h1>
-              <p className="text-white/80">
-                {when(event.starts_at)} – {when(event.ends_at)}
-              </p>
-              <p className="text-white/80">
-                {event.venue.name}, {event.venue.city} · {t.event.by.replace("{name}", event.organisation_name)}
-              </p>
+      <Hero>
+        <section className="relative overflow-hidden text-white" style={{ background: posterBackground(event.slug) }}>
+          <div
+            aria-hidden
+            className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:32px_32px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+          />
+          <div className="relative mx-auto flex w-full max-w-6xl animate-enter flex-col gap-6 px-6 pt-10 pb-14">
+            <Link href={`/${lang}#events`} transitionTypes={["nav-back"]} className="self-start text-sm text-white/70 transition-colors hover:text-white">
+              ← {t.event.allEvents}
+            </Link>
+            <div className="flex items-start gap-5">
+              <CalendarTile iso={event.starts_at} timeZone={event.time_zone} lang={lang} />
+              <div className="flex flex-col gap-3">
+                <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl">{event.name}</h1>
+                <p className="text-white/80">
+                  {when(event.starts_at)} – {when(event.ends_at)}
+                </p>
+                <p className="text-white/80">
+                  {event.venue.name}, {event.venue.city} · {t.event.by.replace("{name}", event.organisation_name)}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </Hero>
 
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-8">

@@ -123,7 +123,7 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 
-The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They also open every page at 390, 768, 1280 and 1920 px wide and fail if anything sticks out of the box it sits in. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:
+The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They also open every page at 390, 768, 1280 and 1920 px wide and fail if anything sticks out of the box it sits in. A motion check opens an event from its card: the card has to grow into the event's header, and with reduced motion nothing may move. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:
 
 ```bash
 cd web && npx playwright install chromium && npm run test:e2e

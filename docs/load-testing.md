@@ -32,7 +32,7 @@ DELETE FROM orders WHERE event_id IN (SELECT id FROM events WHERE slug LIKE 'loa
 DELETE FROM organisations WHERE name = 'Load Test Promotions';
 ```
 
-CI runs a small version of both rushes on every pull request: 2,000 buyers for 200 tickets.
+CI runs a small version of both rushes on every pull request: 2,000 buyers for 200 tickets. Shared CI runners vary a lot in speed from run to run, so there the time limits are five times wider (`-e SLACK=5`). The checks that no ticket is sold twice stay exact.
 
 ## Results
 

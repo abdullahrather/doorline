@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deviceLocale, dictionary, type Dictionary } from '@/i18n';
@@ -20,6 +20,7 @@ export default function MyTickets() {
   const { user, signOut } = useSession();
   const { tickets, savedAt, offline, refreshing, refresh } = useMyTickets();
   const canScan = useCanScan();
+  const reduced = useReducedMotion();
   // On a tablet the tickets sit two side by side.
   const { width } = useWindowDimensions();
   const columns = width >= widths.columns ? 2 : 1;
@@ -66,7 +67,7 @@ export default function MyTickets() {
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing && tickets !== undefined} onRefresh={refresh} tintColor={colors.primary} />}
           renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 60).duration(280)} style={cell}>
+            <Animated.View entering={reduced ? undefined : FadeInDown.delay(Math.min(index, 8) * 60).duration(280)} style={cell}>
               <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
             </Animated.View>
           )}

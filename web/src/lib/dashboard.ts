@@ -163,6 +163,19 @@ export const checkInCounts = cache(async (lang: Locale, organisationId: string, 
   );
 });
 
+/** The event's sales and check-ins as they are now; the page follows changes from here. */
+export const eventReport = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/report", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
 /** Owners and managers change events and venues; door staff only look. */
 export function canManage(role: Role): boolean {
   return role === "owner" || role === "manager";

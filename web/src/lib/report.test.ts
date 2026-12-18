@@ -8,6 +8,12 @@ describe("niceTicks", () => {
     expect(niceTicks(3)).toEqual([0, 1, 2, 3]);
   });
 
+  it("steps in whole numbers, since nobody buys a quarter of a ticket", () => {
+    expect(niceTicks(1)).toEqual([0, 1]);
+    expect(niceTicks(2)).toEqual([0, 1, 2]);
+    expect(niceTicks(10)).toEqual([0, 3, 6, 9, 12]);
+  });
+
   it("still draws an axis with nothing on it", () => {
     expect(niceTicks(0)).toEqual([0, 1]);
   });

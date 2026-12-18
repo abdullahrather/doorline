@@ -6,12 +6,13 @@ export type ReportDay = components["schemas"]["ReportDay"];
 // Turns an event report into what its charts draw. Nothing here touches the page, so the charts'
 // arithmetic is tested on its own.
 
-/** Round steps for an axis that reaches at least max: 0, 5, 10, 15 rather than 0, 4.25, 8.5. */
+/** Round whole steps for an axis that reaches at least max: 0, 5, 10, 15 rather than 0, 4.25, 8.5. */
 export function niceTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0, 1];
   const rough = max / count;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rough)!;
+  // Whole steps: the axes count tickets and check-ins, never quarters of one.
+  const step = Math.max(1, Math.ceil([1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= rough)!));
   const ticks = [];
   for (let tick = 0; tick < max + step; tick += step) ticks.push(Math.round(tick * 1e6) / 1e6);
   return ticks;

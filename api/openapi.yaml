@@ -929,6 +929,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organisations/{organisationId}/events/{eventId}/attendees:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Reports]
+      operationId: listAttendees
+      summary: The event's tickets, whom each is for and its check-in, 50 at a time (all members)
+      description: >-
+        In ticket order, cancelled tickets too. Two downloads take the same bearer token and answer
+        401 and 404 as this does: `GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv`,
+        the confirmed and refunded orders, and `GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv`,
+        every ticket as here. Their times are in the event's time zone and their amounts in its currency.
+      parameters:
+        - name: q
+          in: query
+          description: Keeps the tickets whose holder's or buyer's name or email contains this, in any case.
+          schema: { type: string, maxLength: 200 }
+        - name: after
+          in: query
+          description: The `next` of the page before.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: A page of attendees.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttendeePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /public/events:
     get:
       tags: [Public]
@@ -1899,6 +1930,26 @@ components:
         entrance_id: { type: string, format: uuid, description: None for check-ins at no entrance. }
         at: { type: string, format: date-time, description: The start of the 15 minutes. }
         count: { type: integer }
+
+    AttendeePage:
+      type: object
+      required: [attendees]
+      properties:
+        attendees: { type: array, items: { $ref: '#/components/schemas/Attendee' } }
+        next: { type: string, format: uuid, description: 'For `after`, to ask for the next page; none on the last.' }
+
+    Attendee:
+      type: object
+      required: [ticket_id, order_id, ticket_type, name, email, status]
+      properties:
+        ticket_id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        ticket_type: { type: string }
+        name: { type: string, description: 'The holder''s, for a ticket passed on; else the buyer''s.' }
+        email: { type: string }
+        status: { type: string, enum: [valid, cancelled] }
+        checked_in_at: { type: string, format: date-time }
+        entrance: { type: string, description: The entrance it was checked in at, if any. }
 
     ReportEntrance:
       type: object

@@ -717,6 +717,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/attendees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The event's tickets, whom each is for and its check-in, 50 at a time (all members)
+         * @description In ticket order, cancelled tickets too. Two downloads take the same bearer token and answer 401 and 404 as this does: `GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv`, the confirmed and refunded orders, and `GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv`, every ticket as here. Their times are in the event's time zone and their amounts in its currency.
+         */
+        get: operations["listAttendees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -1508,6 +1531,30 @@ export interface components {
              */
             at: string;
             count: number;
+        };
+        AttendeePage: {
+            attendees: components["schemas"]["Attendee"][];
+            /**
+             * Format: uuid
+             * @description For `after`, to ask for the next page; none on the last.
+             */
+            next?: string;
+        };
+        Attendee: {
+            /** Format: uuid */
+            ticket_id: string;
+            /** Format: uuid */
+            order_id: string;
+            ticket_type: string;
+            /** @description The holder's, for a ticket passed on; else the buyer's. */
+            name: string;
+            email: string;
+            /** @enum {string} */
+            status: "valid" | "cancelled";
+            /** Format: date-time */
+            checked_in_at?: string;
+            /** @description The entrance it was checked in at */
+            entrance?: string;
         };
         ReportEntrance: {
             /** Format: uuid */
@@ -3023,6 +3070,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventReport"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAttendees: {
+        parameters: {
+            query?: {
+                /** @description Keeps the tickets whose holder's or buyer's name or email contains this, in any case. */
+                q?: string;
+                /** @description The `next` of the page before. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of attendees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeePage"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

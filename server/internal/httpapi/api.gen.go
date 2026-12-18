@@ -8,6 +8,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -15,6 +16,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AttendeeStatus.
+const (
+	AttendeeStatusCancelled AttendeeStatus = "cancelled"
+	AttendeeStatusValid     AttendeeStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the AttendeeStatus enum.
+func (e AttendeeStatus) Valid() bool {
+	switch e {
+	case AttendeeStatusCancelled:
+		return true
+	case AttendeeStatusValid:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for DoorTicketStatus.
 const (
@@ -230,6 +249,33 @@ func (e TicketKeyAlgorithm) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Attendee defines model for Attendee.
+type Attendee struct {
+	CheckedInAt *time.Time `json:"checked_in_at,omitempty"`
+	Email       string     `json:"email"`
+
+	// Entrance The entrance it was checked in at
+	Entrance *string `json:"entrance,omitempty"`
+
+	// Name The holder's, for a ticket passed on; else the buyer's.
+	Name       string             `json:"name"`
+	OrderId    openapi_types.UUID `json:"order_id"`
+	Status     AttendeeStatus     `json:"status"`
+	TicketId   openapi_types.UUID `json:"ticket_id"`
+	TicketType string             `json:"ticket_type"`
+}
+
+// AttendeeStatus defines model for Attendee.Status.
+type AttendeeStatus string
+
+// AttendeePage defines model for AttendeePage.
+type AttendeePage struct {
+	Attendees []Attendee `json:"attendees"`
+
+	// Next For `after`, to ask for the next page; none on the last.
+	Next *openapi_types.UUID `json:"next,omitempty"`
 }
 
 // CheckIn defines model for CheckIn.
@@ -1066,6 +1112,15 @@ type TooMany = Error
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
 
+// ListAttendeesParams defines parameters for ListAttendees.
+type ListAttendeesParams struct {
+	// Q Keeps the tickets whose holder's or buyer's name or email contains this, in any case.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// After The `next` of the page before.
+	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
+}
+
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = EmailOnly
 
@@ -1206,6 +1261,9 @@ type ServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// ListAttendees The event's tickets, whom each is for and its check-in, 50 at a time (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/attendees)
+	ListAttendees(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, params ListAttendeesParams)
 	// GetDoorList Everything a door device needs to check tickets with no signal (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/door)
 	GetDoorList(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -1710,6 +1768,70 @@ func (siw *ServerInterfaceWrapper) UpdateEvent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateEvent(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAttendees operation middleware
+func (siw *ServerInterfaceWrapper) ListAttendees(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAttendeesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAttendees(w, r, organisationId, eventId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3105,6 +3227,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/scans", wrapper.SyncScans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/door/counts", wrapper.GetCheckInCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/report", wrapper.GetEventReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/attendees", wrapper.ListAttendees)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/public/events/{slug}/orders", wrapper.CreateOrder)
@@ -4147,6 +4270,58 @@ func (response UpdateEvent422JSONResponse) VisitUpdateEventResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAttendeesRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Params         ListAttendeesParams
+}
+
+type ListAttendeesResponseObject interface {
+	VisitListAttendeesResponse(w http.ResponseWriter) error
+}
+
+type ListAttendees200JSONResponse AttendeePage
+
+func (response ListAttendees200JSONResponse) VisitListAttendeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAttendees401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListAttendees401JSONResponse) VisitListAttendeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAttendees404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListAttendees404JSONResponse) VisitListAttendeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6625,6 +6800,9 @@ type StrictServerInterface interface {
 	// UpdateEvent Change an event (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId})
 	UpdateEvent(ctx context.Context, request UpdateEventRequestObject) (UpdateEventResponseObject, error)
+	// ListAttendees The event's tickets, whom each is for and its check-in, 50 at a time (all members)
+	// (GET /organisations/{organisationId}/events/{eventId}/attendees)
+	ListAttendees(ctx context.Context, request ListAttendeesRequestObject) (ListAttendeesResponseObject, error)
 	// GetDoorList Everything a door device needs to check tickets with no signal (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/door)
 	GetDoorList(ctx context.Context, request GetDoorListRequestObject) (GetDoorListResponseObject, error)
@@ -7347,6 +7525,34 @@ func (sh *strictHandler) UpdateEvent(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateEventResponseObject); ok {
 		if err := validResponse.VisitUpdateEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAttendees operation middleware
+func (sh *strictHandler) ListAttendees(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, params ListAttendeesParams) {
+	var request ListAttendeesRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAttendees(ctx, request.(ListAttendeesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAttendees")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAttendeesResponseObject); ok {
+		if err := validResponse.VisitListAttendeesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

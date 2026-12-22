@@ -54,8 +54,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
@@ -74,6 +74,7 @@
   "overrides": {
     "glob@<14.0.6": "^14.0.6",
     "minimatch@>=7 <11.0.8": "^11.0.8",
-    "css-what@<8.1.0": "^8.1.0"
+    "css-what@<8.1.0": "^8.1.0",
+    "plist@<5.0.1": "^5.0.1"
   }
 }

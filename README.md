@@ -103,6 +103,24 @@ Restoring puts the backup into a new database first and swaps it in only when al
 - What happened after the backup isn't in it. Compare paid orders with Stripe's dashboard, and delete again the accounts deleted since: Doorline can't know about either.
 - Places in waiting rooms are in Redis and aren't backed up.
 
+### Monitoring
+
+The server can send its traces, metrics and logs to anything that speaks OpenTelemetry. For this machine there is Grafana with everything it needs, as one container. Put this in `.env`:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://monitoring:4318
+```
+
+```bash
+docker compose --profile monitoring up -d   # Grafana on http://localhost:3210
+```
+
+It opens on Doorline's dashboard: requests, failures, slow routes and queries, database connections, and the latest warnings and errors. Four alerts go out by email, which Mailpit catches on http://localhost:8026: the server logged errors, went silent (after about seven minutes), answers slowly, or runs out of database connections. `ALERT_EMAIL` says who gets them.
+
+- Without `OTEL_EXPORTER_OTLP_ENDPOINT` nothing is measured or sent.
+- Traces and metrics hold routes, such as `GET /public/orders/{token}`, and the names of queries. They never hold the real address, what a query was asked with, or who asked.
+- Anyone who reaches this Grafana is an admin, so it only listens on this machine. For a real server, point the endpoint at your own collector.
+
 ### The app on a phone or a simulator
 
 - **Expo Go, on Android or an iPhone:** install [Expo Go](https://expo.dev/go) from the Play Store or the App Store, put the phone on the same Wi-Fi as the computer, start the app with the computer's network address as above, and scan the QR code that `npx expo start` prints: with Expo Go on Android, with the Camera app on an iPhone. Everything the app uses is part of Expo Go, the door scanner's camera included.

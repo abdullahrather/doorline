@@ -23,6 +23,8 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
       QUEUE_PROOF_BITS: ${QUEUE_PROOF_BITS:-16}
+      # Where traces, metrics and logs go; nowhere when empty. See Monitoring in the README.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - '8200:8200'
     depends_on:
@@ -94,5 +96,28 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Grafana with stores for traces, metrics and logs, on http://localhost:3210:
+  # docker compose --profile monitoring up -d. Only for this machine: anyone who reaches it is an admin.
+  monitoring:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: [monitoring]
+    environment:
+      ALERT_EMAIL: ${ALERT_EMAIL:-alerts@doorline.example}
+      GF_SMTP_ENABLED: 'true'
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: grafana@doorline.example
+      GF_SERVER_ROOT_URL: http://localhost:3210
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/doorline/dashboard.json
+    ports:
+      - '127.0.0.1:3210:3000'
+    volumes:
+      - ./monitoring/dashboard.json:/etc/doorline/dashboard.json:ro
+      - ./monitoring/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/doorline.yaml:ro
+      - ./monitoring/alerts.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/doorline.yaml:ro
+      - monitoring:/data
+    depends_on:
+      - mailpit
+
 volumes:
+  monitoring:
   postgres:

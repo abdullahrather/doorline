@@ -22,6 +22,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/internal/telemetry"
 	"github.com/abdullahrather/doorline/server/internal/tickets"
 )
 
@@ -109,7 +110,8 @@ func (s *Server) Handler() http.Handler {
 			writeError(w, http.StatusUnprocessableEntity, "invalid", "The request body is not valid JSON for this endpoint.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			s.Log.Error("request failed", "path", r.URL.Path, "err", err)
+			// The route, not the path: order and ticket links hold a secret.
+			s.Log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "Something went wrong.", nil)
 		},
 	})
@@ -127,7 +129,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /organisations/{organisationId}/questions", s.askAboutSales)
 	mux.HandleFunc("POST /public/events/{slug}/questions", s.askAboutEvent)
 	mux.Handle("/", api)
-	return s.withClientIP(limitBody(mux))
+	return s.withClientIP(limitBody(telemetry.Handler(mux)))
 }
 
 // maxBodySize caps request bodies, so nobody can fill the memory before validation runs.

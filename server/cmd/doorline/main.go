@@ -23,6 +23,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/payments"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/internal/telemetry"
 	"github.com/abdullahrather/doorline/server/internal/tickets"
 	"github.com/abdullahrather/doorline/server/migrations"
 )
@@ -43,7 +44,31 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	telemetryLog, stopTelemetry, err := telemetry.Start(ctx)
+	if err != nil {
+		return err
+	}
+	measured := telemetryLog != nil
+	if measured {
+		log = slog.New(slog.NewMultiHandler(log.Handler(), telemetryLog))
+	}
+	defer func() {
+		// Last, so it also sends what the shutdown itself logs.
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := stopTelemetry(stopCtx); err != nil {
+			log.Warn("telemetry not sent", "err", err)
+		}
+	}()
+
+	dbConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	if measured {
+		telemetry.Postgres(dbConfig)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, dbConfig)
 	if err != nil {
 		return err
 	}
@@ -55,6 +80,11 @@ func run(log *slog.Logger) error {
 	}
 	rdb := redis.NewClient(redisOptions)
 	defer func() { _ = rdb.Close() }()
+	if measured {
+		if err := errors.Join(telemetry.PostgresPool(db), telemetry.Redis(rdb)); err != nil {
+			return err
+		}
+	}
 
 	if err := migrations.Up(ctx, db); err != nil {
 		return err

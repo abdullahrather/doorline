@@ -5,6 +5,7 @@ import { useActionState, type ReactNode } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import {
+  deleteAccount,
   forgotPassword,
   resendVerification,
   resetPassword,
@@ -122,6 +123,25 @@ export function Done({ children }: { children: ReactNode }) {
 
 function fill(template: string, email = "") {
   return template.replace("{email}", email);
+}
+
+/** Deleting an account: folded away, and only with the password. */
+export function DeleteAccountForm({ t, lang }: FormProps) {
+  const [state, action, pending] = useActionState(deleteAccount, {});
+  return (
+    <details className="disclosure group/disclosure">
+      <summary className={`${buttonClass("danger")} w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t.account.deleteOpen}</summary>
+      <form action={action} className="flex flex-col gap-4 pt-4" noValidate>
+        <input type="hidden" name="lang" value={lang} />
+        <Field name="password" label={t.account.deletePassword} type="password" autoComplete="current-password" state={state} />
+        <Message state={state} />
+        <button type="submit" disabled={pending} aria-busy={pending || undefined} className={buttonClass("danger")}>
+          {pending && <Spinner />}
+          {t.account.deleteSubmit}
+        </button>
+      </form>
+    </details>
+  );
 }
 
 function ResendLink({ t, lang, email }: FormProps & { email: string }) {

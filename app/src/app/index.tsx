@@ -1,10 +1,11 @@
 import { Link } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { deviceLocale, dictionary, type Dictionary } from '@/i18n';
-import type { MyTicket } from '@/lib/api/client';
+import { webURL, type MyTicket } from '@/lib/api/client';
 import { formatWhen, seatText } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { useMyTickets } from '@/lib/tickets';
@@ -71,6 +72,11 @@ export default function MyTickets() {
               <Row t={t} ticket={item} label={t.tickets.open} locale={locale} />
             </Animated.View>
           )}
+          ListFooterComponent={
+            <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${webURL}/${locale}/account`)} hitSlop={8}>
+              <Text style={styles.manage}>{t.account.manage}</Text>
+            </Pressable>
+          }
           ListEmptyComponent={
             tickets === undefined ? (
               <Text style={styles.note}>{t.tickets.loading}</Text>
@@ -135,6 +141,7 @@ const useStyles = themedStyles((colors) =>
     scan: { backgroundColor: colors.chip, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
     scanText: { fontFamily: fonts.textMedium, fontSize: 14, color: colors.mint },
     signOut: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.primary },
+    manage: { fontFamily: fonts.textMedium, fontSize: 15, color: colors.muted, textAlign: 'center', paddingVertical: 12 },
     offline: { marginHorizontal: 20, marginBottom: 4, borderRadius: 12, backgroundColor: colors.warningBg, padding: 12 },
     offlineText: { fontFamily: fonts.text, fontSize: 14, color: colors.warningText },
     list: { padding: 20, gap: 12, flexGrow: 1 },

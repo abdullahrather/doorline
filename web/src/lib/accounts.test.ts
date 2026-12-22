@@ -23,7 +23,7 @@ class Redirect extends Error {
   }
 }
 
-const { forgotPassword, resetPassword, signIn, signOut, signUp } = await import("./accounts");
+const { deleteAccount, forgotPassword, resetPassword, signIn, signOut, signUp } = await import("./accounts");
 
 type Call = { method: string; path: string; body: unknown; authorization: string | null };
 let calls: Call[];
@@ -143,6 +143,28 @@ describe("signOut", () => {
     await expect(signOut(form({ lang: "de" }))).rejects.toEqual(new Redirect("/de"));
     expect(calls[0]).toMatchObject({ path: "/auth/logout", authorization: "Bearer session-token" });
     expect(jar.has("doorline_session")).toBe(false);
+  });
+});
+
+describe("deleteAccount", () => {
+  it("sends the password, forgets the session and says it is done", async () => {
+    jar.set("doorline_session", { value: "session-token" });
+    apiAnswers(204);
+    await expect(deleteAccount({}, form({ lang: "de", password: "long enough pw" }))).rejects.toEqual(new Redirect("/de/account/deleted"));
+    expect(calls[0]).toMatchObject({ path: "/me/deletion", body: { password: "long enough pw" }, authorization: "Bearer session-token" });
+    expect(jar.has("doorline_session")).toBe(false);
+  });
+
+  it("keeps the session and says why when it is refused", async () => {
+    jar.set("doorline_session", { value: "session-token" });
+    const attempt = () => deleteAccount({}, form({ lang: "en", password: "long enough pw" }));
+    apiAnswers(422, { code: "invalid", message: "…", fields: { password: "wrong" } });
+    expect((await attempt()).fields?.password).toBe("This password is wrong.");
+    apiAnswers(409, { code: "last_owner", message: "…" });
+    expect((await attempt()).error).toMatch(/only owner/);
+    apiAnswers(409, { code: "upcoming_events", message: "…" });
+    expect((await attempt()).error).toMatch(/haven't ended/);
+    expect(jar.has("doorline_session")).toBe(true);
   });
 });
 

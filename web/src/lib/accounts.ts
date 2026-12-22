@@ -108,3 +108,20 @@ export async function signOut(form: FormData): Promise<void> {
   }
   redirect(`/${localeOf(form)}`);
 }
+
+export async function deleteAccount(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const token = await sessionToken();
+  if (!token) redirect(`/${lang}/sign-in`);
+  const password = text(form, "password");
+  if (!password) return { fields: { password: t.reasons.required } };
+  const result = await reach(() => api.POST("/me/deletion", { body: { password }, headers: { Authorization: `Bearer ${token}` } }));
+  if (!result) return { error: t.errors.generic };
+  const { response, error } = result;
+  if (response.status === 401) redirect(`/${lang}/sign-in`);
+  if (response.status === 409) return { error: error?.code === "last_owner" ? t.account.lastOwner : t.account.upcomingEvents };
+  if (response.status !== 204) return failed(t, response.status, error);
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect(`/${lang}/account/deleted`);
+}

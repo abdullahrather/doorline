@@ -16,7 +16,7 @@ const en = {
     forgot: 'Forgot your password?',
     signUp: 'Create an account',
   },
-  account: { signedInAs: 'Signed in as', signOut: 'Sign out' },
+  account: { signedInAs: 'Signed in as', signOut: 'Sign out', manage: 'Your data and account' },
   tickets: {
     title: 'My tickets',
     loading: 'Loading your tickets…',

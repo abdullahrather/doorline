@@ -53,7 +53,16 @@ export const visits: Visit[] = [
   { name: "verify email", path: () => "/en/verify-email?token=expired" },
   { name: "invitation", path: () => "/en/invitation?token=expired" },
   { name: "offline page", path: () => "/offline.html" },
-  { name: "account", path: () => "/en/account", signedIn: true },
+  {
+    name: "account, deletion open",
+    path: () => "/en/account",
+    signedIn: true,
+    then: async (page) => {
+      await page.getByText("Delete account…").click();
+      await expect(page.getByLabel("Your password")).toBeVisible();
+    },
+  },
+  { name: "account deleted", path: () => "/en/account/deleted" },
   { name: "organisations", path: () => "/en/dashboard", signedIn: true },
   { name: "organisation events", path: (s) => `/en/dashboard/${s.organisation}`, signedIn: true },
   { name: "organisation events in German", path: (s) => `/de/dashboard/${s.organisation}`, signedIn: true },

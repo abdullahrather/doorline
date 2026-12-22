@@ -71,6 +71,13 @@ The API limits sign-ins and orders per visitor. The website asks the API for its
 
 On a phone, the app can't reach `localhost`: start it with the computer's network address, such as `EXPO_PUBLIC_API_URL=http://192.168.1.20:8200 EXPO_PUBLIC_WEB_URL=http://192.168.1.20:3000 npx expo start`. The app opens the website for creating an account and resetting a password.
 
+### The app on a phone or a simulator
+
+- **Expo Go, on Android or an iPhone:** install [Expo Go](https://expo.dev/go) from the Play Store or the App Store, put the phone on the same Wi-Fi as the computer, start the app with the computer's network address as above, and scan the QR code that `npx expo start` prints: with Expo Go on Android, with the Camera app on an iPhone. Everything the app uses is part of Expo Go, the door scanner's camera included.
+- **The Android app:** every release has the APK attached; pull requests with app changes keep one as a workflow artifact for three days. Install it on a phone or an emulator with `adb install`.
+- **The iOS simulator, on a Mac:** `cd app && npx expo run:ios` builds the app and opens it on a simulator (Xcode needed). Or take the build CI made: download the `doorline-ios-simulator` artifact from a CI run, unzip it, unzip the `doorline-ios-simulator.app.zip` inside it too, and install the result on a running simulator with `xcrun simctl install booted Doorline.app`.
+- **On a real iPhone outside Expo Go,** or in the App Store, the app needs a paid Apple Developer account to sign it. Doorline doesn't use one, so that is left to whoever runs it.
+
 ### Payments
 
 Paid tickets go through Stripe in test mode, with your own free Stripe account; nothing is charged. Put the account's test secret key in a `.env` file next to `compose.yaml` (Git ignores it), start the Stripe CLI once to get the webhook signing secret, and add that too:
@@ -146,6 +153,8 @@ CI also runs small ticket rushes with [k6](https://k6.io) (`load/rush.js`): 2,00
 Every pull request merged into `main` gets the next version tag and a GitHub release, with the Android app (APK) attached. A merge makes a patch release; the label `release:minor` makes a minor one, `release:major` a major one, and `skip-release` none.
 
 The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests build the APK only when they change the app's package files or `app.json`, or carry the `build-all` label, and keep it as a workflow artifact for three days; `main` builds it after every merge.
+
+CI also builds the iOS app for the simulator on a macOS runner, with the same rule for pull requests, opens it on an iPhone simulator and fails if it closes or shows a blank screen. It keeps the app and a screenshot as a workflow artifact for three days. There is no iOS release download, because an iPhone only installs apps signed with a paid Apple Developer account.
 
 The released app looks for the API and the website on the repository variables `APP_API_URL` and `APP_WEB_URL`, set once Doorline runs somewhere a phone can reach; until then it uses `localhost`.
 

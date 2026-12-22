@@ -809,6 +809,66 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /organisations/{organisationId}/events/{eventId}/order-checks:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: listOrderChecks
+      summary: Orders worth a look, because they may come from one buyer or be for resale (owners and managers)
+      description: >-
+        Found by fixed rules over the event's confirmed orders, most tickets first; at most 50
+        groups. A group is a hint for a person to check, not a finding: nothing is blocked,
+        cancelled or refunded because of it.
+      responses:
+        '200':
+          description: The groups of orders.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/OrderCheck' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - name: checkId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Events]
+      operationId: explainOrderCheck
+      summary: Explain a group of orders worth a look (owners and managers)
+      description: >-
+        An AI model says what stands out, how it could be harmless and what to check. It gets the
+        figures only: no names, addresses or order numbers. Nothing is saved.
+        `fields.explanation` is `refused` when the model declines.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language]
+              properties:
+                language: { $ref: '#/components/schemas/Locale' }
+      responses:
+        '200':
+          description: The explanation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderCheckExplanation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/NoAI' }
+
   /organisations/{organisationId}/events/{eventId}/ticket-key:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -2501,6 +2561,60 @@ components:
               name: { type: string }
               quantity: { type: integer }
               price_minor: { type: integer, format: int64 }
+
+    OrderCheck:
+      type: object
+      required: [id, signal, order_count, tickets, sent_on, addresses, first_at, last_at, over_limit, orders]
+      properties:
+        id: { type: string }
+        signal:
+          type: string
+          enum: [same_mailbox, same_name, all_sent_on]
+          description: >-
+            `same_mailbox`: addresses that deliver to one mailbox, such as with a plus and a label.
+            `same_name`: one name with at least three mailboxes. `all_sent_on`: a buyer sent all of
+            their tickets on to others, at least four.
+        order_count: { type: integer, format: int64 }
+        tickets: { type: integer, format: int64 }
+        sent_on: { type: integer, format: int64, description: Tickets the buyers sent on to someone else. }
+        addresses: { type: integer, format: int64, description: Different email addresses in the orders. }
+        first_at: { type: string, format: date-time }
+        last_at: { type: string, format: date-time }
+        over_limit:
+          type: array
+          description: The ticket types of which these orders together have more than one buyer may.
+          items: { $ref: '#/components/schemas/OverLimit' }
+        orders:
+          type: array
+          description: The first 20 of the orders, oldest first.
+          items: { $ref: '#/components/schemas/CheckedOrder' }
+
+    OverLimit:
+      type: object
+      required: [name, max_per_buyer, tickets]
+      properties:
+        name: { type: string }
+        max_per_buyer: { type: integer }
+        tickets: { type: integer, format: int64 }
+
+    CheckedOrder:
+      type: object
+      required: [id, name, email, tickets, sent_on, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        tickets: { type: integer, format: int64 }
+        sent_on: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+
+    OrderCheckExplanation:
+      type: object
+      required: [stands_out, harmless, check]
+      properties:
+        stands_out: { type: string, description: What is unusual about these orders. }
+        harmless: { type: string, description: How it could have come about without anything wrong. }
+        check: { type: string, description: What the organiser can look at or do. }
 
     RefundInput:
       type: object

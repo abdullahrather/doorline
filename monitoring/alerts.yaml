@@ -1,0 +1,127 @@
+# Alert rules, and where alerts go: by email, which Mailpit catches on this machine.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Doorline
+    receivers:
+      - uid: doorline-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL}
+
+policies:
+  - orgId: 1
+    receiver: Doorline
+    group_by: [alertname]
+    group_wait: 10s
+    group_interval: 5m
+    repeat_interval: 12h
+
+groups:
+  - orgId: 1
+    name: Doorline
+    folder: Doorline
+    interval: 30s
+    rules:
+      - uid: doorline-errors
+        title: The server logged errors
+        condition: over
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Failed requests, payments, emails or clean-ups. The dashboard lists them under Warnings and errors.
+        data:
+          - refId: value
+            datasourceUid: loki
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: value
+              instant: true
+              queryType: instant
+              expr: >-
+                sum(count_over_time({service_name="doorline-server"} | severity_text="ERROR" [5m]))
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              refId: over
+              type: threshold
+              expression: value
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+      - uid: doorline-silent
+        title: The server went silent
+        condition: over
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: It sent measurements in the last six hours and has stopped. It may be down.
+        data:
+          - refId: value
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                (max_over_time(count(go_goroutine_count{job="doorline-server"})[6h:1m]) unless count(go_goroutine_count{job="doorline-server"})) or vector(0)
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              refId: over
+              type: threshold
+              expression: value
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+      - uid: doorline-slow
+        title: Requests are slow
+        condition: over
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: One request in twenty takes longer than a second.
+        data:
+          - refId: value
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="doorline-server"}[5m]))) and sum(rate(http_server_request_duration_seconds_count{job="doorline-server"}[5m])) > 0.1
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              refId: over
+              type: threshold
+              expression: value
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+      - uid: doorline-pool
+        title: The database connections run out
+        condition: over
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: More than 90 % are in use, so requests wait for one.
+        data:
+          - refId: value
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: value
+              instant: true
+              expr: >-
+                sum(pgxpool_acquired_connections{job="doorline-server"}) / sum(pgxpool_max_connections{job="doorline-server"})
+          - refId: over
+            datasourceUid: __expr__
+            model:
+              refId: over
+              type: threshold
+              expression: value
+              conditions:
+                - evaluator: { type: gt, params: [0.9] }

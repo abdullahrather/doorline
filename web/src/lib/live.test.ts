@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 let token: string | undefined = "session-token";
 vi.mock("./session", () => ({ sessionToken: async () => token }));
 
-const { exportFile, liveReport } = await import("./live");
+const { exportFile, liveReport, salesAnswer } = await import("./live");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,6 +42,20 @@ describe("liveReport", () => {
   it("answers 502 when the API can't be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
     expect((await liveReport("o", "e", new AbortController().signal)).status).toBe(502);
+  });
+});
+
+describe("salesAnswer", () => {
+  it("posts the question with the session as its bearer and streams the answer", async () => {
+    const fetch = vi.fn(async () => new Response("event: done\ndata: {}\n\n"));
+    vi.stubGlobal("fetch", fetch);
+    const answer = await salesAnswer("o/x", '{"turns":[]}', new AbortController().signal);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:8200/organisations/o%2Fx/questions");
+    expect(init).toMatchObject({ method: "POST", body: '{"turns":[]}' });
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer session-token");
+    expect(answer.headers.get("Cache-Control")).toContain("no-transform");
+    expect(await answer.text()).toBe("event: done\ndata: {}\n\n");
   });
 });
 

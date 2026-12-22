@@ -9,20 +9,27 @@ const eventPath = (organisationId: string, eventId: string) =>
 
 /**
  * Asks the API for path with the session as its bearer and hands on its body with the headers
- * headersOf picks. A refusal comes back as its status alone.
+ * headersOf picks. A refusal comes back as its status alone. With a JSON body it posts that.
  */
 async function passThrough(
   path: string,
   signal: AbortSignal,
   accept: string,
   headersOf: (answer: Response) => HeadersInit,
+  body?: string,
 ): Promise<Response> {
   const token = await sessionToken();
   if (!token) return new Response(null, { status: 401 });
   const base = process.env.API_URL ?? "http://localhost:8200";
   let answer: Response;
   try {
-    answer = await fetch(base + path, { headers: { Authorization: `Bearer ${token}`, Accept: accept }, signal, cache: "no-store" });
+    answer = await fetch(base + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { Authorization: `Bearer ${token}`, Accept: accept, ...(body !== undefined && { "Content-Type": "application/json" }) },
+      body,
+      signal,
+      cache: "no-store",
+    });
   } catch {
     return new Response(null, { status: signal.aborted ? 499 : 502 });
   }
@@ -33,17 +40,24 @@ async function passThrough(
   return new Response(answer.body, { headers: headersOf(answer) });
 }
 
+const streamHeaders = () => ({
+  "Content-Type": "text/event-stream; charset=utf-8",
+  // no-transform keeps the server's compression from holding back each message.
+  "Cache-Control": "no-store, no-transform",
+  "X-Accel-Buffering": "no",
+});
+
+/** The answer to a question about the organisation's sales, as it is written; stops when the visitor leaves (signal). */
+export async function salesAnswer(organisationId: string, question: string, signal: AbortSignal): Promise<Response> {
+  return await passThrough(`/organisations/${encodeURIComponent(organisationId)}/questions`, signal, "text/event-stream", streamHeaders, question);
+}
+
 /**
  * The event's live report. The API's stream goes on until the visitor leaves (signal) or the API
  * ends it; a refusal ends the browser's EventSource rather than retrying.
  */
 export async function liveReport(organisationId: string, eventId: string, signal: AbortSignal): Promise<Response> {
-  return await passThrough(`${eventPath(organisationId, eventId)}/live`, signal, "text/event-stream", () => ({
-    "Content-Type": "text/event-stream; charset=utf-8",
-    // no-transform keeps the server's compression from holding back each message.
-    "Cache-Control": "no-store, no-transform",
-    "X-Accel-Buffering": "no",
-  }));
+  return await passThrough(`${eventPath(organisationId, eventId)}/live`, signal, "text/event-stream", streamHeaders);
 }
 
 /** The CSV files an event can be downloaded as. */

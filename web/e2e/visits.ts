@@ -72,6 +72,17 @@ export const visits: Visit[] = [
       await expect(page.getByText("Translated by AI. Check it, then save it.")).toBeVisible();
     },
   },
+  { name: "ask about sales", path: (s) => `/en/dashboard/${s.organisation}/ask`, signedIn: true },
+  {
+    name: "ask about sales, answered",
+    path: (s) => `/en/dashboard/${s.organisation}/ask`,
+    signedIn: true,
+    then: async (page) => {
+      await page.getByRole("button", { name: "How are ticket sales going?" }).click();
+      await expect(page.getByText("tickets are sold so far.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeVisible();
+    },
+  },
   { name: "attendees", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}/attendees`, signedIn: true },
   { name: "venues", path: (s) => `/en/dashboard/${s.organisation}/venues`, signedIn: true },
   { name: "seat map editor", path: (s) => `/en/dashboard/${s.organisation}/venues/${s.venue}`, signedIn: true },

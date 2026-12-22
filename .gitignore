@@ -2,3 +2,7 @@
 .env.local
 node_modules/
 .DS_Store
+
+# Database backups (docker compose --profile backups)
+/backups/*
+!/backups/.gitkeep

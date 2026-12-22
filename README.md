@@ -86,6 +86,23 @@ docker compose up -d
 
 The server encrypts the keys it already has when it next starts. Keep the secret safe, and apart from the database's backups: without it no ticket can be shown or checked, and the server won't start. It can't be changed later. Without a secret everything works, and the keys are stored unencrypted.
 
+### Backups
+
+```bash
+docker compose --profile backups up -d              # one now, then one every day, in backups/
+docker compose --profile backups run --rm backup once   # one more, now
+scripts/restore.sh backups/doorline-20260101T030000Z.dump
+```
+
+Backups are kept for 14 days (`BACKUP_KEEP_DAYS`), taken every 24 hours (`BACKUP_EVERY_HOURS`; both go in `.env`), and an old one is only deleted after a new one is complete. They belong to user 1000, or `BACKUP_USER` such as `1001:1001`, and nobody else can read them.
+
+Restoring puts the backup into a new database first and swaps it in only when all of it is there. The database from before stays under another name until you delete it.
+
+- `backups/` is on the same disk as the database: copy it somewhere else to survive a lost disk. A backup holds people's names and email addresses, so keep the copies private.
+- `TICKET_KEY_SECRET` isn't in a backup. Keep it safe, apart from the backups.
+- What happened after the backup isn't in it. Compare paid orders with Stripe's dashboard, and delete again the accounts deleted since: Doorline can't know about either.
+- Places in waiting rooms are in Redis and aren't backed up.
+
 ### The app on a phone or a simulator
 
 - **Expo Go, on Android or an iPhone:** install [Expo Go](https://expo.dev/go) from the Play Store or the App Store, put the phone on the same Wi-Fi as the computer, start the app with the computer's network address as above, and scan the QR code that `npx expo start` prints: with Expo Go on Android, with the Camera app on an iPhone. Everything the app uses is part of Expo Go, the door scanner's camera included.
@@ -152,6 +169,7 @@ cd server && go vet ./... && golangci-lint run ./... && \
   TEST_REDIS_URL=redis://localhost:6381/1 go test -race ./...
 cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
+scripts/test-backup.sh   # backs up and restores a throwaway copy, in containers of its own
 ```
 
 The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They also open every page at 390, 768, 1280 and 1920 px wide and fail if anything sticks out of the box it sits in. A motion check opens an event from its card: the card has to grow into the event's header, and with reduced motion nothing may move. It also sells a ticket type's last ticket while a buyer is choosing it: the row has to change to sold out in place, with the busy button showing its work. Deletes in the dashboard are held to confirm: a check holds them with the mouse and with Enter, checks that a short press only shows the hint, and that a click with neither still asks. The account menu has to shrink back into its avatar when it closes, and an edit panel has to grow open and shrink shut. "Write from notes" has to fill the event form, give the text it replaced back and save nothing by itself, and a saved translation has to show on the German page only. A question about sales has to be answered from the event's real figures as it is written, and stop when asked to. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:

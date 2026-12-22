@@ -1,0 +1,32 @@
+name: Backups
+
+# Backs a small database up, breaks it and restores it, when something that could change that does.
+on:
+  pull_request:
+    paths: &paths
+      - compose.yaml
+      - scripts/*backup.sh
+      - scripts/restore.sh
+      - load/seed.sql
+      - server/Dockerfile
+      - server/migrations/**
+      - .github/workflows/backups.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+concurrency:
+  group: backups-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: scripts/test-backup.sh

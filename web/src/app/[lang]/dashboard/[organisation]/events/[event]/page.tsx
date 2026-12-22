@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import {
+  aiAvailable,
   canManage,
   checkInCounts as getCheckInCounts,
   entrances as getEntrances,
@@ -34,7 +35,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes, entrances, counts, report, messages] = await Promise.all([
+  const [organisation, event, venues, orders, codes, entrances, counts, report, messages, ai] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
@@ -44,6 +45,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
     getCheckInCounts(lang, organisationId, eventId),
     getEventReport(lang, organisationId, eventId),
     getEventMessages(lang, organisationId, eventId),
+    aiAvailable(),
   ]);
   const manage = canManage(organisation.role);
   const venue = venues.find((v) => v.id === event.venue_id);
@@ -175,6 +177,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
                   venues={venues.map((v) => ({ value: v.id, label: `${v.name}, ${v.city}` }))}
                   timeZones={timeZoneOptions(event.time_zone)}
                   currencies={currencyOptions(lang, event.currency)}
+                  ai={ai}
                 />
               </div>
             </Section>

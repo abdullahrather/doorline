@@ -11,5 +11,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: process.env.WEB_URL ?? "http://localhost:3000", trace: "retain-on-failure" },
+  // Stands in for the AI model; the API reaches it when started with AI_BASE_URL=http://localhost:8300/v1.
+  webServer: { command: "node e2e/model.mjs", port: 8300, reuseExistingServer: !process.env.CI },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

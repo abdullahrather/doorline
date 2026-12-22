@@ -49,6 +49,17 @@ func TestDraftEvent(t *testing.T) {
 	}
 }
 
+func TestFeaturesSayWhetherAIIsSetUp(t *testing.T) {
+	a := newTestAPI(t)
+	if features := a.expect("GET", "/features", "", nil, 200); features["ai"] != false {
+		t.Fatalf("without a model: %v", features)
+	}
+	a.server.AI = &fakeModel{}
+	if features := a.expect("GET", "/features", "", nil, 200); features["ai"] != true {
+		t.Fatalf("with a model: %v", features)
+	}
+}
+
 func TestDraftEventIsForOwnersAndManagers(t *testing.T) {
 	a := newTestAPI(t)
 	a.server.AI = &fakeModel{answer: goodDraft}

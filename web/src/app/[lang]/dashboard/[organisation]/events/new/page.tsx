@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDictionary } from "@/i18n/dictionaries";
-import { canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
+import { aiAvailable, canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
 import { localeOf } from "../../../../locale";
 import { EventForm } from "../../../forms";
 import { linkClass } from "../../../../styles";
@@ -11,7 +11,7 @@ export default async function NewEventPage({ params }: PageProps<"/[lang]/dashbo
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: id } = await params;
-  const [organisation, venues] = await Promise.all([getOrganisation(lang, id), getVenues(lang, id)]);
+  const [organisation, venues, ai] = await Promise.all([getOrganisation(lang, id), getVenues(lang, id), aiAvailable()]);
   if (!canManage(organisation.role)) notFound();
   return (
     <div className="flex max-w-xl flex-col gap-6">
@@ -32,6 +32,7 @@ export default async function NewEventPage({ params }: PageProps<"/[lang]/dashbo
             venues={venues.map((venue) => ({ value: venue.id, label: `${venue.name}, ${venue.city}` }))}
             timeZones={timeZoneOptions()}
             currencies={currencyOptions(lang)}
+            ai={ai}
           />
         </div>
       )}

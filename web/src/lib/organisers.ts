@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
-import type { Locale } from "@/i18n/locales";
+import { hasLocale, type Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
 import type { components } from "./api/schema";
-import { localeOf, reach, text, type FormState } from "./form-data";
+import { localeOf, reach, text, type DraftState, type FormState } from "./form-data";
 import { toMinor } from "./money";
 import { toPpm } from "./tax";
 import { sessionToken } from "./session";
@@ -273,6 +273,25 @@ export async function deleteSection(_: FormState, form: FormData): Promise<FormS
   if (answer.response.status !== 204) return failed(t, lang, answer);
   changed();
   return { done: true };
+}
+
+/** Writes an event's name and description from the organiser's notes. Saves nothing. */
+export async function draftEvent(previous: DraftState, form: FormData): Promise<DraftState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["notes", "language"]);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/event-drafts", {
+      headers,
+      params: { path: orgPath(form) },
+      body: { notes: entered.notes, language: hasLocale(entered.language) ? entered.language : lang },
+    }),
+  );
+  // A failed try leaves the text from the one before.
+  if (!answer) return { error: t.errors.generic, values: entered, draft: previous.draft };
+  if (!answer.data) return { ...failed(t, lang, answer, entered), draft: previous.draft };
+  return { values: entered, draft: answer.data };
 }
 
 const eventFields = ["name", "description", "venue_id", "starts_at", "ends_at", "time_zone", "currency", "tax_rate", "admit_per_minute"];

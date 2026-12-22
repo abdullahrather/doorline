@@ -49,6 +49,18 @@ export const visits: Visit[] = [
   { name: "organisation events", path: (s) => `/en/dashboard/${s.organisation}`, signedIn: true },
   { name: "organisation events in German", path: (s) => `/de/dashboard/${s.organisation}`, signedIn: true },
   { name: "new event", path: (s) => `/en/dashboard/${s.organisation}/events/new`, signedIn: true },
+  {
+    name: "new event, text written from notes",
+    path: (s) => `/en/dashboard/${s.organisation}/events/new`,
+    signedIn: true,
+    then: async (page) => {
+      await page.getByText("Write from notes").click();
+      await page.getByLabel("Your notes").fill("open air, 3 bands");
+      await page.getByRole("button", { name: "Write the text" }).click();
+      await page.getByRole("button", { name: "Use this text" }).click();
+      await expect(page.getByRole("button", { name: "Put my text back" })).toBeVisible();
+    },
+  },
   { name: "dashboard event", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}`, signedIn: true },
   { name: "attendees", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}/attendees`, signedIn: true },
   { name: "venues", path: (s) => `/en/dashboard/${s.organisation}/venues`, signedIn: true },

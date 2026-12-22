@@ -101,7 +101,7 @@ Stripe's test cards, such as `4242 4242 4242 4242` with any future date and any 
 
 ### AI features
 
-The API can write an event's name and description from an organiser's rough notes, in English or German. It uses only what is in the notes, lists what they leave open, and saves nothing: a person checks the text first. The feature is off until a model is set, with one of these in the `.env` file:
+An event's name and description can be written from the organiser's rough notes, in English or German, with "Write from notes" above the event form. The AI uses only what is in the notes, lists what they leave open, and saves nothing: a person checks the text first. The feature is off, and hidden on the website, until a model is set, with one of these in the `.env` file:
 
 - **Claude:** `ANTHROPIC_API_KEY`, billed to your own account. `AI_MODEL` picks another model than Claude Opus 5.5.
 - **Any server with an OpenAI-compatible API,** such as [Ollama](https://ollama.com) on your own machine: `AI_BASE_URL` (such as `http://localhost:11434/v1`; from Docker, an address the container can reach) and `AI_MODEL`, plus `AI_API_KEY` if the server needs one. `AI_REASONING_EFFORT=none` makes small local reasoning models answer in seconds. They write less well than Claude.
@@ -137,13 +137,13 @@ cd web && npm run lint && npm run typecheck && npm test && npm run build
 cd app && npm run lint && npm run typecheck && npm test
 ```
 
-The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They also open every page at 390, 768, 1280 and 1920 px wide and fail if anything sticks out of the box it sits in. A motion check opens an event from its card: the card has to grow into the event's header, and with reduced motion nothing may move. It also sells a ticket type's last ticket while a buyer is choosing it: the row has to change to sold out in place, with the busy button showing its work. Deletes in the dashboard are held to confirm: a check holds them with the mouse and with Enter, checks that a short press only shows the hint, and that a click with neither still asks. The account menu has to shrink back into its avatar when it closes, and an edit panel has to grow open and shrink shut. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:
+The website's browser checks ([`web/e2e`](web/e2e)) run every page type, in light and dark mode, through [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A and AA, and walk the keyboard paths: skip link, visible focus at every stop, and choosing seats without a mouse. They also open every page at 390, 768, 1280 and 1920 px wide and fail if anything sticks out of the box it sits in. A motion check opens an event from its card: the card has to grow into the event's header, and with reduced motion nothing may move. It also sells a ticket type's last ticket while a buyer is choosing it: the row has to change to sold out in place, with the busy button showing its work. Deletes in the dashboard are held to confirm: a check holds them with the mouse and with Enter, checks that a short press only shows the hint, and that a click with neither still asks. The account menu has to shrink back into its avatar when it closes, and an edit panel has to grow open and shrink shut. "Write from notes" has to fill the event form, give the text it replaced back and save nothing by itself. They make their own fictional organiser, event and orders through the API, confirming the email through Mailpit. With the Docker Compose stack and the website running:
 
 ```bash
 cd web && npx playwright install chromium && npm run test:e2e
 ```
 
-`WEB_URL`, `API_URL` and `MAILPIT_URL` point them elsewhere; CI runs them against a production build.
+`WEB_URL`, `API_URL` and `MAILPIT_URL` point them elsewhere; CI runs them against a production build. For "Write from notes" they start a stand-in for the AI model on port 8300, so the API has to run with `AI_BASE_URL=http://localhost:8300/v1 AI_MODEL=stand-in`.
 
 After them, [Lighthouse CI](https://github.com/GoogleChrome/lighthouse-ci) holds the home page, an event page, an order and the event dashboard to performance budgets on a phone with slow 4G and a four times slower CPU: Largest Contentful Paint at most 2.5 s, layout shift at most 0.1, blocking time at most 200 ms, and at most 200 KB of JavaScript. It uses the data the browser checks made, so run it right after them, against a production build:
 

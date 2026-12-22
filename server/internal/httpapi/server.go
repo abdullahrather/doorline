@@ -149,6 +149,11 @@ func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHe
 	return GetHealth200JSONResponse(health), nil
 }
 
+// GetFeatures tells clients which optional features to offer.
+func (s *Server) GetFeatures(context.Context, GetFeaturesRequestObject) (GetFeaturesResponseObject, error) {
+	return GetFeatures200JSONResponse{Ai: s.AI != nil}, nil
+}
+
 type contextKey int
 
 const (

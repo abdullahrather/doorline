@@ -29,6 +29,7 @@ const {
   deleteTicketType,
   endPromoCode,
   deleteVenue,
+  draftEvent,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -118,6 +119,35 @@ describe("without a session", () => {
     await expect(deleteVenue({}, form({ lang: "de", organisation: org, venue: venueId }))).rejects.toEqual(
       new Redirect("/de/sign-in?next=%2Fde%2Fdashboard"),
     );
+  });
+});
+
+describe("draftEvent", () => {
+  const notes = { lang: "de", organisation: org, notes: "3 bands, doors 18", language: "en" };
+  const draft = { name: "Harbour Lights", description: "Three bands.", missing: ["How old do visitors have to be?"] };
+
+  it("asks for a text in the language chosen, not the website's, and keeps the notes", async () => {
+    apiAnswers(200, draft);
+    expect(await draftEvent({}, form(notes))).toEqual({ draft, values: { notes: "3 bands, doors 18", language: "en" } });
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: `/organisations/${org}/event-drafts`,
+      authorization: "Bearer session-token",
+      body: { notes: "3 bands, doors 18", language: "en" },
+    });
+    expect(revalidated).toEqual([]);
+  });
+
+  it("says why there is no text, and leaves the one from before", async () => {
+    apiAnswers(422, { code: "invalid", message: "…", fields: { notes: "refused" } });
+    const refused = await draftEvent({ draft }, form(notes));
+    expect(refused).toMatchObject({ draft, values: { notes: "3 bands, doors 18" } });
+    expect(refused.fields?.notes).toMatch(/abgelehnt/);
+
+    apiAnswers(503, { code: "ai_unavailable", message: "…" });
+    const unavailable = await draftEvent({ draft }, form(notes));
+    expect(unavailable.draft).toEqual(draft);
+    expect(unavailable.error).toMatch(/keine brauchbare Antwort/);
   });
 });
 

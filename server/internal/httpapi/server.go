@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/abdullahrather/doorline/server/internal/ai"
 	"github.com/abdullahrather/doorline/server/internal/db"
 	"github.com/abdullahrather/doorline/server/internal/live"
 	"github.com/abdullahrather/doorline/server/internal/mail"
@@ -57,6 +58,10 @@ type Server struct {
 	TrustedProxies []netip.Prefix
 	// Payments takes payments; nil when no Stripe key is set, and then paid orders can't be paid.
 	Payments Payments
+	// AI writes and explains; nil when no model is set up, and then those features are off.
+	AI ai.Asker
+	// AILimit caps the questions to the model per organisation, because each one costs.
+	AILimit ratelimit.Limiter
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger

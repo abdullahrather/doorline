@@ -29,6 +29,15 @@ type Config struct {
 	// orders can't be paid. StripeWebhookSecret checks Stripe's calls to /stripe/webhook.
 	StripeSecretKey     string
 	StripeWebhookSecret string
+	// AnthropicKey turns the AI features on with Claude; AIBaseURL with a server that has an
+	// OpenAI-compatible API instead, such as Ollama's http://localhost:11434/v1. With neither they
+	// are off. AIModel is the model to ask: needed with AIBaseURL, Claude Opus by default.
+	AnthropicKey string
+	AIBaseURL    string
+	AIModel      string
+	// AIKey and AIReasoningEffort, both optional, go to the AIBaseURL server.
+	AIKey             string
+	AIReasoningEffort string
 	// QueueProofBits, from QUEUE_PROOF_BITS, is how hard the puzzle to join a waiting room is:
 	// 16 by default (about 65,000 hashes, a second or two on a phone); lower for load tests.
 	QueueProofBits int
@@ -46,6 +55,12 @@ func FromEnv() (Config, error) {
 
 		StripeSecretKey:     os.Getenv("STRIPE_SECRET_KEY"),
 		StripeWebhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"),
+
+		AnthropicKey:      os.Getenv("ANTHROPIC_API_KEY"),
+		AIBaseURL:         os.Getenv("AI_BASE_URL"),
+		AIModel:           os.Getenv("AI_MODEL"),
+		AIKey:             os.Getenv("AI_API_KEY"),
+		AIReasoningEffort: os.Getenv("AI_REASONING_EFFORT"),
 	}
 	defaults := map[*string]string{
 		&c.Addr:     ":8200",
@@ -83,6 +98,12 @@ func FromEnv() (Config, error) {
 	}
 	if c.StripeSecretKey != "" && c.StripeWebhookSecret == "" {
 		return c, fmt.Errorf("STRIPE_WEBHOOK_SECRET is not set: without it, paid orders would never be confirmed")
+	}
+	if c.AnthropicKey != "" && c.AIBaseURL != "" {
+		return c, fmt.Errorf("ANTHROPIC_API_KEY and AI_BASE_URL are both set: choose one")
+	}
+	if c.AIBaseURL != "" && c.AIModel == "" {
+		return c, fmt.Errorf("AI_MODEL is not set: AI_BASE_URL needs the name of a model")
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is not set")

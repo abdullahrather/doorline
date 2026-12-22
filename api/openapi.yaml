@@ -572,6 +572,34 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
 
+  /organisations/{organisationId}/event-drafts:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [Events]
+      operationId: draftEvent
+      summary: Write an event's name and description from rough notes (owners and managers)
+      description: >-
+        An AI model writes the text from the notes alone and lists what they leave open. Nothing is
+        saved: the organiser checks the text and creates the event with it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventDraftInput' }
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDraft' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/NoAI' }
+
   /organisations/{organisationId}/events/{eventId}:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1476,6 +1504,13 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    NoAI:
+      description: >-
+        This server has no AI model set up (`code`: `ai_off`), or the model gave no usable answer and
+        trying again may help (`ai_unavailable`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     NoWaitingRoom:
       description: 'The event has no waiting room (`code`: `no_waiting_room`).'
       content:
@@ -1656,6 +1691,21 @@ components:
           description: >-
             Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to
             100,000, are let in to order. No waiting room when empty.
+
+    EventDraftInput:
+      type: object
+      required: [notes, language]
+      properties:
+        notes: { type: string, description: 'What the event is, in any form and language, 1 to 5,000 characters. `fields.notes` is `refused` when the model declines to write from them.' }
+        language: { $ref: '#/components/schemas/Locale' }
+
+    EventDraft:
+      type: object
+      required: [name, description, missing]
+      properties:
+        name: { type: string, description: 1 to 150 characters. }
+        description: { type: string, description: 'Plain text, 1 to 10,000 characters.' }
+        missing: { type: array, items: { type: string }, description: 'Questions the notes leave open, for the organiser to answer.' }
 
     EventStatus:
       type: string

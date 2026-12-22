@@ -99,6 +99,13 @@ echo 'STRIPE_PUBLISHABLE_KEY=pk_test_…' >> web/.env.local
 
 Stripe's test cards, such as `4242 4242 4242 4242` with any future date and any CVC, pay without charging anything.
 
+### AI features
+
+The API can write an event's name and description from an organiser's rough notes, in English or German. It uses only what is in the notes, lists what they leave open, and saves nothing: a person checks the text first. The feature is off until a model is set, with one of these in the `.env` file:
+
+- **Claude:** `ANTHROPIC_API_KEY`, billed to your own account. `AI_MODEL` picks another model than Claude Opus 5.5.
+- **Any server with an OpenAI-compatible API,** such as [Ollama](https://ollama.com) on your own machine: `AI_BASE_URL` (such as `http://localhost:11434/v1`; from Docker, an address the container can reach) and `AI_MODEL`, plus `AI_API_KEY` if the server needs one. `AI_REASONING_EFFORT=none` makes small local reasoning models answer in seconds. They write less well than Claude.
+
 To run the API server from source instead of Docker:
 
 ```bash

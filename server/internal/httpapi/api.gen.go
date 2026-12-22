@@ -463,6 +463,26 @@ type EventDetail struct {
 	VenueId     openapi_types.UUID `json:"venue_id"`
 }
 
+// EventDraft defines model for EventDraft.
+type EventDraft struct {
+	// Description Plain text, 1 to 10,000 characters.
+	Description string `json:"description"`
+
+	// Missing Questions the notes leave open, for the organiser to answer.
+	Missing []string `json:"missing"`
+
+	// Name 1 to 150 characters.
+	Name string `json:"name"`
+}
+
+// EventDraftInput defines model for EventDraftInput.
+type EventDraftInput struct {
+	Language Locale `json:"language"`
+
+	// Notes What the event is, in any form and language, 1 to 5,000 characters. `fields.notes` is `refused` when the model declines to write from them.
+	Notes string `json:"notes"`
+}
+
 // EventInput defines model for EventInput.
 type EventInput struct {
 	// AdmitPerMinute Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to 100,000, are let in to order. No waiting room when empty.
@@ -1283,6 +1303,9 @@ type Invalid = Error
 // LastOwner defines model for LastOwner.
 type LastOwner = Error
 
+// NoAI defines model for NoAI.
+type NoAI = Error
+
 // NoWaitingRoom defines model for NoWaitingRoom.
 type NoWaitingRoom = Error
 
@@ -1330,6 +1353,9 @@ type CreateOrganisationJSONRequestBody = OrganisationInput
 
 // RenameOrganisationJSONRequestBody defines body for RenameOrganisation for application/json ContentType.
 type RenameOrganisationJSONRequestBody = OrganisationInput
+
+// DraftEventJSONRequestBody defines body for DraftEvent for application/json ContentType.
+type DraftEventJSONRequestBody = EventDraftInput
 
 // CreateEventJSONRequestBody defines body for CreateEvent for application/json ContentType.
 type CreateEventJSONRequestBody = EventInput
@@ -1438,6 +1464,9 @@ type ServerInterface interface {
 	// RenameOrganisation Rename an organisation (owners)
 	// (PUT /organisations/{organisationId})
 	RenameOrganisation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId)
+	// DraftEvent Write an event's name and description from rough notes (owners and managers)
+	// (POST /organisations/{organisationId}/event-drafts)
+	DraftEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId)
 	// ListEvents The organisation's events, drafts included
 	// (GET /organisations/{organisationId}/events)
 	ListEvents(w http.ResponseWriter, r *http.Request, organisationId OrganisationId)
@@ -1824,6 +1853,32 @@ func (siw *ServerInterfaceWrapper) RenameOrganisation(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RenameOrganisation(w, r, organisationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DraftEvent operation middleware
+func (siw *ServerInterfaceWrapper) DraftEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DraftEvent(w, r, organisationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3677,6 +3732,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/venues/{venueId}/sections/{sectionId}", wrapper.UpdateSection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events", wrapper.ListEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events", wrapper.CreateEvent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/event-drafts", wrapper.DraftEvent)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}", wrapper.DeleteEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}", wrapper.GetEvent)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}", wrapper.UpdateEvent)
@@ -3724,6 +3780,8 @@ type ForbiddenJSONResponse Error
 type InvalidJSONResponse Error
 
 type LastOwnerJSONResponse Error
+
+type NoAIJSONResponse Error
 
 type NoWaitingRoomJSONResponse Error
 
@@ -4411,6 +4469,113 @@ func (response RenameOrganisation422JSONResponse) VisitRenameOrganisationRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	Body           *DraftEventJSONRequestBody
+}
+
+type DraftEventResponseObject interface {
+	VisitDraftEventResponse(w http.ResponseWriter) error
+}
+
+type DraftEvent200JSONResponse EventDraft
+
+func (response DraftEvent200JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DraftEvent401JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DraftEvent403JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DraftEvent404JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent422JSONResponse struct{ InvalidJSONResponse }
+
+func (response DraftEvent422JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent429JSONResponse struct{ TooManyJSONResponse }
+
+func (response DraftEvent429JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEvent503JSONResponse struct{ NoAIJSONResponse }
+
+func (response DraftEvent503JSONResponse) VisitDraftEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoAIJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7754,6 +7919,9 @@ type StrictServerInterface interface {
 	// RenameOrganisation Rename an organisation (owners)
 	// (PUT /organisations/{organisationId})
 	RenameOrganisation(ctx context.Context, request RenameOrganisationRequestObject) (RenameOrganisationResponseObject, error)
+	// DraftEvent Write an event's name and description from rough notes (owners and managers)
+	// (POST /organisations/{organisationId}/event-drafts)
+	DraftEvent(ctx context.Context, request DraftEventRequestObject) (DraftEventResponseObject, error)
 	// ListEvents The organisation's events, drafts included
 	// (GET /organisations/{organisationId}/events)
 	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
@@ -8368,6 +8536,39 @@ func (sh *strictHandler) RenameOrganisation(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RenameOrganisationResponseObject); ok {
 		if err := validResponse.VisitRenameOrganisationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DraftEvent operation middleware
+func (sh *strictHandler) DraftEvent(w http.ResponseWriter, r *http.Request, organisationId OrganisationId) {
+	var request DraftEventRequestObject
+
+	request.OrganisationId = organisationId
+
+	var body DraftEventJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DraftEvent(ctx, request.(DraftEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DraftEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DraftEventResponseObject); ok {
+		if err := validResponse.VisitDraftEventResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

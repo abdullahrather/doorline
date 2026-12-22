@@ -124,6 +124,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
 		OrderLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		QueueLimit: ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
+		AILimit:    ratelimit.Limiter{Redis: rdb, Limit: 3, Window: time.Hour},
 		Live:       live.Hub{Redis: rdb},
 		Queue:      queue.Room{Redis: rdb, ProofBits: 6, PassFor: 15 * time.Minute},
 		WebURL:     "http://web.test",

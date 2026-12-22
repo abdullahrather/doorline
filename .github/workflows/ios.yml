@@ -42,11 +42,13 @@ jobs:
 
       - if: (!inputs.skip)
         name: Build for the simulator
-        # Release puts the JavaScript bundle inside the app, so it opens without a dev server.
+        # Release puts the JavaScript bundle inside the app, so it opens without a dev server. Xcode
+        # signs a simulator build for this Mac only, which gives the app the Keychain it keeps the
+        # session in; an unsigned one gets none.
         run: |
           xcodebuild -workspace ios/Doorline.xcworkspace -scheme Doorline -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+            -derivedDataPath build -quiet
 
       - if: (!inputs.skip)
         name: Open it on a simulator

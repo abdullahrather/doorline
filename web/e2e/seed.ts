@@ -35,7 +35,7 @@ export async function call<T = Record<string, unknown>>(method: string, path: st
 }
 
 /** The token in the newest email to address whose link goes to path, waiting for it to arrive. */
-async function tokenFromMail(address: string, path: string): Promise<string> {
+export async function tokenFromMail(address: string, path: string): Promise<string> {
   for (let i = 0; i < 50; i++) {
     const search = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`)).json();
     for (const m of search.messages ?? []) {

@@ -1,6 +1,7 @@
 import * as Brightness from 'expo-brightness';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { StyleSheet } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 
 import { files } from '../test/fake-file-system';
 
@@ -12,6 +13,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: 'en' }] }));
 jest.mock('expo-device', () => ({ deviceName: 'Mira’s Pixel', modelName: 'Pixel 9' }));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-file-system', () => jest.requireActual('../test/fake-file-system'));
 // The testing library's own mock of Reanimated comes out empty here, and is already loaded.
 Object.assign(jest.requireMock('react-native-reanimated'), jest.requireActual('../test/fake-reanimated'));
@@ -88,6 +90,13 @@ test('lists the tickets, keeps them on the phone, and shows one at full brightne
   // Leaving the ticket gives the screen its brightness back (Jest runs as iOS: the level from before).
   await fireEvent.press(screen.getByRole('button', { name: /Back/ }));
   await waitFor(() => expect(Brightness.setBrightnessAsync).toHaveBeenLastCalledWith(0.4));
+});
+
+test('opens the account page on the website, where data and deletion are', async () => {
+  api({ '/me': [200, mira], '/me/tickets': [200, [ticket]] });
+  await renderRouter('./src/app');
+  await fireEvent.press(await screen.findByRole('link', { name: 'Your data and account' }));
+  expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('http://localhost:3000/en/account');
 });
 
 test('without a connection, the saved tickets open and say how old they are', async () => {

@@ -73,7 +73,7 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
             <li key={attendee.ticket_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 ${attendee.status === "cancelled" ? "opacity-60" : ""}`}>
               <Avatar name={attendee.name} />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium">{attendee.name}</span>
+                <span className="font-medium">{attendee.name || t.account.erased}</span>
                 <span className="truncate text-sm text-muted">{attendee.email}</span>
               </div>
               <Badge>{attendee.ticket_type}</Badge>

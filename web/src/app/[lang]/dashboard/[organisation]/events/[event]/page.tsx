@@ -302,7 +302,7 @@ function Orders({
                 <div className="flex flex-wrap items-start gap-4">
                   <Avatar name={order.name} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-medium">{order.name}</span>
+                    <span className="font-medium">{order.name || t.account.erased}</span>
                     <span className="truncate text-sm text-muted">{order.email}</span>
                     <span className="text-sm text-muted">
                       {order.items.map((item) => `${item.quantity} × ${item.name}`).join(" · ")} ·{" "}

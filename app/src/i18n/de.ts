@@ -18,7 +18,7 @@ const de: Dictionary = {
     forgot: 'Passwort vergessen?',
     signUp: 'Konto anlegen',
   },
-  account: { signedInAs: 'Angemeldet als', signOut: 'Abmelden' },
+  account: { signedInAs: 'Angemeldet als', signOut: 'Abmelden', manage: 'Ihre Daten und Ihr Konto' },
   tickets: {
     title: 'Meine Tickets',
     loading: 'Ihre Tickets werden geladen …',

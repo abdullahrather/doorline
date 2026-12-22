@@ -84,8 +84,8 @@ SELECT EXISTS (SELECT 1 FROM events WHERE organisation_id = $1 AND venue_id = $2
 DELETE FROM venues WHERE organisation_id = $1 AND id = $2;
 
 -- name: CreateEvent :one
-INSERT INTO events (organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, admit_per_minute)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO events (organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, admit_per_minute, id, ticket_key_seed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: ListEvents :many

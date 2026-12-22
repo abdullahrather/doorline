@@ -2,11 +2,14 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/netip"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/abdullahrather/doorline/server/internal/tickets"
 )
 
 // Config holds what the server needs to start.
@@ -38,6 +41,9 @@ type Config struct {
 	// AIKey and AIReasoningEffort, both optional, go to the AIBaseURL server.
 	AIKey             string
 	AIReasoningEffort string
+	// TicketKeySecret, from TICKET_KEY_SECRET in base64, seals the keys that sign tickets in the
+	// database; without it they are stored unencrypted.
+	TicketKeySecret []byte
 	// QueueProofBits, from QUEUE_PROOF_BITS, is how hard the puzzle to join a waiting room is:
 	// 16 by default (about 65,000 hashes, a second or two on a phone); lower for load tests.
 	QueueProofBits int
@@ -87,6 +93,13 @@ func FromEnv() (Config, error) {
 			prefix = netip.PrefixFrom(addr, addr.BitLen())
 		}
 		c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+	}
+	if v := os.Getenv("TICKET_KEY_SECRET"); v != "" {
+		secret, err := base64.StdEncoding.DecodeString(v)
+		if err != nil || len(secret) != tickets.SecretSize {
+			return c, fmt.Errorf("TICKET_KEY_SECRET is not %d bytes in base64: make one with openssl rand -base64 %d", tickets.SecretSize, tickets.SecretSize)
+		}
+		c.TicketKeySecret = secret
 	}
 	c.QueueProofBits = 16
 	if v := os.Getenv("QUEUE_PROOF_BITS"); v != "" {

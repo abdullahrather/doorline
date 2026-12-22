@@ -21,6 +21,22 @@ func (q *Queries) CancelOrderTickets(ctx context.Context, orderID uuid.UUID) err
 	return err
 }
 
+const getSealedTicketKey = `-- name: GetSealedTicketKey :one
+SELECT id, ticket_key_seed FROM events WHERE length(ticket_key_seed) > 32 LIMIT 1
+`
+
+type GetSealedTicketKeyRow struct {
+	ID            uuid.UUID
+	TicketKeySeed []byte
+}
+
+func (q *Queries) GetSealedTicketKey(ctx context.Context) (GetSealedTicketKeyRow, error) {
+	row := q.db.QueryRow(ctx, getSealedTicketKey)
+	var i GetSealedTicketKeyRow
+	err := row.Scan(&i.ID, &i.TicketKeySeed)
+	return i, err
+}
+
 const getTicketDetails = `-- name: GetTicketDetails :one
 SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
     events.starts_at AS event_starts_at, events.ends_at AS event_ends_at, events.time_zone AS event_time_zone,
@@ -257,6 +273,35 @@ func (q *Queries) ListOrderTickets(ctx context.Context, orderID uuid.UUID) ([]Li
 	return items, nil
 }
 
+const listUnsealedTicketKeys = `-- name: ListUnsealedTicketKeys :many
+SELECT id, ticket_key_seed FROM events WHERE length(ticket_key_seed) = 32
+`
+
+type ListUnsealedTicketKeysRow struct {
+	ID            uuid.UUID
+	TicketKeySeed []byte
+}
+
+func (q *Queries) ListUnsealedTicketKeys(ctx context.Context) ([]ListUnsealedTicketKeysRow, error) {
+	rows, err := q.db.Query(ctx, listUnsealedTicketKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnsealedTicketKeysRow
+	for rows.Next() {
+		var i ListUnsealedTicketKeysRow
+		if err := rows.Scan(&i.ID, &i.TicketKeySeed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockHeldTicket = `-- name: LockHeldTicket :one
 SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
 `
@@ -308,6 +353,21 @@ func (q *Queries) LockOrderTicket(ctx context.Context, arg LockOrderTicketParams
 		&i.SeatID,
 	)
 	return i, err
+}
+
+const sealTicketKey = `-- name: SealTicketKey :exec
+UPDATE events SET ticket_key_seed = $2 WHERE id = $1 AND ticket_key_seed = $3
+`
+
+type SealTicketKeyParams struct {
+	ID     uuid.UUID
+	Sealed []byte
+	Seed   []byte
+}
+
+func (q *Queries) SealTicketKey(ctx context.Context, arg SealTicketKeyParams) error {
+	_, err := q.db.Exec(ctx, sealTicketKey, arg.ID, arg.Sealed, arg.Seed)
+	return err
 }
 
 const ticketIDByHolderToken = `-- name: TicketIDByHolderToken :one

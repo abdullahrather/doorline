@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 
 	"github.com/abdullahrather/doorline/server/internal/db"
 	"github.com/abdullahrather/doorline/server/internal/ticketpdf"
@@ -25,8 +26,51 @@ func (s *Server) GetTicketKey(ctx context.Context, request GetTicketKeyRequestOb
 	if err != nil {
 		return nil, err
 	}
-	key := base64.RawURLEncoding.EncodeToString(tickets.PublicKey(event.TicketKeySeed))
-	return GetTicketKey200JSONResponse{Algorithm: Ed25519, PublicKey: key}, nil
+	key, err := s.ticketKey(event)
+	if err != nil {
+		return nil, err
+	}
+	return GetTicketKey200JSONResponse(key), nil
+}
+
+// ticketKey is the public half of an event's key, for scanners.
+func (s *Server) ticketKey(event db.Event) (TicketKey, error) {
+	seed, err := s.TicketKeys.Open(event.ID, event.TicketKeySeed)
+	if err != nil {
+		return TicketKey{}, err
+	}
+	return TicketKey{Algorithm: Ed25519, PublicKey: base64.RawURLEncoding.EncodeToString(tickets.PublicKey(seed))}, nil
+}
+
+// SealTicketKeys seals the events' keys that aren't sealed yet, once there is a secret, and checks
+// that the ones already sealed open. Run it at start-up.
+func (s *Server) SealTicketKeys(ctx context.Context) error {
+	q := s.queries()
+	sealed, err := q.GetSealedTicketKey(ctx)
+	if err != nil && !isNoRows(err) {
+		return err
+	}
+	if err == nil {
+		if _, err := s.TicketKeys.Open(sealed.ID, sealed.TicketKeySeed); err != nil {
+			return fmt.Errorf("TICKET_KEY_SECRET: %w", err)
+		}
+	}
+	if !s.TicketKeys.Sealing() {
+		return nil
+	}
+	rows, err := q.ListUnsealedTicketKeys(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := q.SealTicketKey(ctx, db.SealTicketKeyParams{ID: r.ID, Seed: r.TicketKeySeed, Sealed: s.TicketKeys.Seal(r.ID, r.TicketKeySeed)}); err != nil {
+			return err
+		}
+	}
+	if len(rows) > 0 {
+		s.Log.Info("sealed the events' ticket keys", "events", len(rows))
+	}
+	return nil
 }
 
 // sentTicket is one of an order's tickets that went to someone else.
@@ -37,8 +81,13 @@ type sentTicket = struct {
 }
 
 // orderTickets lists an order's valid tickets: those still with the buyer, each with its code signed
-// with the event's key, and those sent to someone else, without.
-func (s *Server) orderTickets(ctx context.Context, o db.Order, seed []byte) ([]Ticket, []sentTicket, error) {
+// with the event's key, and those sent to someone else, without. storedSeed is the event's
+// ticket_key_seed.
+func (s *Server) orderTickets(ctx context.Context, o db.Order, storedSeed []byte) ([]Ticket, []sentTicket, error) {
+	seed, err := s.TicketKeys.Open(o.EventID, storedSeed)
+	if err != nil {
+		return nil, nil, err
+	}
 	rows, err := s.queries().ListOrderTickets(ctx, o.ID)
 	if err != nil {
 		return nil, nil, err
@@ -90,9 +139,13 @@ func (s *Server) ListMyTickets(ctx context.Context, _ ListMyTicketsRequestObject
 	out := make([]MyTicket, 0, len(rows))
 	for _, r := range rows {
 		t := r.Ticket
+		seed, err := s.TicketKeys.Open(t.EventID, r.EventTicketKeySeed)
+		if err != nil {
+			return nil, err
+		}
 		apiSeat, seat := ticketSeat(r.SectionName, r.SeatRow, r.SeatNumber, r.SeatKind)
 		m := MyTicket{Id: t.ID, Name: r.TicketTypeName, HolderName: r.Holder, Seat: apiSeat,
-			Code: tickets.Sign(r.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat})}
+			Code: tickets.Sign(seed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat})}
 		m.Event.Slug, m.Event.Name, m.Event.StartsAt, m.Event.EndsAt, m.Event.TimeZone = r.EventSlug, r.EventName, r.EventStartsAt, r.EventEndsAt, r.EventTimeZone
 		m.Event.Venue.Name, m.Event.Venue.Address, m.Event.Venue.City = r.VenueName, r.VenueAddress, r.VenueCity
 		out = append(out, m)

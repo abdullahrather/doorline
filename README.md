@@ -74,6 +74,17 @@ The API limits sign-ups, sign-ins and orders per visitor. The website asks the A
 
 On a phone, the app can't reach `localhost`: start it with the computer's network address, such as `EXPO_PUBLIC_API_URL=http://192.168.1.20:8200 EXPO_PUBLIC_WEB_URL=http://192.168.1.20:3000 npx expo start`. The app opens the website for creating an account and resetting a password.
 
+### The keys that sign tickets
+
+Each event signs its tickets' QR codes with a key of its own. Set a secret, and the server encrypts these keys in the database (AES-256-GCM), so a copy of the database alone can't make tickets:
+
+```bash
+echo "TICKET_KEY_SECRET=$(openssl rand -base64 32)" >> .env
+docker compose up -d
+```
+
+The server encrypts the keys it already has when it next starts. Keep the secret safe, and apart from the database's backups: without it no ticket can be shown or checked, and the server won't start. It can't be changed later. Without a secret everything works, and the keys are stored unencrypted.
+
 ### The app on a phone or a simulator
 
 - **Expo Go, on Android or an iPhone:** install [Expo Go](https://expo.dev/go) from the Play Store or the App Store, put the phone on the same Wi-Fi as the computer, start the app with the computer's network address as above, and scan the QR code that `npx expo start` prints: with Expo Go on Android, with the Camera app on an iPhone. Everything the app uses is part of Expo Go, the door scanner's camera included.

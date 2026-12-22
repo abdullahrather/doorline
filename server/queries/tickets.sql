@@ -76,3 +76,12 @@ LEFT JOIN seat_sections ON seat_sections.id = seats.section_id
 WHERE tickets.status = 'valid' AND events.ends_at > now()
     AND (tickets.holder_email = sqlc.arg(email) OR (tickets.holder_email IS NULL AND orders.email = sqlc.arg(email)))
 ORDER BY events.starts_at, tickets.ticket_type_id, tickets.id;
+
+-- name: ListUnsealedTicketKeys :many
+SELECT id, ticket_key_seed FROM events WHERE length(ticket_key_seed) = 32;
+
+-- name: SealTicketKey :exec
+UPDATE events SET ticket_key_seed = sqlc.arg(sealed) WHERE id = $1 AND ticket_key_seed = sqlc.arg(seed);
+
+-- name: GetSealedTicketKey :one
+SELECT id, ticket_key_seed FROM events WHERE length(ticket_key_seed) > 32 LIMIT 1;

@@ -11,6 +11,8 @@ services:
       # The website runs on this machine (npm run dev) and reaches the API through Docker's
       # network, so its X-Forwarded-For names the visitor.
       TRUSTED_PROXIES: 172.16.0.0/12
+      # Encrypts the keys that sign tickets, from .env: openssl rand -base64 32. See the README.
+      TICKET_KEY_SECRET: ${TICKET_KEY_SECRET:-}
       # Your own Stripe test keys, from .env next to this file; without them paid orders can't be paid.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}

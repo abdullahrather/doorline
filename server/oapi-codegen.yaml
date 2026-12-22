@@ -6,7 +6,8 @@ generate:
   models: true
 output-options:
   exclude-operation-ids:
-    # It streams, which generated handlers can't (questions.go).
+    # They stream, which generated handlers can't (questions.go).
     - askAboutSales
-  # Keeps its types, which nothing else uses.
+    - askAboutEvent
+  # Keeps their types, which nothing else uses.
   skip-prune: true

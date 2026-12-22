@@ -62,6 +62,10 @@ type Server struct {
 	AI ai.Model
 	// AILimit caps the questions to the model per organisation, because each one costs.
 	AILimit ratelimit.Limiter
+	// VisitorAILimit and EventAILimit cap what visitors ask the model about events, per network
+	// address and per event.
+	VisitorAILimit ratelimit.Limiter
+	EventAILimit   ratelimit.Limiter
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger
@@ -116,6 +120,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv", s.exportOrders)
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv", s.exportAttendees)
 	mux.HandleFunc("POST /organisations/{organisationId}/questions", s.askAboutSales)
+	mux.HandleFunc("POST /public/events/{slug}/questions", s.askAboutEvent)
 	mux.Handle("/", api)
 	return s.withClientIP(limitBody(mux))
 }

@@ -1295,6 +1295,46 @@ paths:
               schema: { $ref: '#/components/schemas/PublicEvent' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /public/events/{slug}/questions:
+    post:
+      tags: [Public]
+      operationId: askAboutEvent
+      summary: Ask about a published event
+      description: |
+        An AI model answers from what the event's public page says and how buying tickets works, and
+        says so when that doesn't answer the question. Nothing is kept: send the conversation so far
+        with each question. Questions are limited per visitor and per event.
+
+        The answer is a stream of server-sent events with JSON data:
+
+        - `text`: `{"text": "…"}`, the next piece of the answer
+        - `failed`: `{"code": "refused"}` or `{"code": "ai_unavailable"}`, when there is no complete answer
+        - `done`: `{}`, when the answer is complete
+
+        The stream ends after `failed` or `done`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/VisitorLanguage'
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VisitorQuestionInput' }
+      responses:
+        '200':
+          description: The answer as it is written.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/NoAI' }
+
   /public/events/{slug}/seats:
     get:
       tags: [Public]
@@ -1861,6 +1901,17 @@ components:
         turns:
           type: array
           description: 'The conversation: questions and answers in turn, starting and ending with a question; at most 21.'
+          items: { $ref: '#/components/schemas/QuestionTurn' }
+
+    VisitorQuestionInput:
+      type: object
+      required: [turns]
+      properties:
+        turns:
+          type: array
+          description: >-
+            The conversation: questions and answers in turn, starting and ending with a question; at
+            most 11. A question has at most 500 characters here, an answer 4,000.
           items: { $ref: '#/components/schemas/QuestionTurn' }
 
     QuestionTurn:

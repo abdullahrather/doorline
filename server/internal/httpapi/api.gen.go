@@ -1345,6 +1345,12 @@ type VenueInput struct {
 	Name string `json:"name"`
 }
 
+// VisitorQuestionInput defines model for VisitorQuestionInput.
+type VisitorQuestionInput struct {
+	// Turns The conversation: questions and answers in turn, starting and ending with a question; at most 11. A question has at most 500 characters here, an answer 4,000.
+	Turns []QuestionTurn `json:"turns"`
+}
+
 // EventId defines model for EventId.
 type EventId = openapi_types.UUID
 

@@ -242,9 +242,9 @@ CI also runs small ticket rushes with [k6](https://k6.io) (`load/rush.js`): 2,00
 
 Every pull request merged into `main` gets the next version tag and a GitHub release, with the Android app (APK) attached. A merge makes a patch release; the label `release:minor` makes a minor one, `release:major` a major one, and `skip-release` none.
 
-The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests build the APK only when they change the app's package files or `app.json`, or carry the `build-all` label, and keep it as a workflow artifact for three days; `main` builds it after every merge.
+The APK is signed with Doorline's key. `scripts/create-signing-key.sh` creates it once and stores it as GitHub secrets (back up the folder it makes: Android only installs updates signed with the same key). Pull requests build the APK only when they change the app's package files or `app.json`, or carry the `build-all` label, and keep it as a workflow artifact for three days. After a merge the release builds it; `main` builds it itself only for a merge without a release that changed the app.
 
-CI also builds the iOS app for the simulator on a macOS runner, with the same rule for pull requests, opens it on an iPhone simulator and fails if it closes or shows a blank screen. It keeps the app and a screenshot as a workflow artifact for three days. There is no iOS release download, because an iPhone only installs apps signed with a paid Apple Developer account.
+CI also builds the iOS app for the simulator on a macOS runner, for pull requests with the `build-all` label and on `main` when the app changed, opens it on an iPhone simulator and fails if it closes or shows a blank screen. It keeps the app and a screenshot as a workflow artifact for three days. There is no iOS release download, because an iPhone only installs apps signed with a paid Apple Developer account.
 
 The released app looks for the API and the website on the repository variables `APP_API_URL` and `APP_WEB_URL`, set once Doorline runs somewhere a phone can reach; until then it uses `localhost`.
 

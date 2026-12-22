@@ -55,7 +55,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       <body className="flex min-h-full flex-col font-sans">
         <a
           href="#content"
-          className="fixed top-3 left-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2.5 font-medium text-on-primary shadow-pop transition-transform focus-visible:translate-y-0 print:hidden"
+          className="fixed top-3 left-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2.5 font-medium text-on-primary transition-transform focus-visible:shadow-pop focus-visible:translate-y-0 print:hidden"
         >
           {t.nav.skip}
         </a>

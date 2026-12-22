@@ -133,7 +133,8 @@ const useStyles = themedStyles((colors) =>
     column: { flex: 1, width: '100%', maxWidth: widths.content, alignSelf: 'center' },
     columns: { gap: 12 },
     cell: { flex: 1 },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+    // The actions go under the title where they don't fit beside it, as in German or with large text.
+    header: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 10, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     logo: { width: 32, height: 32 },
     title: { fontFamily: fonts.display, fontSize: 26, color: colors.text, letterSpacing: -0.4 },

@@ -31,6 +31,7 @@ const en = {
   reasons: {
     "subject.invalid": "Keep the subject on one line.",
     "subject.too_long": "Keep the subject to 150 characters.",
+    "description.refused": "The AI declined to translate this text.",
     "notes.too_long": "Keep the notes to 5,000 characters.",
     "notes.refused": "The AI declined to write from these notes. Try describing the event differently.",
     "body.too_long": "Keep the message to 5,000 characters.",
@@ -349,6 +350,20 @@ const en = {
       publishIntro: "Publishing puts the event's page online. Published events can still be changed but not deleted.",
       deleteDraft: "Delete this draft",
       back: "All events",
+    },
+    translations: {
+      title: "In other languages",
+      intro: "Visitors see the version in the language they use the website in, and the original where there is none. Tickets and emails keep the original name.",
+      shown: "Shown to visitors",
+      outdated: "The original has changed",
+      translate: "Translate with AI",
+      translating: "Translating. This can take a minute.",
+      hint: "Translates the name and description as they are saved above.",
+      check: "Translated by AI. Check it, then save it.",
+      undo: "Put my text back",
+      description: "Empty: visitors see the original description.",
+      save: "Save this version",
+      remove: "Remove this version",
     },
     draft: {
       open: "Write from notes",

@@ -84,7 +84,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 async function Upcoming({ t, lang }: { t: Dictionary; lang: Locale }) {
   let events: PublicEventSummary[];
   try {
-    events = await upcomingEvents();
+    events = await upcomingEvents(lang);
   } catch (error) {
     unstable_rethrow(error);
     // The rest of the home page still works without the API.

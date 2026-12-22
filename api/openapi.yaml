@@ -1142,6 +1142,83 @@ paths:
         '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/TooMany' }
 
+  /organisations/{organisationId}/events/{eventId}/translations:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Events]
+      operationId: listEventTranslations
+      summary: The event's name and description in the website's languages
+      description: Visitors see the version in their language, and the original where there is none.
+      responses:
+        '200':
+          description: The versions there are.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/EventTranslation' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/translations/{language}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/Language'
+    put:
+      tags: [Events]
+      operationId: saveEventTranslation
+      summary: Add or replace the event's version in a language (owners and managers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventText' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventTranslation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Events]
+      operationId: deleteEventTranslation
+      summary: Remove the event's version in a language (owners and managers)
+      responses:
+        '204': { description: Removed; visitors see the original. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organisations/{organisationId}/events/{eventId}/translations/{language}/draft:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/Language'
+    post:
+      tags: [Events]
+      operationId: draftEventTranslation
+      summary: Translate the event's name and description (owners and managers)
+      description: >-
+        An AI model translates the text as it is saved now. The translation isn't saved: the
+        organiser checks it and saves it. `fields.description` is `refused` when the model declines.
+      responses:
+        '200':
+          description: The translation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventText' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/NoAI' }
+
   /public/events:
     get:
       tags: [Public]
@@ -1149,6 +1226,8 @@ paths:
       summary: Published events that haven't ended, soonest first, for the home page
       description: At most 24 events.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/VisitorLanguage'
       responses:
         '200':
           description: The events.
@@ -1165,6 +1244,7 @@ paths:
       summary: A published event, for its public page
       security: []
       parameters:
+        - $ref: '#/components/parameters/VisitorLanguage'
         - name: slug
           in: path
           required: true
@@ -1480,6 +1560,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    Language:
+      name: language
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Locale' }
+    VisitorLanguage:
+      name: language
+      in: query
+      description: Shows the name and description in this language where the organiser has added them; the original otherwise.
+      schema: { $ref: '#/components/schemas/Locale' }
 
   responses:
     NotFound:
@@ -1725,6 +1815,22 @@ components:
         name: { type: string, description: 1 to 150 characters. }
         description: { type: string, description: 'Plain text, 1 to 10,000 characters.' }
         missing: { type: array, items: { type: string }, description: 'Questions the notes leave open, for the organiser to answer.' }
+
+    EventText:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string, description: 1 to 150 characters. }
+        description: { type: string, description: 'Plain text, at most 10,000 characters. While it is empty, visitors see the original''s.' }
+
+    EventTranslation:
+      allOf:
+        - $ref: '#/components/schemas/EventText'
+        - type: object
+          required: [language, outdated]
+          properties:
+            language: { $ref: '#/components/schemas/Locale' }
+            outdated: { type: boolean, description: The original has changed since this version was saved. }
 
     EventStatus:
       type: string

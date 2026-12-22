@@ -672,8 +672,12 @@ func ticketTypeSections(ctx context.Context, q *db.Queries, event db.Event, in T
 
 // Public
 
-func (s *Server) ListPublicEvents(ctx context.Context, _ ListPublicEventsRequestObject) (ListPublicEventsResponseObject, error) {
-	rows, err := s.queries().ListUpcomingPublishedEvents(ctx)
+func (s *Server) ListPublicEvents(ctx context.Context, request ListPublicEventsRequestObject) (ListPublicEventsResponseObject, error) {
+	language := ""
+	if request.Params.Language != nil {
+		language = string(*request.Params.Language)
+	}
+	rows, err := s.queries().ListUpcomingPublishedEvents(ctx, language)
 	if err != nil {
 		return nil, err
 	}
@@ -681,7 +685,7 @@ func (s *Server) ListPublicEvents(ctx context.Context, _ ListPublicEventsRequest
 	for _, row := range rows {
 		e, v := row.Event, row.Venue
 		out = append(out, PublicEventSummary{
-			Slug: e.Slug, Name: e.Name, StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency,
+			Slug: e.Slug, Name: row.Name, StartsAt: e.StartsAt, EndsAt: e.EndsAt, TimeZone: e.TimeZone, Currency: e.Currency,
 			OrganisationName: row.OrganisationName, PriceFromMinor: row.PriceFromMinor,
 			Venue: PublicVenue{Name: v.Name, Address: v.Address, City: v.City, Country: v.Country},
 		})
@@ -696,6 +700,9 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 		return GetPublicEvent404JSONResponse{notFound()}, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := inLanguage(ctx, q, &row.Event, request.Params.Language); err != nil {
 		return nil, err
 	}
 	ticketTypes, err := q.ListTicketTypes(ctx, row.Event.ID)

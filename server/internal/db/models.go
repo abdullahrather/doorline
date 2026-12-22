@@ -71,6 +71,14 @@ type EventMessage struct {
 	CreatedAt  time.Time
 }
 
+type EventTranslation struct {
+	EventID     uuid.UUID
+	Language    string
+	Name        string
+	Description string
+	SourceHash  string
+}
+
 type Invitation struct {
 	TokenHash      []byte
 	OrganisationID uuid.UUID

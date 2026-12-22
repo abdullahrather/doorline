@@ -16,6 +16,9 @@ export type FormState = {
 /** The state of "Write from notes": the text the model wrote last, until it writes another. */
 export type DraftState = FormState & { draft?: components["schemas"]["EventDraft"] };
 
+/** The state of "Translate": the translation the model wrote last. */
+export type TranslationState = FormState & { draft?: components["schemas"]["EventText"] };
+
 export function text(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value : "";

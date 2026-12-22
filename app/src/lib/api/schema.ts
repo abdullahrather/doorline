@@ -852,6 +852,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The event's name and description in the website's languages
+         * @description Visitors see the version in their language, and the original where there is none.
+         */
+        get: operations["listEventTranslations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/translations/{language}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                language: components["parameters"]["Language"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Add or replace the event's version in a language (owners and managers) */
+        put: operations["saveEventTranslation"];
+        post?: never;
+        /** Remove the event's version in a language (owners and managers) */
+        delete: operations["deleteEventTranslation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/translations/{language}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                language: components["parameters"]["Language"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Translate the event's name and description (owners and managers)
+         * @description An AI model translates the text as it is saved now. The translation isn't saved: the organiser checks it and saves it. `fields.description` is `refused` when the model declines.
+         */
+        post: operations["draftEventTranslation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events": {
         parameters: {
             query?: never;
@@ -1247,6 +1316,17 @@ export interface components {
             description: string;
             /** @description Questions the notes leave open, for the organiser to answer. */
             missing: string[];
+        };
+        EventText: {
+            /** @description 1 to 150 characters. */
+            name: string;
+            /** @description Plain text, at most 10,000 characters. While it is empty, visitors see the original's. */
+            description: string;
+        };
+        EventTranslation: components["schemas"]["EventText"] & {
+            language: components["schemas"]["Locale"];
+            /** @description The original has changed since this version was saved. */
+            outdated: boolean;
         };
         /** @enum {string} */
         EventStatus: "draft" | "published";
@@ -2050,6 +2130,9 @@ export interface components {
         OrganisationId: string;
         VenueId: string;
         EventId: string;
+        Language: components["schemas"]["Locale"];
+        /** @description Shows the name and description in this language where the organiser has added them; the original otherwise. */
+        VisitorLanguage: components["schemas"]["Locale"];
     };
     requestBodies: never;
     headers: never;
@@ -3627,9 +3710,124 @@ export interface operations {
             429: components["responses"]["TooMany"];
         };
     };
-    listPublicEvents: {
+    listEventTranslations: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions there are. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTranslation"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveEventTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                language: components["parameters"]["Language"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventText"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTranslation"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteEventTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                language: components["parameters"]["Language"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; visitors see the original. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    draftEventTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                language: components["parameters"]["Language"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The translation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventText"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["NoAI"];
+        };
+    };
+    listPublicEvents: {
+        parameters: {
+            query?: {
+                /** @description Shows the name and description in this language where the organiser has added them; the original otherwise. */
+                language?: components["parameters"]["VisitorLanguage"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3649,7 +3847,10 @@ export interface operations {
     };
     getPublicEvent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Shows the name and description in this language where the organiser has added them; the original otherwise. */
+                language?: components["parameters"]["VisitorLanguage"];
+            };
             header?: never;
             path: {
                 slug: string;

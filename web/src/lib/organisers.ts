@@ -6,7 +6,7 @@ import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { hasLocale, type Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
 import type { components } from "./api/schema";
-import { localeOf, reach, text, type DraftState, type FormState } from "./form-data";
+import { localeOf, reach, text, type DraftState, type FormState, type TranslationState } from "./form-data";
 import { toMinor } from "./money";
 import { toPpm } from "./tax";
 import { sessionToken } from "./session";
@@ -346,6 +346,58 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   changed();
   if (!eventId) redirect(`/${lang}/dashboard/${text(form, "organisation")}/events/${answer.data.id}`);
   return { done: true, values: entered };
+}
+
+const translationPath = (form: FormData) => ({
+  ...orgPath(form),
+  eventId: text(form, "event"),
+  language: text(form, "language") as Locale, // the API refuses any other
+});
+
+/** Translates the event's saved name and description. Saves nothing. */
+export async function draftTranslation(_: TranslationState, form: FormData): Promise<TranslationState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/translations/{language}/draft", { headers, params: { path: translationPath(form) } }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.data) return { draft: answer.data };
+  // The button has no inputs, so a refusal is said in words.
+  const state = failed(t, lang, answer);
+  return state.fields ? { error: Object.values(state.fields).join(" ") } : state;
+}
+
+export async function saveTranslation(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const entered = values(form, ["name", "description"]);
+  const answer = await reach(() =>
+    api.PUT("/organisations/{organisationId}/events/{eventId}/translations/{language}", {
+      headers,
+      params: { path: translationPath(form) },
+      body: { name: entered.name, description: entered.description },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic, values: entered };
+  if (!answer.data) return failed(t, lang, answer, entered);
+  changed();
+  return { done: true, values: entered };
+}
+
+export async function deleteTranslation(_: FormState, form: FormData): Promise<FormState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.DELETE("/organisations/{organisationId}/events/{eventId}/translations/{language}", { headers, params: { path: translationPath(form) } }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.response.status !== 204) return failed(t, lang, answer);
+  changed();
+  return { done: true };
 }
 
 export async function publishEvent(_: FormState, form: FormData): Promise<FormState> {

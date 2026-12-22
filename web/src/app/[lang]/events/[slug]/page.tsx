@@ -17,7 +17,7 @@ import { WaitingRoom } from "./waiting-room";
 export async function generateMetadata({ params }: PageProps<"/[lang]/events/[slug]">): Promise<Metadata> {
   const lang = await localeOf(params);
   const { slug } = await params;
-  const event = await publicEvent(slug);
+  const event = await publicEvent(slug, lang);
   // The page itself answers "not found".
   if (!event) return {};
   const description = `${formatWhen(event.starts_at, event.time_zone, lang)} · ${event.venue.name}, ${event.venue.city}`;
@@ -53,7 +53,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/events/[s
 
 async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const event = await publicEvent(slug);
+  const event = await publicEvent(slug, lang);
   if (!event) notFound();
   const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
   return (

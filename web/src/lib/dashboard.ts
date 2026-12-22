@@ -19,6 +19,7 @@ export type PromoCode = components["schemas"]["PromoCode"];
 export type Entrance = components["schemas"]["Entrance"];
 export type CheckInCounts = components["schemas"]["CheckInCounts"];
 export type Attendee = components["schemas"]["Attendee"];
+export type EventTranslation = components["schemas"]["EventTranslation"];
 export type EventMessage = components["schemas"]["EventMessage"];
 
 // What the dashboard pages read. Each call happens once per request, however many parts of the
@@ -102,6 +103,19 @@ export const sections = cache(async (lang: Locale, organisationId: string, venue
     await api.GET("/organisations/{organisationId}/venues/{venueId}/sections", {
       headers: await headers(lang, back),
       params: { path: { organisationId, venueId } },
+    }),
+  );
+});
+
+/** The event's versions in the website's languages. */
+export const eventTranslations = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/translations", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
     }),
   );
 });

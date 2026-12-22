@@ -588,13 +588,15 @@ func (q *Queries) ListTicketTypes(ctx context.Context, eventID uuid.UUID) ([]Tic
 }
 
 const listUpcomingPublishedEvents = `-- name: ListUpcomingPublishedEvents :many
-SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, events.reminder_sent_at, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name, prices.price_from_minor
+SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, events.reminder_sent_at, venues.id, venues.organisation_id, venues.name, venues.address, venues.city, venues.country, venues.created_at, organisations.name AS organisation_name, prices.price_from_minor,
+    coalesce(translations.name, events.name) AS name
 FROM events
 JOIN venues ON venues.id = events.venue_id
 JOIN organisations ON organisations.id = events.organisation_id
 JOIN (
     SELECT event_id, min(price_minor)::bigint AS price_from_minor FROM ticket_types GROUP BY event_id
 ) AS prices ON prices.event_id = events.id
+LEFT JOIN event_translations AS translations ON translations.event_id = events.id AND translations.language = $1
 WHERE events.published_at IS NOT NULL AND events.ends_at > now()
 ORDER BY events.starts_at, events.id
 LIMIT 24
@@ -605,11 +607,13 @@ type ListUpcomingPublishedEventsRow struct {
 	Venue            Venue
 	OrganisationName string
 	PriceFromMinor   int64
+	Name             string
 }
 
 // The events on the home page: published, not ended, with a ticket type to buy, soonest first.
-func (q *Queries) ListUpcomingPublishedEvents(ctx context.Context) ([]ListUpcomingPublishedEventsRow, error) {
-	rows, err := q.db.Query(ctx, listUpcomingPublishedEvents)
+// Their names are in the language asked for, where there is a version in it.
+func (q *Queries) ListUpcomingPublishedEvents(ctx context.Context, language string) ([]ListUpcomingPublishedEventsRow, error) {
+	rows, err := q.db.Query(ctx, listUpcomingPublishedEvents, language)
 	if err != nil {
 		return nil, err
 	}
@@ -643,6 +647,7 @@ func (q *Queries) ListUpcomingPublishedEvents(ctx context.Context) ([]ListUpcomi
 			&i.Venue.CreatedAt,
 			&i.OrganisationName,
 			&i.PriceFromMinor,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}

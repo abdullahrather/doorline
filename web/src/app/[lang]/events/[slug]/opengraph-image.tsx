@@ -16,7 +16,7 @@ export const alt = "Doorline event";
 export default async function Image({ params }: { params: Promise<{ lang: string; slug: string }> }) {
   const { lang: raw, slug } = await params;
   const lang = hasLocale(raw) ? raw : defaultLocale;
-  const event = await publicEvent(slug);
+  const event = await publicEvent(slug, lang);
   if (!event) notFound();
   const t = getDictionary(lang);
   const display = await readFile(join(process.cwd(), "assets/fonts/SpaceGrotesk-Bold.ttf"));

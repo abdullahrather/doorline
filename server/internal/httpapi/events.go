@@ -694,35 +694,45 @@ func (s *Server) ListPublicEvents(ctx context.Context, request ListPublicEventsR
 }
 
 func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventRequestObject) (GetPublicEventResponseObject, error) {
-	q := s.queries()
-	row, err := q.GetPublishedEvent(ctx, request.Slug)
+	event, _, err := s.publicEvent(ctx, request.Slug, request.Params.Language)
 	if isNoRows(err) {
 		return GetPublicEvent404JSONResponse{notFound()}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := inLanguage(ctx, q, &row.Event, request.Params.Language); err != nil {
-		return nil, err
+	return GetPublicEvent200JSONResponse(event), nil
+}
+
+// publicEvent is what a published event's page shows, and the event's ID; pgx.ErrNoRows when
+// there is none.
+func (s *Server) publicEvent(ctx context.Context, slug string, language *Locale) (PublicEvent, uuid.UUID, error) {
+	q := s.queries()
+	row, err := q.GetPublishedEvent(ctx, slug)
+	if err != nil {
+		return PublicEvent{}, uuid.Nil, err
+	}
+	if err := inLanguage(ctx, q, &row.Event, language); err != nil {
+		return PublicEvent{}, uuid.Nil, err
 	}
 	ticketTypes, err := q.ListTicketTypes(ctx, row.Event.ID)
 	if err != nil {
-		return nil, err
+		return PublicEvent{}, uuid.Nil, err
 	}
 	taken, err := takenByType(ctx, q, row.Event.ID)
 	if err != nil {
-		return nil, err
+		return PublicEvent{}, uuid.Nil, err
 	}
 	sections, err := typeSections(ctx, q, row.Event.ID)
 	if err != nil {
-		return nil, err
+		return PublicEvent{}, uuid.Nil, err
 	}
 	seated := map[uuid.UUID]bool{}
 	for id := range sections {
 		seated[id] = true
 	}
 	e, v, now := row.Event, row.Venue, time.Now()
-	out := GetPublicEvent200JSONResponse{
+	out := PublicEvent{
 		Slug: e.Slug, Name: e.Name, Description: e.Description, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
 		TimeZone: e.TimeZone, Currency: e.Currency, OrganisationName: row.OrganisationName,
 		TaxRatePpm: int(e.TaxRatePpm), TaxIncluded: !taxAdded(v.Country), WaitingRoom: e.AdmitPerMinute != nil,
@@ -739,7 +749,7 @@ func (s *Server) GetPublicEvent(ctx context.Context, request GetPublicEventReque
 			SalesStart: t.SalesStart, SalesEnd: t.SalesEnd, SalesStatus: status, Seated: seated[t.ID],
 		})
 	}
-	return out, nil
+	return out, e.ID, nil
 }
 
 // salesStatus says whether a ticket type is on sale at now. Sales end with the event at the latest.

@@ -991,6 +991,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/events/{slug}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask about a published event
+         * @description An AI model answers from what the event's public page says and how buying tickets works, and
+         *     says so when that doesn't answer the question. Nothing is kept: send the conversation so far
+         *     with each question. Questions are limited per visitor and per event.
+         *
+         *     The answer is a stream of server-sent events with JSON data:
+         *
+         *     - `text`: `{"text": "…"}`, the next piece of the answer
+         *     - `failed`: `{"code": "refused"}` or `{"code": "ai_unavailable"}`, when there is no complete answer
+         *     - `done`: `{}`, when the answer is complete
+         *
+         *     The stream ends after `failed` or `done`.
+         */
+        post: operations["askAboutEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events/{slug}/seats": {
         parameters: {
             query?: never;
@@ -1352,6 +1382,10 @@ export interface components {
         };
         QuestionInput: {
             /** @description The conversation: questions and answers in turn, starting and ending with a question; at most 21. */
+            turns: components["schemas"]["QuestionTurn"][];
+        };
+        VisitorQuestionInput: {
+            /** @description The conversation: questions and answers in turn, starting and ending with a question; at most 11. A question has at most 500 characters here, an answer 4,000. */
             turns: components["schemas"]["QuestionTurn"][];
         };
         QuestionTurn: {
@@ -3944,6 +3978,39 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    askAboutEvent: {
+        parameters: {
+            query?: {
+                /** @description Shows the name and description in this language where the organiser has added them; the original otherwise. */
+                language?: components["parameters"]["VisitorLanguage"];
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorQuestionInput"];
+            };
+        };
+        responses: {
+            /** @description The answer as it is written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["NoAI"];
         };
     };
     getPublicSeats: {

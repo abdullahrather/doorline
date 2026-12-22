@@ -68,6 +68,8 @@ func run(log *slog.Logger) error {
 		OrderLimit:     ratelimit.Limiter{Redis: rdb, Limit: 20, Window: 15 * time.Minute},
 		QueueLimit:     ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
 		AILimit:        ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Hour},
+		VisitorAILimit: ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Hour},
+		EventAILimit:   ratelimit.Limiter{Redis: rdb, Limit: 300, Window: time.Hour},
 		Live:           live.Hub{Redis: rdb},
 		Queue:          queue.Room{Redis: rdb, ProofBits: cfg.QueueProofBits, PassFor: 15 * time.Minute},
 		TrustedProxies: cfg.TrustedProxies,

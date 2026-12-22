@@ -34,10 +34,13 @@ The organisation is called %q. It is now %s. Its events, latest first (at most %
 // maxListedEvents is how many events ReportEvents answers with at most.
 const maxListedEvents = 200
 
-const (
-	maxQuestionTurns  = 21
-	maxQuestionLength = 2000
-	maxAnswerLength   = 20_000
+// questionLimits are the most turns a conversation has, and characters a question and an answer.
+type questionLimits struct{ turns, question, answer int }
+
+var (
+	salesLimits = questionLimits{turns: 21, question: 2000, answer: 20_000}
+	// Anyone can ask about an event, so less of someone's bill hangs on each question.
+	visitorLimits = questionLimits{turns: 11, question: 500, answer: 4000}
 )
 
 // askAboutSales streams a model's answer to a question about the organisation's sales. It isn't a
@@ -69,14 +72,8 @@ func (s *Server) askAboutSales(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, aiOff().Code, aiOff().Message, nil)
 		return
 	}
-	var in QuestionInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, "invalid", "The request body is not valid JSON for this endpoint.", nil)
-		return
-	}
-	turns, fields := questionTurns(in.Turns)
-	if len(fields) > 0 {
-		writeError(w, http.StatusUnprocessableEntity, "invalid", invalid(nil).Message, fields)
+	turns, ok := readTurns(w, r, salesLimits)
+	if !ok {
 		return
 	}
 	allowed, err := s.AILimit.Allow(ctx, "ai:"+m.Organisation.ID.String())
@@ -103,21 +100,36 @@ func (s *Server) askAboutSales(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// readTurns reads the conversation in the request's body, or answers why it can't be taken.
+func readTurns(w http.ResponseWriter, r *http.Request, limits questionLimits) ([]ai.Turn, bool) {
+	var in QuestionInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "invalid", "The request body is not valid JSON for this endpoint.", nil)
+		return nil, false
+	}
+	turns, fields := questionTurns(in.Turns, limits)
+	if len(fields) > 0 {
+		writeError(w, http.StatusUnprocessableEntity, "invalid", invalid(nil).Message, fields)
+		return nil, false
+	}
+	return turns, true
+}
+
 // questionTurns checks a conversation: turns alternate, and the first and the last are questions.
-func questionTurns(in []QuestionTurn) ([]ai.Turn, map[string]string) {
+func questionTurns(in []QuestionTurn, limits questionLimits) ([]ai.Turn, map[string]string) {
 	switch {
 	case len(in) == 0:
 		return nil, map[string]string{"turns": "required"}
-	case len(in) > maxQuestionTurns:
+	case len(in) > limits.turns:
 		return nil, map[string]string{"turns": "too_long"}
 	case len(in)%2 == 0:
 		return nil, map[string]string{"turns": "invalid"}
 	}
 	turns, fields := make([]ai.Turn, 0, len(in)), map[string]string{}
 	for i, turn := range in {
-		from, longest := Person, maxQuestionLength
+		from, longest := Person, limits.question
 		if i%2 == 1 {
-			from, longest = Model, maxAnswerLength
+			from, longest = Model, limits.answer
 		}
 		if turn.From != from {
 			return nil, map[string]string{"turns": "invalid"}

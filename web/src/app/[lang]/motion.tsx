@@ -1,4 +1,13 @@
+"use client";
+
 import { ViewTransition, type ReactNode } from "react";
+
+/**
+ * The transition's name, or none in the HTML the server sends. On a first visit the content then shows as soon as
+ * it arrives, up to half a second earlier on a phone, where there is no page before it to move on from.
+ * Going from page to page is drawn in the browser, and moves.
+ */
+const moving = (name: string) => (typeof window === "undefined" ? "none" : name);
 
 /** The event page's dark hero, and the card or stand-in it grows out of. */
 export const heroName = "event-hero";
@@ -10,7 +19,7 @@ export const heroName = "event-hero";
 export function PageSlide({ children }: { children: ReactNode }) {
   const slides = { "nav-forward": "nav-forward", "nav-back": "nav-back" };
   return (
-    <ViewTransition enter={{ ...slides, default: "slide-up" }} exit={{ ...slides, default: "slide-down" }} default="none">
+    <ViewTransition enter={{ ...slides, default: moving("slide-up") }} exit={{ ...slides, default: moving("slide-down") }} default="none">
       {children}
     </ViewTransition>
   );
@@ -19,7 +28,7 @@ export function PageSlide({ children }: { children: ReactNode }) {
 /** A loading stand-in, which slips away when what it stands in for arrives. */
 export function StandIn({ children }: { children: ReactNode }) {
   return (
-    <ViewTransition exit="slide-down" default="none">
+    <ViewTransition exit={moving("slide-down")} default="none">
       {children}
     </ViewTransition>
   );
@@ -28,7 +37,7 @@ export function StandIn({ children }: { children: ReactNode }) {
 /** What a stand-in stood in for, rising into place. */
 export function Arrival({ children }: { children: ReactNode }) {
   return (
-    <ViewTransition enter="slide-up" default="none">
+    <ViewTransition enter={moving("slide-up")} default="none">
       {children}
     </ViewTransition>
   );
@@ -37,7 +46,7 @@ export function Arrival({ children }: { children: ReactNode }) {
 /** The event's hero, which a clicked card or the page's stand-in grows into. */
 export function Hero({ children }: { children: ReactNode }) {
   return (
-    <ViewTransition name={heroName} share="morph" default="none">
+    <ViewTransition name={heroName} share={moving("morph")} default="none">
       {children}
     </ViewTransition>
   );

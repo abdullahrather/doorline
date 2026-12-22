@@ -18,22 +18,30 @@ import (
 
 // Demo is how to look at the demo data.
 type Demo struct {
-	// Owner, Manager and Door are the email addresses of the accounts, which share Password.
-	Owner, Manager, Door, Password string
+	// Owner, Manager and Door are the email addresses of the accounts.
+	Owner, Manager, Door string
 	// OrderToken opens the owner's own order for the seated event.
 	OrderToken string
 }
 
 const demoOwner = "alex@doorline.example"
 
-// ErrDemoExists says that the database has the demo data already.
-var ErrDemoExists = errors.New("the demo data is there already")
+var (
+	// ErrDemoExists says that the database has the demo data already.
+	ErrDemoExists = errors.New("the demo data is there already")
+	// ErrDemoPassword says that the password isn't one an account may have.
+	ErrDemoPassword = errors.New("the demo needs a password of 10 to 128 characters")
+)
 
 // CreateDemo fills the database with a made-up organiser: a team, two venues, one of them seated,
 // and events before, during and after their sales, with orders and check-ins. No money moved for
 // these orders and nobody gets an email. It is all or nothing, and the same every time but for the
-// secrets.
-func (s *Server) CreateDemo(ctx context.Context) (Demo, error) {
+// secrets. The accounts share password, which has to be as good as one for signing up.
+func (s *Server) CreateDemo(ctx context.Context, password string) (Demo, error) {
+	fields := map[string]string{}
+	if checkPassword(password, fields); len(fields) > 0 {
+		return Demo{}, ErrDemoPassword
+	}
 	zone, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
 		return Demo{}, err
@@ -45,7 +53,7 @@ func (s *Server) CreateDemo(ctx context.Context) (Demo, error) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	d := &demo{Server: s, q: db.New(tx), now: time.Now().Truncate(time.Second), random: rand.New(rand.NewPCG(11, 2026))}
 	d.today = d.now.In(zone)
-	out, err := d.fill(ctx)
+	out, err := d.fill(ctx, password)
 	if err != nil {
 		return Demo{}, err
 	}
@@ -84,13 +92,9 @@ type demoEvent struct {
 	names []int
 }
 
-func (d *demo) fill(ctx context.Context) (Demo, error) {
-	password, _, err := auth.NewToken()
-	if err != nil {
-		return Demo{}, err
-	}
-	out := Demo{Owner: demoOwner, Manager: "robin@doorline.example", Door: "sam@doorline.example", Password: password[:16]}
-	hash, err := auth.HashPassword(out.Password)
+func (d *demo) fill(ctx context.Context, password string) (Demo, error) {
+	out := Demo{Owner: demoOwner, Manager: "robin@doorline.example", Door: "sam@doorline.example"}
+	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return Demo{}, err
 	}

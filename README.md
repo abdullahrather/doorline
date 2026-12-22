@@ -78,10 +78,10 @@ On a phone, the app can't reach `localhost`: start it with the computer's networ
 ### Demo data
 
 ```bash
-docker compose exec server /doorline demo
+docker compose exec server /doorline demo 'a password of your choice'
 ```
 
-This adds a made-up organiser with a team, a hall and a theatre with a seat map, and six events: one that is over, one on right now with most people checked in, three on sale and a draft, with about 600 orders. It prints the accounts to sign in with, their password, and a link to a buyer's order. Nobody gets an email, and no money moved, so these orders can't be refunded. Use it on a database for trying things out: there is no command that takes the data away again.
+This adds a made-up organiser with a team, a hall and a theatre with a seat map, and six events: one that is over, one on right now with most people checked in, three on sale and a draft, with about 600 orders. It prints the accounts, which all have that password, and a link to a buyer's order. Nobody gets an email, and no money moved, so these orders can't be refunded. Use it on a database for trying things out: there is no command that takes the data away again.
 
 ### The keys that sign tickets
 

@@ -7,15 +7,19 @@ import (
 
 func TestDemoData(t *testing.T) {
 	a := newTestAPI(t)
-	demo, err := a.server.CreateDemo(t.Context())
+	const password = "a password for the demo"
+	if _, err := a.server.CreateDemo(t.Context(), "short"); !errors.Is(err, ErrDemoPassword) {
+		t.Errorf("a short password: got %v, want ErrDemoPassword", err)
+	}
+	demo, err := a.server.CreateDemo(t.Context(), password)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.server.CreateDemo(t.Context()); !errors.Is(err, ErrDemoExists) {
+	if _, err := a.server.CreateDemo(t.Context(), password); !errors.Is(err, ErrDemoExists) {
 		t.Errorf("a second time: got %v, want ErrDemoExists", err)
 	}
 	for _, email := range []string{demo.Owner, demo.Manager, demo.Door} {
-		a.expect("POST", "/auth/login", "", map[string]any{"email": email, "password": demo.Password}, 200)
+		a.expect("POST", "/auth/login", "", map[string]any{"email": email, "password": password}, 200)
 	}
 	order := a.expect("GET", "/public/orders/"+demo.OrderToken, "", nil, 200)
 	if n := len(order["tickets"].([]any)); n != 2 {

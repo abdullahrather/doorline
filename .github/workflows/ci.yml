@@ -255,23 +255,34 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
-      # Pull requests skip the slow app build unless they change how the app is built, or carry the
-      # build-all label (the last pull request of a piece of work). Main builds after every merge.
+      # Pull requests skip the slow app builds unless they change how the app is built. The build-all
+      # label (the last pull request of a piece of work) builds them once when it's added or the pull
+      # request opens, and again only for pushes that touch the app or the build workflows, so a fix
+      # to the docs or the server doesn't wait half an hour for them. Main builds after every merge.
       - id: diff
         name: Does this change need the app built?
+        env:
+          BUILD_ALL: ${{ contains(github.event.pull_request.labels.*.name, 'build-all') }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
         run: |
-          if [ "${{ github.event_name }}" != pull_request ] || [ "${{ contains(github.event.pull_request.labels.*.name, 'build-all') }}" = true ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          build() { echo "app=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "${{ github.event_name }}" != pull_request ] && build true
+          packaging='^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'
           # A pull request is checked out as its merge commit, so its first parent is the base branch.
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
-          if echo "$files" | grep -qE '^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "app=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "$files" | grep -qE "$packaging" && build true
+          [ "$BUILD_ALL" = true ] || build false
+          [ "$ACTION" = synchronize ] || build true
+          # A push to a build-all pull request: build when it changes the app or the build workflows.
+          # Without the earlier commit (a force push that dropped it), build to be safe.
+          git fetch --quiet --depth=100 origin "$BEFORE" "$AFTER" 2>/dev/null || build true
+          pushed=$(git diff --name-only "$BEFORE" "$AFTER") || build true
+          echo "This push changed: $pushed"
+          echo "$pushed" | grep -qE '^(app/|\.github/workflows/(android|ios|ci)\.yml$)' && build true
+          build false
 
   android:
     name: Build

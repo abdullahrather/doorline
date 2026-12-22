@@ -44,11 +44,14 @@ jobs:
         name: Build for the simulator
         # Release puts the JavaScript bundle inside the app, so it opens without a dev server. Xcode
         # signs a simulator build for this Mac only, which gives the app the Keychain it keeps the
-        # session in; an unsigned one gets none.
+        # session in; an unsigned one gets none. It's a check, not something to ship, so it builds
+        # only for this Apple silicon runner and skips the optimiser, which took most of the time.
         run: |
           xcodebuild -workspace ios/Doorline.xcworkspace -scheme Doorline -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build -quiet
+            -derivedDataPath build -quiet \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental GCC_OPTIMIZATION_LEVEL=0
 
       - if: (!inputs.skip)
         name: Open it on a simulator

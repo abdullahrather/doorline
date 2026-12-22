@@ -152,3 +152,10 @@ test('without a connection, a stored session is kept for later', async () => {
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
   expect(mockStore.get('doorline.session')).toBe('stored-token');
 });
+
+test('when the secure storage can’t be read, sign-in shows instead of a blank screen', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('User interaction is not allowed.'));
+  await renderRouter('./src/app');
+
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+});

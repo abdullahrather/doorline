@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { locales, type Locale } from "@/i18n/locales";
 import {
@@ -10,6 +11,7 @@ import {
   eventReport as getEventReport,
   eventTranslations as getEventTranslations,
   eventOrders as getEventOrders,
+  orderChecks as getOrderChecks,
   organisation as getOrganisation,
   promoCodes as getPromoCodes,
   venues as getVenues,
@@ -30,7 +32,7 @@ import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { Reports } from "./reports";
-import { ActionButton, EntranceForm, EventMessageForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm, TranslationForm } from "../../../forms";
+import { ActionButton, EntranceForm, EventMessageForm, EventForm, ExplainOrdersForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm, TranslationForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
@@ -156,6 +158,11 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
 
           {(event.status === "published" || orders.length > 0) && (
             <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
+          )}
+          {manage && (
+            <Suspense>
+              <OrderChecks t={t} lang={lang} event={event} ai={ai} ids={ids} />
+            </Suspense>
           )}
 
           {manage && (
@@ -337,6 +344,72 @@ function Orders({
           })}
         </ul>
       )}
+    </Section>
+  );
+}
+
+/** Orders that may come from one buyer or be for resale, for a person to look at. Absent when there are none. */
+async function OrderChecks({
+  t,
+  lang,
+  event,
+  ai,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  event: EventDetail;
+  ai: boolean;
+  ids: { lang: Locale; organisation: string; event: string };
+}) {
+  const checks = await getOrderChecks(lang, ids.organisation, ids.event);
+  if (checks.length === 0) return null;
+  const c = t.dashboard.orderChecks;
+  const when = (iso: string) => formatWhen(iso, event.time_zone, lang);
+  const count = (text: string, value: number) => text.replace("{count}", value.toLocaleString(lang));
+  return (
+    <Section title={c.title}>
+      <p className="-mt-2 text-sm text-muted">{c.intro}</p>
+      <ul className="flex flex-col divide-y divide-line">
+        {checks.map((check) => (
+          <li key={check.id} className="flex flex-col gap-3 py-5 first:pt-0 last:pb-0">
+            <div className="flex flex-col gap-1">
+              <h3 className="font-medium">{c.signals[check.signal]}</h3>
+              <p className="text-sm text-muted">
+                {[
+                  count(c.orders, check.order_count),
+                  count(c.tickets, check.tickets),
+                  ...(check.addresses > 1 ? [count(c.addresses, check.addresses)] : []),
+                  ...(check.sent_on > 0 ? [count(c.sentOn, check.sent_on)] : []),
+                ].join(" · ")}
+              </p>
+              <p className="text-sm text-muted">
+                {check.order_count > 1 ? c.between.replace("{first}", when(check.first_at)).replace("{last}", when(check.last_at)) : when(check.first_at)}
+              </p>
+            </div>
+            {check.over_limit.map((over) => (
+              <p key={over.name} className="self-start rounded-lg bg-danger-bg px-3 py-1.5 text-sm font-medium text-danger">
+                {c.overLimit.replace("{tickets}", over.tickets.toLocaleString(lang)).replace("{name}", () => over.name).replace("{limit}", String(over.max_per_buyer))}
+              </p>
+            ))}
+            <Disclosure label={c.show}>
+              <ul className="flex flex-col gap-3">
+                {check.orders.map((order) => (
+                  <li key={order.id} className="flex min-w-0 flex-col text-sm">
+                    <span className="font-medium">{order.name}</span>
+                    <span className="break-all text-muted">{order.email}</span>
+                    <span className="text-muted">
+                      {c.row.replace("{tickets}", order.tickets.toLocaleString(lang)).replace("{date}", when(order.created_at))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {check.order_count > check.orders.length && <p className="pt-3 text-sm text-muted">{count(c.first, check.orders.length)}</p>}
+            </Disclosure>
+            {ai && <ExplainOrdersForm t={t} fields={{ ...ids, check: check.id }} />}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

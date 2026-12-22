@@ -19,7 +19,7 @@ const orderCheckInstructions = `You help an event organiser decide whether a gro
 - "Sent on" means given to someone else through this shop, which every buyer may do with any number of tickets. Whether money changed hands isn't known, so don't say sold or resold. Addresses are email addresses.
 - stands_out: what is unusual here, with the figures that show it, most telling first. Say plainly when it isn't much. Tickets over the limit per buyer are the strongest sign, because the organiser set that limit.
 - harmless: the likeliest ways this came about with nothing wrong, for exactly this rule and these figures.
-- check: what the organiser can look at in the orders or ask the buyer, and what they could then do. They can write to the buyers and refund an order, which cancels its tickets. They can't block a buyer here. Doing nothing is an answer too.
+- check: what the organiser can look at in the orders or ask the buyer, and what they could then do. They can write to a buyer by email and refund a paid order in full, which cancels its tickets. They can't block a buyer or cancel a free order here. Doing nothing is an answer too.
 - Each one is one to three short sentences to the organiser, in %s. Don't repeat between them. Plain text without Markdown.`
 
 var orderCheckSchema = map[string]any{

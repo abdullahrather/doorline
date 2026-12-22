@@ -52,7 +52,7 @@ async function tokenFromMail(address: string, path: string): Promise<string> {
 /**
  * Makes one of everything the pages show, through the API as people would: an organiser with an
  * organisation, a venue with a seat map, a published event with standing, seated and paid tickets,
- * a confirmed order with one ticket sent on, and an order waiting for payment. The fictional names
+ * a confirmed order with one ticket sent on, a second one from the same mailbox, and an order waiting for payment. The fictional names
  * keep it apart from other data; each run makes its own.
  */
 export default async function seed() {
@@ -101,6 +101,8 @@ export default async function seed() {
     `buyer-${run}@example.com`,
   );
   const paid = await order([{ ticket_type_id: balcony, quantity: 2 }], "Ben Okafor", `payer-${run}@example.com`);
+  // The first buyer again, with an address that reaches the same mailbox: an order worth a look.
+  await order([{ ticket_type_id: standing, quantity: 1 }], "Ada Lindqvist", `buyer-${run}+again@example.com`);
   const holder = `holder-${run}@example.com`;
   await call("POST", `/public/orders/${encodeURIComponent(free.token)}/tickets/${free.order.tickets[0].id}/transfer`, { name: "Cleo Martin", email: holder, locale: "en" });
 

@@ -153,15 +153,15 @@ export const event = cache(async (lang: Locale, organisationId: string, eventId:
   );
 });
 
-/** The event's confirmed and refunded orders, newest first. */
-export const eventOrders = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+/** The event's confirmed and refunded orders, newest first, 50 at a time; q searches the buyers' names and emails. */
+export const eventOrders = cache(async (lang: Locale, organisationId: string, eventId: string, q = "", after?: string) => {
   const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
   return await dataOf(
     lang,
     back,
     await api.GET("/organisations/{organisationId}/events/{eventId}/orders", {
       headers: await headers(lang, back),
-      params: { path: { organisationId, eventId } },
+      params: { path: { organisationId, eventId }, query: { q: q || undefined, after } },
     }),
   );
 });

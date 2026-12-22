@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarParts, orderLimit, orderTotals } from "./ui";
+import { calendarParts, listLink, listQuery } from "./ui";
 
 describe("calendarParts", () => {
   it("shows the day as the venue's clocks show it", () => {
@@ -14,26 +14,16 @@ describe("calendarParts", () => {
   });
 });
 
-describe("orderTotals", () => {
-  const order = (status: string, total: number, refunded: number, quantity: number) => ({
-    status,
-    total_minor: total,
-    refunded_minor: refunded,
-    items: [{ quantity }],
+describe("searchable lists", () => {
+  const id = "01a29f4a-f69a-7fce-a669-cc379c4d0bbf";
+
+  it("keeps the search on the next page and leaves out what is empty", () => {
+    expect(listLink("/orders", "Ada & Co", id)).toBe(`/orders?q=Ada+%26+Co&after=${id}`);
+    expect(listLink("/orders", "")).toBe("/orders");
   });
 
-  it("counts confirmed tickets, revenue after refunds and what went back", () => {
-    expect(orderTotals([order("confirmed", 2400, 0, 2), order("confirmed", 2900, 1000, 1), order("refunded", 3600, 3600, 3)])).toEqual({
-      sold: 3,
-      revenue: 4300,
-      refunded: 4600,
-      partial: false,
-    });
-  });
-
-  it("says when the list stopped at the API's limit, so the totals are only of the newest orders", () => {
-    const many = Array.from({ length: orderLimit }, () => order("confirmed", 100, 0, 1));
-    expect(orderTotals(many).partial).toBe(true);
-    expect(orderTotals(many.slice(1)).partial).toBe(false);
+  it("reads the search and the cursor, and ignores a cursor that is none", () => {
+    expect(listQuery({ q: " ada ", after: id })).toEqual({ q: "ada", after: id });
+    expect(listQuery({ q: ["a", "b"], after: "nonsense" })).toEqual({ q: "", after: undefined });
   });
 });

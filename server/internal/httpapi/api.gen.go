@@ -629,6 +629,13 @@ type EventOrder struct {
 	TotalMinor int64 `json:"total_minor"`
 }
 
+// EventOrderPage defines model for EventOrderPage.
+type EventOrderPage struct {
+	// Next For `after`, to ask for the next page; none on the last.
+	Next   *openapi_types.UUID `json:"next,omitempty"`
+	Orders []EventOrder        `json:"orders"`
+}
+
 // EventReport defines model for EventReport.
 type EventReport struct {
 	// CheckIns Check-ins in 15-minute steps, oldest first.
@@ -1560,6 +1567,15 @@ type ExplainOrderCheckJSONBody struct {
 	Language Locale `json:"language"`
 }
 
+// ListEventOrdersParams defines parameters for ListEventOrders.
+type ListEventOrdersParams struct {
+	// Q Keeps the orders whose buyer's name or email contains this, in any case.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// After The `next` of the page before.
+	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
+}
+
 // ListPublicEventsParams defines parameters for ListPublicEvents.
 type ListPublicEventsParams struct {
 	// Language Shows the name and description in this language where the organiser has added them; the original otherwise.
@@ -1781,9 +1797,9 @@ type ServerInterface interface {
 	// ExplainOrderCheck Explain a group of orders worth a look (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation)
 	ExplainOrderCheck(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, checkId string)
-	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
+	// ListEventOrders The event's confirmed and refunded orders, newest first, 50 at a time (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
-	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, params ListEventOrdersParams)
 	// RefundOrder Send part or all of an order's payment back (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds)
 	RefundOrder(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, orderId openapi_types.UUID)
@@ -2868,8 +2884,37 @@ func (siw *ServerInterfaceWrapper) ListEventOrders(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEventOrdersParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListEventOrders(w, r, organisationId, eventId)
+		siw.Handler.ListEventOrders(w, r, organisationId, eventId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6510,13 +6555,14 @@ func (response ExplainOrderCheck503JSONResponse) VisitExplainOrderCheckResponse(
 type ListEventOrdersRequestObject struct {
 	OrganisationId OrganisationId `json:"organisationId"`
 	EventId        EventId        `json:"eventId"`
+	Params         ListEventOrdersParams
 }
 
 type ListEventOrdersResponseObject interface {
 	VisitListEventOrdersResponse(w http.ResponseWriter) error
 }
 
-type ListEventOrders200JSONResponse []EventOrder
+type ListEventOrders200JSONResponse EventOrderPage
 
 func (response ListEventOrders200JSONResponse) VisitListEventOrdersResponse(w http.ResponseWriter) error {
 
@@ -9227,7 +9273,7 @@ type StrictServerInterface interface {
 	// ExplainOrderCheck Explain a group of orders worth a look (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation)
 	ExplainOrderCheck(ctx context.Context, request ExplainOrderCheckRequestObject) (ExplainOrderCheckResponseObject, error)
-	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
+	// ListEventOrders The event's confirmed and refunded orders, newest first, 50 at a time (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error)
 	// RefundOrder Send part or all of an order's payment back (owners and managers)
@@ -10438,11 +10484,12 @@ func (sh *strictHandler) ExplainOrderCheck(w http.ResponseWriter, r *http.Reques
 }
 
 // ListEventOrders operation middleware
-func (sh *strictHandler) ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+func (sh *strictHandler) ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, params ListEventOrdersParams) {
 	var request ListEventOrdersRequestObject
 
 	request.OrganisationId = organisationId
 	request.EventId = eventId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListEventOrders(ctx, request.(ListEventOrdersRequestObject))

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,9 @@ import (
 )
 
 // An event's orders for its organisers, and refunds of them.
+
+// orderPage is how many orders the order list answers with at a time.
+const orderPage = 50
 
 func (s *Server) ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error) {
 	_, found, err := s.membership(ctx, request.OrganisationId)
@@ -28,11 +32,24 @@ func (s *Server) ListEventOrders(ctx context.Context, request ListEventOrdersReq
 	if err != nil {
 		return nil, err
 	}
-	orders, err := q.ListEventOrders(ctx, event.ID)
+	query := ""
+	if request.Params.Q != nil {
+		query = strings.TrimSpace(*request.Params.Q)
+	}
+	orders, err := q.ListEventOrders(ctx, db.ListEventOrdersParams{EventID: event.ID, After: request.Params.After, Query: likeEscape(query), Max: orderPage + 1})
 	if err != nil {
 		return nil, err
 	}
-	items, err := q.ListEventOrderItems(ctx, event.ID)
+	page := EventOrderPage{Orders: []EventOrder{}}
+	if len(orders) > orderPage {
+		orders = orders[:orderPage]
+		page.Next = &orders[orderPage-1].ID
+	}
+	ids := make([]uuid.UUID, 0, len(orders))
+	for _, o := range orders {
+		ids = append(ids, o.ID)
+	}
+	items, err := q.ListEventOrderItems(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -50,15 +67,14 @@ func (s *Server) ListEventOrders(ctx context.Context, request ListEventOrdersReq
 			TicketTypeID: item.TicketTypeID, Name: item.Name, Quantity: item.Quantity, PriceMinor: item.PriceMinor,
 		})
 	}
-	out := make(ListEventOrders200JSONResponse, 0, len(orders))
 	for _, o := range orders {
 		var code *string
 		if o.PromoCodeID != nil {
 			code = codeOf[*o.PromoCodeID]
 		}
-		out = append(out, eventOrderOut(o, byOrder[o.ID], code))
+		page.Orders = append(page.Orders, eventOrderOut(o, byOrder[o.ID], code))
 	}
-	return out, nil
+	return ListEventOrders200JSONResponse(page), nil
 }
 
 func (s *Server) RefundOrder(ctx context.Context, request RefundOrderRequestObject) (RefundOrderResponseObject, error) {

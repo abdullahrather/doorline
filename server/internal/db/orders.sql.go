@@ -315,9 +315,8 @@ func (q *Queries) GetOrderForReceipt(ctx context.Context, id uuid.UUID) (GetOrde
 const listEventOrderItems = `-- name: ListEventOrderItems :many
 SELECT order_items.order_id, order_items.ticket_type_id, ticket_types.name, order_items.quantity, order_items.price_minor
 FROM order_items
-JOIN orders ON orders.id = order_items.order_id
 JOIN ticket_types ON ticket_types.id = order_items.ticket_type_id
-WHERE orders.event_id = $1 AND orders.status IN ('confirmed', 'refunded')
+WHERE order_items.order_id = ANY($1::uuid[])
 ORDER BY ticket_types.id
 `
 
@@ -329,8 +328,8 @@ type ListEventOrderItemsRow struct {
 	PriceMinor   int64
 }
 
-func (q *Queries) ListEventOrderItems(ctx context.Context, eventID uuid.UUID) ([]ListEventOrderItemsRow, error) {
-	rows, err := q.db.Query(ctx, listEventOrderItems, eventID)
+func (q *Queries) ListEventOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]ListEventOrderItemsRow, error) {
+	rows, err := q.db.Query(ctx, listEventOrderItems, orderIds)
 	if err != nil {
 		return nil, err
 	}
@@ -357,14 +356,31 @@ func (q *Queries) ListEventOrderItems(ctx context.Context, eventID uuid.UUID) ([
 
 const listEventOrders = `-- name: ListEventOrders :many
 SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details FROM orders
-WHERE event_id = $1 AND status IN ('confirmed', 'refunded')
-ORDER BY created_at DESC
-LIMIT 500
+WHERE orders.event_id = $1 AND orders.status IN ('confirmed', 'refunded')
+    AND ($2::uuid IS NULL
+        OR (orders.created_at, orders.id) < (SELECT cursor.created_at, cursor.id FROM orders AS cursor WHERE cursor.id = $2 AND cursor.event_id = $1))
+    AND ($3::text = '' OR orders.name ILIKE '%' || $3 || '%' OR orders.email ILIKE '%' || $3 || '%')
+ORDER BY orders.created_at DESC, orders.id DESC
+LIMIT $4
 `
 
-// An event's confirmed and refunded orders, newest first.
-func (q *Queries) ListEventOrders(ctx context.Context, eventID uuid.UUID) ([]Order, error) {
-	rows, err := q.db.Query(ctx, listEventOrders, eventID)
+type ListEventOrdersParams struct {
+	EventID uuid.UUID
+	After   *uuid.UUID
+	Query   string
+	Max     int32
+}
+
+// An event's confirmed and refunded orders, newest first, from the one after the cursor on. query,
+// when not empty, keeps the orders whose name or email contains it; it is a LIKE pattern, so the
+// caller escapes % and _.
+func (q *Queries) ListEventOrders(ctx context.Context, arg ListEventOrdersParams) ([]Order, error) {
+	rows, err := q.db.Query(ctx, listEventOrders,
+		arg.EventID,
+		arg.After,
+		arg.Query,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -80,18 +80,22 @@ LEFT JOIN promo_codes ON promo_codes.id = orders.promo_code_id
 WHERE orders.id = $1;
 
 -- name: ListEventOrders :many
--- An event's confirmed and refunded orders, newest first.
+-- An event's confirmed and refunded orders, newest first, from the one after the cursor on. query,
+-- when not empty, keeps the orders whose name or email contains it; it is a LIKE pattern, so the
+-- caller escapes % and _.
 SELECT * FROM orders
-WHERE event_id = $1 AND status IN ('confirmed', 'refunded')
-ORDER BY created_at DESC
-LIMIT 500;
+WHERE orders.event_id = sqlc.arg(event_id) AND orders.status IN ('confirmed', 'refunded')
+    AND (sqlc.narg(after)::uuid IS NULL
+        OR (orders.created_at, orders.id) < (SELECT cursor.created_at, cursor.id FROM orders AS cursor WHERE cursor.id = sqlc.narg(after) AND cursor.event_id = sqlc.arg(event_id)))
+    AND (sqlc.arg(query)::text = '' OR orders.name ILIKE '%' || sqlc.arg(query) || '%' OR orders.email ILIKE '%' || sqlc.arg(query) || '%')
+ORDER BY orders.created_at DESC, orders.id DESC
+LIMIT sqlc.arg(max);
 
 -- name: ListEventOrderItems :many
 SELECT order_items.order_id, order_items.ticket_type_id, ticket_types.name, order_items.quantity, order_items.price_minor
 FROM order_items
-JOIN orders ON orders.id = order_items.order_id
 JOIN ticket_types ON ticket_types.id = order_items.ticket_type_id
-WHERE orders.event_id = $1 AND orders.status IN ('confirmed', 'refunded')
+WHERE order_items.order_id = ANY(sqlc.arg(order_ids)::uuid[])
 ORDER BY ticket_types.id;
 
 -- name: LockEventOrder :one

@@ -634,10 +634,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /**
-         * The event's confirmed and refunded orders, newest first (all members)
-         * @description At most 500.
-         */
+        /** The event's confirmed and refunded orders, newest first, 50 at a time (all members) */
         get: operations["listEventOrders"];
         put?: never;
         post?: never;
@@ -2060,6 +2057,14 @@ export interface components {
                 name?: string;
                 checked_in: number;
             }[];
+        };
+        EventOrderPage: {
+            orders: components["schemas"]["EventOrder"][];
+            /**
+             * Format: uuid
+             * @description For `after`, to ask for the next page; none on the last.
+             */
+            next?: string;
         };
         EventOrder: {
             /** Format: uuid */
@@ -3588,7 +3593,12 @@ export interface operations {
     };
     listEventOrders: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keeps the orders whose buyer's name or email contains this, in any case. */
+                q?: string;
+                /** @description The `next` of the page before. */
+                after?: string;
+            };
             header?: never;
             path: {
                 organisationId: components["parameters"]["OrganisationId"];
@@ -3598,13 +3608,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The orders. */
+            /** @description A page of orders. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOrder"][];
+                    "application/json": components["schemas"]["EventOrderPage"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

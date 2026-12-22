@@ -849,16 +849,22 @@ paths:
     get:
       tags: [Events]
       operationId: listEventOrders
-      summary: The event's confirmed and refunded orders, newest first (all members)
-      description: At most 500.
+      summary: The event's confirmed and refunded orders, newest first, 50 at a time (all members)
+      parameters:
+        - name: q
+          in: query
+          description: Keeps the orders whose buyer's name or email contains this, in any case.
+          schema: { type: string, maxLength: 200 }
+        - name: after
+          in: query
+          description: The `next` of the page before.
+          schema: { type: string, format: uuid }
       responses:
         '200':
-          description: The orders.
+          description: A page of orders.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/EventOrder' }
+              schema: { $ref: '#/components/schemas/EventOrderPage' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -2654,6 +2660,13 @@ components:
               id: { type: string, format: uuid }
               name: { type: string }
               checked_in: { type: integer }
+
+    EventOrderPage:
+      type: object
+      required: [orders]
+      properties:
+        orders: { type: array, items: { $ref: '#/components/schemas/EventOrder' } }
+        next: { type: string, format: uuid, description: 'For `after`, to ask for the next page; none on the last.' }
 
     EventOrder:
       type: object

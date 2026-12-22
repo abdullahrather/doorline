@@ -6,7 +6,7 @@ import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { hasLocale, type Locale } from "@/i18n/locales";
 import { api, type ApiError } from "./api/client";
 import type { components } from "./api/schema";
-import { localeOf, reach, text, type DraftState, type FormState, type TranslationState } from "./form-data";
+import { localeOf, reach, text, type DraftState, type FormState, type TranslationState, type ExplanationState } from "./form-data";
 import { toMinor } from "./money";
 import { toPpm } from "./tax";
 import { sessionToken } from "./session";
@@ -365,6 +365,24 @@ export async function draftTranslation(_: TranslationState, form: FormData): Pro
   if (!answer) return { error: t.errors.generic };
   if (answer.data) return { draft: answer.data };
   // The button has no inputs, so a refusal is said in words.
+  const state = failed(t, lang, answer);
+  return state.fields ? { error: Object.values(state.fields).join(" ") } : state;
+}
+
+/** Has the AI explain a group of orders worth a look. Changes nothing. */
+export async function explainOrderCheck(_: ExplanationState, form: FormData): Promise<ExplanationState> {
+  const lang = localeOf(form);
+  const t = getDictionary(lang);
+  const headers = await auth(lang);
+  const answer = await reach(() =>
+    api.POST("/organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation", {
+      headers,
+      params: { path: { organisationId: text(form, "organisation"), eventId: text(form, "event"), checkId: text(form, "check") } },
+      body: { language: lang },
+    }),
+  );
+  if (!answer) return { error: t.errors.generic };
+  if (answer.data) return { explanation: answer.data };
   const state = failed(t, lang, answer);
   return state.fields ? { error: Object.values(state.fields).join(" ") } : state;
 }

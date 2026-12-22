@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { locales, type Locale } from "@/i18n/locales";
-import type { DraftState, FormState, TranslationState } from "@/lib/form-data";
+import type { DraftState, ExplanationState, FormState, TranslationState } from "@/lib/form-data";
 import {
   acceptInvitation,
   createOrganisation,
@@ -13,6 +13,7 @@ import {
   deleteTranslation,
   draftEvent,
   draftTranslation,
+  explainOrderCheck,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -619,6 +620,42 @@ export function EventForm({
         {state.done && <Done>{t.dashboard.saved}</Done>}
         <Submit pending={pending}>{event ? t.dashboard.events.save : t.dashboard.events.create}</Submit>
       </form>
+    </div>
+  );
+}
+
+/** Has the AI put a group of orders worth a look in words. */
+export function ExplainOrdersForm({ t, fields }: { t: Dictionary; fields: Record<string, string> }) {
+  const c = t.dashboard.orderChecks;
+  const [state, action, pending] = useActionState<ExplanationState, FormData>(explainOrderCheck, {});
+  const { explanation } = state;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {!explanation && (
+        <form action={action} className="flex flex-wrap items-center gap-3">
+          <Hidden fields={fields} />
+          <button type="submit" disabled={pending} aria-busy={pending || undefined} className={buttonClass("secondary", "sm")}>
+            {pending && <Spinner />}
+            {c.explain}
+          </button>
+          <p className="text-sm text-muted">{c.hint}</p>
+        </form>
+      )}
+      <Message state={state} />
+      <div role="status" className="w-full">
+        {pending && <p className="sr-only">{c.explaining}</p>}
+        {explanation && (
+          <div className="flex animate-enter flex-col gap-3 rounded-xl bg-surface-2 p-4 text-sm">
+            {(["stands_out", "harmless", "check"] as const).map((part) => (
+              <div key={part} className="flex flex-col gap-0.5">
+                <h4 className="font-medium">{c[part]}</h4>
+                <p className="break-words whitespace-pre-line">{explanation[part]}</p>
+              </div>
+            ))}
+            <p className="text-xs text-muted">{c.caution}</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

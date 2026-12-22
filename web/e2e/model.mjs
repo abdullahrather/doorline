@@ -10,6 +10,12 @@ const draft = {
 
 const translation = { name: "Papiermonde – Live", description: "Die Paper Moons spielen ihr ganzes neues Album." };
 
+const explanation = {
+  stands_out: "Two orders went to one mailbox.",
+  harmless: "Someone may have ordered again for a friend.",
+  check: "Ask the buyer if both orders are meant.",
+};
+
 /**
  * Streams an answer a word at a time. About sales it first wishes to read the first event's report; a visitor's
  * question comes without tools, and is answered from the event in the instructions' last line.
@@ -46,7 +52,7 @@ createServer(async (request, response) => {
   for await (const chunk of request) body += chunk;
   if (body.includes('"stream":true')) return converse(response, body);
   const failing = body.includes("no answer");
-  const answer = body.includes('"event_translation"') ? translation : draft;
+  const answer = body.includes('"event_translation"') ? translation : body.includes('"order_check"') ? explanation : draft;
   setTimeout(() => {
     response.writeHead(failing ? 500 : 200, { "Content-Type": "application/json" });
     response.end(JSON.stringify(failing ? { error: { message: "overloaded" } } : { model: "stand-in", choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(answer) } }] }));

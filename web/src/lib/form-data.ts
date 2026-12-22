@@ -19,6 +19,9 @@ export type DraftState = FormState & { draft?: components["schemas"]["EventDraft
 /** The state of "Translate": the translation the model wrote last. */
 export type TranslationState = FormState & { draft?: components["schemas"]["EventText"] };
 
+/** The state of a form that explains a group of orders; nothing in it is saved. */
+export type ExplanationState = FormState & { explanation?: components["schemas"]["OrderCheckExplanation"] };
+
 export function text(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value : "";

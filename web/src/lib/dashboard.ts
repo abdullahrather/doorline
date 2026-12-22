@@ -19,6 +19,7 @@ export type Entrance = components["schemas"]["Entrance"];
 export type CheckInCounts = components["schemas"]["CheckInCounts"];
 export type Attendee = components["schemas"]["Attendee"];
 export type EventTranslation = components["schemas"]["EventTranslation"];
+export type OrderCheck = components["schemas"]["OrderCheck"];
 export type EventMessage = components["schemas"]["EventMessage"];
 
 // What the dashboard pages read. Each call happens once per request, however many parts of the
@@ -110,6 +111,18 @@ export const eventTranslations = cache(async (lang: Locale, organisationId: stri
     lang,
     back,
     await api.GET("/organisations/{organisationId}/events/{eventId}/translations", {
+      headers: await headers(lang, back),
+      params: { path: { organisationId, eventId } },
+    }),
+  );
+});
+
+export const orderChecks = cache(async (lang: Locale, organisationId: string, eventId: string) => {
+  const back = `/${lang}/dashboard/${organisationId}/events/${eventId}`;
+  return await dataOf(
+    lang,
+    back,
+    await api.GET("/organisations/{organisationId}/events/{eventId}/order-checks", {
       headers: await headers(lang, back),
       params: { path: { organisationId, eventId } },
     }),

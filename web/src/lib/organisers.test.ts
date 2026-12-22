@@ -31,6 +31,7 @@ const {
   deleteVenue,
   draftEvent,
   draftTranslation,
+  explainOrderCheck,
   saveTranslation,
   inviteMember,
   publishEvent,
@@ -173,6 +174,24 @@ describe("translations", () => {
 
     apiAnswers(422, { code: "invalid", message: "…", fields: { description: "refused" } });
     expect(await draftTranslation({}, form(version))).toEqual({ error: "The AI declined to translate this text." });
+  });
+});
+
+describe("explainOrderCheck", () => {
+  it("asks in the page's language, and says why there is no explanation", async () => {
+    const explanation = { stands_out: "Two orders.", harmless: "A friend.", check: "Ask." };
+    const fields = { lang: "de", organisation: org, event: eventId, check: "same_name-1" };
+    apiAnswers(200, explanation);
+    expect(await explainOrderCheck({}, form(fields))).toEqual({ explanation });
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: `/organisations/${org}/events/${eventId}/order-checks/same_name-1/explanation`,
+      body: { language: "de" },
+    });
+    expect(revalidated).toEqual([]);
+
+    apiAnswers(422, { code: "invalid", message: "…", fields: { explanation: "refused" } });
+    expect(await explainOrderCheck({}, form(fields))).toEqual({ error: "Die KI hat es abgelehnt, das zu erklären." });
   });
 });
 

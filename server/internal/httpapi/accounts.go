@@ -102,6 +102,11 @@ func (s *Server) SignUp(ctx context.Context, request SignUpRequestObject) (SignU
 	if len(fields) > 0 {
 		return SignUp422JSONResponse{invalid(fields)}, nil
 	}
+	if allowed, err := s.mayTryAccount(ctx); err != nil {
+		return nil, err
+	} else if !allowed {
+		return SignUp429JSONResponse{tooMany()}, nil
+	}
 
 	hash, err := auth.HashPassword(in.Password)
 	if err != nil {
@@ -159,6 +164,11 @@ func (s *Server) ResendVerification(ctx context.Context, request ResendVerificat
 	if !validEmail(email) {
 		return ResendVerification422JSONResponse{invalid(map[string]string{"email": "invalid"})}, nil
 	}
+	if allowed, err := s.mayTryAccount(ctx); err != nil {
+		return nil, err
+	} else if !allowed {
+		return ResendVerification429JSONResponse{tooMany()}, nil
+	}
 	if !s.mayEmail(ctx, email) {
 		return ResendVerification429JSONResponse{tooMany()}, nil
 	}
@@ -187,6 +197,11 @@ func (s *Server) LogIn(ctx context.Context, request LogInRequestObject) (LogInRe
 	}
 	if len(fields) > 0 {
 		return LogIn422JSONResponse{invalid(fields)}, nil
+	}
+	if allowed, err := s.mayTryAccount(ctx); err != nil {
+		return nil, err
+	} else if !allowed {
+		return LogIn429JSONResponse{tooMany()}, nil
 	}
 	allowed, err := s.LoginLimit.Allow(ctx, "login:"+email+":"+clientIP(ctx))
 	if err != nil {
@@ -243,6 +258,11 @@ func (s *Server) ForgotPassword(ctx context.Context, request ForgotPasswordReque
 	if !validEmail(email) {
 		return ForgotPassword422JSONResponse{invalid(map[string]string{"email": "invalid"})}, nil
 	}
+	if allowed, err := s.mayTryAccount(ctx); err != nil {
+		return nil, err
+	} else if !allowed {
+		return ForgotPassword429JSONResponse{tooMany()}, nil
+	}
 	if !s.mayEmail(ctx, email) {
 		return ForgotPassword429JSONResponse{tooMany()}, nil
 	}
@@ -268,6 +288,11 @@ func (s *Server) ResetPassword(ctx context.Context, request ResetPasswordRequest
 	checkPassword(in.Password, fields)
 	if len(fields) > 0 {
 		return ResetPassword422JSONResponse{invalid(fields)}, nil
+	}
+	if allowed, err := s.mayTryAccount(ctx); err != nil {
+		return nil, err
+	} else if !allowed {
+		return ResetPassword429JSONResponse{tooMany()}, nil
 	}
 	hash, err := auth.HashPassword(in.Password)
 	if err != nil {
@@ -329,6 +354,13 @@ func (s *Server) newEmailToken(ctx context.Context, user db.User, purpose string
 	}
 	err = q.CreateEmailToken(ctx, db.CreateEmailTokenParams{TokenHash: hash, UserID: user.ID, Purpose: purpose, ExpiresAt: time.Now().Add(lifetime)})
 	return token, err
+}
+
+// mayTryAccount counts a try at signing up, signing in or asking for an account email from the
+// caller's network address, whichever account it names; false once there have been too many. It
+// stops one password being tried on many accounts, and floods of password hashing and emails.
+func (s *Server) mayTryAccount(ctx context.Context) (bool, error) {
+	return s.AccountLimit.Allow(ctx, "account:"+clientIP(ctx))
 }
 
 // mayEmail counts an email asked for to address; false once there have been too many.

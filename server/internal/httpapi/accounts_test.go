@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -117,14 +118,15 @@ func newTestAPI(t *testing.T) *testAPI {
 
 	box := &outbox{}
 	s := &Server{
-		DB:         pool,
-		Redis:      fakePinger{}, // the health check has its own test
-		Mail:       box,
-		LoginLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
-		EmailLimit: ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
-		OrderLimit: ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
-		QueueLimit: ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
-		AILimit:    ratelimit.Limiter{Redis: rdb, Limit: 3, Window: time.Hour},
+		DB:           pool,
+		Redis:        fakePinger{}, // the health check has its own test
+		Mail:         box,
+		AccountLimit: ratelimit.Limiter{Redis: rdb, Limit: 50, Window: 15 * time.Minute},
+		LoginLimit:   ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
+		EmailLimit:   ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
+		OrderLimit:   ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
+		QueueLimit:   ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
+		AILimit:      ratelimit.Limiter{Redis: rdb, Limit: 3, Window: time.Hour},
 
 		VisitorAILimit: ratelimit.Limiter{Redis: rdb, Limit: 3, Window: time.Hour},
 		EventAILimit:   ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
@@ -264,6 +266,46 @@ func TestSignInRefusesWrongDetailsAndSlowsGuessing(t *testing.T) {
 		a.expect("POST", "/auth/login", "", map[string]any{"email": "mira@example.com", "password": "wrong password"}, 401)
 	}
 	a.expect("POST", "/auth/login", "", map[string]any{"email": "mira@example.com", "password": "right password"}, 429)
+}
+
+func TestAccountTriesAreLimitedPerNetworkAddress(t *testing.T) {
+	routes := map[string]map[string]any{
+		"/auth/signup":              {"password": "long enough pw", "name": "Mira", "locale": "en"},
+		"/auth/login":               {"password": "a common password"},
+		"/auth/resend-verification": {},
+		"/auth/forgot-password":     {},
+		"/auth/reset-password":      {"token": "unknown", "password": "long enough pw"},
+	}
+	for path, body := range routes {
+		t.Run(path, func(t *testing.T) {
+			a := newTestAPI(t)
+			a.server.AccountLimit.Limit = 3
+			from := func(address string, try int) int {
+				if path != "/auth/reset-password" {
+					body["email"] = fmt.Sprintf("someone-%d@example.com", try) // another account each time
+				}
+				raw, _ := json.Marshal(body)
+				r := httptest.NewRequest("POST", path, bytes.NewReader(raw))
+				r.Header.Set("Content-Type", "application/json")
+				r.RemoteAddr = address + ":5000"
+				rec := httptest.NewRecorder()
+				a.handler.ServeHTTP(rec, r)
+				a.server.WaitForMail()
+				return rec.Code
+			}
+			for try := range 3 {
+				if status := from("203.0.113.7", try); status == 429 {
+					t.Fatalf("try %d was refused", try+1)
+				}
+			}
+			if status := from("203.0.113.7", 3); status != 429 {
+				t.Fatalf("the fourth try from one address: status %d, want 429", status)
+			}
+			if status := from("203.0.113.8", 4); status == 429 {
+				t.Fatal("another address was refused too")
+			}
+		})
+	}
 }
 
 func TestExpiredLinksDontWork(t *testing.T) {

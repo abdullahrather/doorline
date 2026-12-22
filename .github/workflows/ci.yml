@@ -251,27 +251,50 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      ios: ${{ steps.diff.outputs.ios }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
-      # Pull requests skip the slow app build unless they change how the app is built, or carry the
-      # build-all label (the last pull request of a piece of work). Main builds after every merge.
+      # Pull requests skip the Android build unless they change how the app is built, and skip the
+      # iOS build. The build-all label (the last pull request of a piece of work) builds both once
+      # when it's added or the pull request opens, and again only for pushes that touch the app or the
+      # build workflows, so a fix to the docs or the server doesn't wait for them. Main builds both
+      # after every merge.
       - id: diff
         name: Does this change need the app built?
+        env:
+          BUILD_ALL: ${{ contains(github.event.pull_request.labels.*.name, 'build-all') }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
         run: |
-          if [ "${{ github.event_name }}" != pull_request ] || [ "${{ contains(github.event.pull_request.labels.*.name, 'build-all') }}" = true ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # The iOS build takes about half an hour on GitHub's free macOS runner, most of it compiling,
+          # so pull requests get it only with build-all; main builds it after every merge.
+          build() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "ios=${2:-$1}" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "${{ github.event_name }}" != pull_request ] && build true
+          packaging='^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'
           # A pull request is checked out as its merge commit, so its first parent is the base branch.
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
-          if echo "$files" | grep -qE '^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "app=false" >> "$GITHUB_OUTPUT"
+          if [ "$BUILD_ALL" != true ]; then
+            echo "$files" | grep -qE "$packaging" && build true false
+            build false
           fi
+          case "$ACTION" in
+            opened | reopened) build true ;;
+            # Adding or removing any other label changes nothing in the code.
+            labeled) [ "$LABEL" = build-all ] && build true; build false ;;
+            unlabeled) build false ;;
+          esac
+          # A push to a build-all pull request: build when it changes the app or the build workflows.
+          # Without the earlier commit (a force push that dropped it), build to be safe.
+          git fetch --quiet --depth=100 origin "$BEFORE" "$AFTER" 2>/dev/null || build true
+          pushed=$(git diff --name-only "$BEFORE" "$AFTER") || build true
+          echo "This push changed: $pushed"
+          echo "$pushed" | grep -qE '^(app/|\.github/workflows/(android|ios|ci)\.yml$)' && build true
+          build false
 
   android:
     name: Build
@@ -286,4 +309,4 @@ jobs:
     needs: changes
     uses: ./.github/workflows/ios.yml
     with:
-      skip: ${{ needs.changes.outputs.app != 'true' }}
+      skip: ${{ needs.changes.outputs.ios != 'true' }}

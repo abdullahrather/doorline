@@ -54,3 +54,32 @@ func TestQueueProofBits(t *testing.T) {
 		}
 	}
 }
+
+func TestOneAIModel(t *testing.T) {
+	tests := []struct {
+		name, claudeKey, baseURL, model string
+		valid                           bool
+	}{
+		{"off", "", "", "", true},
+		{"claude", "key", "", "", true},
+		{"compatible", "", "http://localhost:11434/v1", "local", true},
+		{"compatible without a model", "", "http://localhost:11434/v1", "", false},
+		{"both", "key", "http://localhost:11434/v1", "local", false},
+	}
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("REDIS_URL", "redis://x")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ANTHROPIC_API_KEY", tt.claudeKey)
+			t.Setenv("AI_BASE_URL", tt.baseURL)
+			t.Setenv("AI_MODEL", tt.model)
+			c, err := FromEnv()
+			if (err == nil) != tt.valid {
+				t.Fatalf("FromEnv: %v", err)
+			}
+			if c.AnthropicKey != tt.claudeKey || c.AIBaseURL != tt.baseURL || c.AIModel != tt.model {
+				t.Fatalf("FromEnv = %+v", c)
+			}
+		})
+	}
+}

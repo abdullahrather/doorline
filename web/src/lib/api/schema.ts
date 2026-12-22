@@ -419,6 +419,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/event-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write an event's name and description from rough notes (owners and managers)
+         * @description An AI model writes the text from the notes alone and lists what they leave open. Nothing is saved: the organiser checks the text and creates the event with it.
+         */
+        post: operations["draftEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations/{organisationId}/events/{eventId}": {
         parameters: {
             query?: never;
@@ -1192,6 +1214,19 @@ export interface components {
             /** @description Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to 100,000, are let in to order. No waiting room when empty. */
             admit_per_minute?: number;
         };
+        EventDraftInput: {
+            /** @description What the event is, in any form and language, 1 to 5,000 characters. `fields.notes` is `refused` when the model declines to write from them. */
+            notes: string;
+            language: components["schemas"]["Locale"];
+        };
+        EventDraft: {
+            /** @description 1 to 150 characters. */
+            name: string;
+            /** @description Plain text, 1 to 10,000 characters. */
+            description: string;
+            /** @description Questions the notes leave open, for the organiser to answer. */
+            missing: string[];
+        };
         /** @enum {string} */
         EventStatus: "draft" | "published";
         Event: {
@@ -1964,6 +1999,15 @@ export interface components {
         };
         /** @description Too many attempts; try again later (`code`: `rate_limited`). */
         TooMany: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description This server has no AI model set up (`code`: `ai_off`), or the model gave no usable answer and trying again may help (`ai_unavailable`). */
+        NoAI: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2798,6 +2842,38 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
+        };
+    };
+    draftEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventDraftInput"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDraft"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["NoAI"];
         };
     };
     getEvent: {

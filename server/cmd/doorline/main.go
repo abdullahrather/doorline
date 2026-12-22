@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/abdullahrather/doorline/server/internal/ai"
 	"github.com/abdullahrather/doorline/server/internal/config"
 	"github.com/abdullahrather/doorline/server/internal/httpapi"
 	"github.com/abdullahrather/doorline/server/internal/live"
@@ -65,6 +67,7 @@ func run(log *slog.Logger) error {
 		EmailLimit:     ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
 		OrderLimit:     ratelimit.Limiter{Redis: rdb, Limit: 20, Window: 15 * time.Minute},
 		QueueLimit:     ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Minute},
+		AILimit:        ratelimit.Limiter{Redis: rdb, Limit: 30, Window: time.Hour},
 		Live:           live.Hub{Redis: rdb},
 		Queue:          queue.Room{Redis: rdb, ProofBits: cfg.QueueProofBits, PassFor: 15 * time.Minute},
 		TrustedProxies: cfg.TrustedProxies,
@@ -75,6 +78,14 @@ func run(log *slog.Logger) error {
 		api.Payments = payments.NewStripe(cfg.StripeSecretKey, cfg.StripeWebhookSecret, "")
 	} else {
 		log.Warn("STRIPE_SECRET_KEY is not set: paid orders can't be paid")
+	}
+	switch {
+	case cfg.AnthropicKey != "":
+		api.AI = ai.NewClaude(cfg.AnthropicKey, cmp.Or(cfg.AIModel, ai.DefaultClaudeModel), "", log)
+	case cfg.AIBaseURL != "":
+		api.AI = &ai.Compatible{BaseURL: cfg.AIBaseURL, Model: cfg.AIModel, Key: cfg.AIKey, ReasoningEffort: cfg.AIReasoningEffort, Log: log}
+	default:
+		log.Info("no AI model is set: the AI features are off")
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

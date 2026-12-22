@@ -12,9 +12,19 @@
 
 Organisers sell tickets to their events, buyers keep QR tickets in the app, and door staff scan them, even with no signal.
 
-> Doorline is in early development. This page describes what works today.
+![Opening an event, choosing two tickets and letting the seat map find the best seats](docs/screenshots/demo.webp)
 
-## What works today
+| Upcoming events | Choosing seats |
+|---|---|
+| ![Four upcoming events with dates, venues and prices](docs/screenshots/1-events.webp) | ![A theatre's seat map with free, sold and chosen seats](docs/screenshots/2-seats.webp) |
+| **The buyer's tickets** | **The live report** |
+| ![A confirmed order with two tickets, each with its seat and QR code](docs/screenshots/3-tickets.webp) | ![An event's sales per day and check-ins per entrance, updating live](docs/screenshots/4-report.webp) |
+| **Orders and refunds** | **The app** |
+| ![An event's orders with search, amounts and refunds](docs/screenshots/5-orders.webp) | ![The app: a ticket with its QR code, finding a guest by name, and letting them in](docs/screenshots/6-app.webp) |
+
+Everything in the pictures is made up: it is the [demo data](#demo-data), which one command puts into your own copy. The app's screens were taken in a browser at a phone's size.
+
+## What it does
 
 - **Accounts**, in English and German: sign up, confirm the email address, sign in and out, and reset a forgotten password on the website, and sign in and out in the app. The website keeps the session in an httpOnly cookie that only its server reads; the app keeps it in the phone's secure storage (Keychain or Keystore). Passwords are hashed with Argon2id, only hashes of session and email tokens are stored, sign-in attempts and emails are rate limited, and the API never reveals whether an address has an account.
 - **Your data**: signed-in people can download everything kept about them, and delete their account with their password. Tickets for events to come stay valid; names and email addresses on orders and tickets are erased once the event has ended, and what was bought and paid stays for the organiser's books. A server job deletes expired sessions and links, and unpaid orders and invitations after 30 days. Stripe keeps its own record of payments, which the organiser manages there.

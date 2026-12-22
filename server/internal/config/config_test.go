@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"net/netip"
 	"reflect"
 	"testing"
@@ -81,5 +83,21 @@ func TestOneAIModel(t *testing.T) {
 				t.Fatalf("FromEnv = %+v", c)
 			}
 		})
+	}
+}
+
+func TestTicketKeySecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("REDIS_URL", "redis://x")
+	secret := bytes.Repeat([]byte{7}, 32)
+	t.Setenv("TICKET_KEY_SECRET", base64.StdEncoding.EncodeToString(secret))
+	if c, err := FromEnv(); err != nil || !bytes.Equal(c.TicketKeySecret, secret) {
+		t.Fatalf("TicketKeySecret = %x, %v", c.TicketKeySecret, err)
+	}
+	for _, v := range []string{"not base64!", base64.StdEncoding.EncodeToString(secret[:16])} {
+		t.Setenv("TICKET_KEY_SECRET", v)
+		if _, err := FromEnv(); err == nil {
+			t.Fatalf("%q was accepted", v)
+		}
 	}
 }

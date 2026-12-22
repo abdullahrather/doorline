@@ -26,6 +26,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/internal/tickets"
 	"github.com/abdullahrather/doorline/server/migrations"
 )
 
@@ -116,8 +117,13 @@ func newTestAPI(t *testing.T) *testAPI {
 		t.Fatal(err)
 	}
 
+	keys, err := tickets.NewKeys(bytes.Repeat([]byte{1}, tickets.SecretSize))
+	if err != nil {
+		t.Fatal(err)
+	}
 	box := &outbox{}
 	s := &Server{
+		TicketKeys:   keys,
 		DB:           pool,
 		Redis:        fakePinger{}, // the health check has its own test
 		Mail:         box,

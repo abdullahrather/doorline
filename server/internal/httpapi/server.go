@@ -22,6 +22,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/mail"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/internal/tickets"
 )
 
 // Pinger is anything the health check can ask whether it is reachable.
@@ -68,6 +69,8 @@ type Server struct {
 	// address and per event.
 	VisitorAILimit ratelimit.Limiter
 	EventAILimit   ratelimit.Limiter
+	// TicketKeys seals the keys that sign events' tickets.
+	TicketKeys tickets.Keys
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
 	WebURL string
 	Log    *slog.Logger

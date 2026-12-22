@@ -207,8 +207,13 @@ func (s *Server) CreateEvent(ctx context.Context, request CreateEventRequestObje
 	}
 	// A new slug is tried when one is taken, which is very unlikely.
 	var event db.Event
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
 	for attempt := 0; ; attempt++ {
 		event, err = s.queries().CreateEvent(ctx, db.CreateEventParams{
+			ID: id, TicketKeySeed: s.TicketKeys.NewSeed(id),
 			OrganisationID: m.Organisation.ID, VenueID: in.VenueId, Slug: newSlug(in.Name), Name: in.Name, Description: *in.Description,
 			StartsAt: in.StartsAt, EndsAt: in.EndsAt, TimeZone: in.TimeZone, Currency: in.Currency, TaxRatePpm: int32(*in.TaxRatePpm),
 			AdmitPerMinute: int32Ptr(in.AdmitPerMinute),

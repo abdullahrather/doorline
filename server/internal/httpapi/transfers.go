@@ -129,7 +129,10 @@ func (s *Server) GetHeldTicket(ctx context.Context, request GetHeldTicketRequest
 	out.Seat, _ = ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
 	out.Event.Slug, out.Event.Name, out.Event.StartsAt, out.Event.EndsAt, out.Event.TimeZone = d.EventSlug, d.EventName, d.EventStartsAt, d.EventEndsAt, d.EventTimeZone
 	if d.Ticket.Status == "valid" {
-		code := ticketCode(d)
+		code, err := s.ticketCode(d)
+		if err != nil {
+			return nil, err
+		}
 		out.Code = &code
 	}
 	return GetHeldTicket200JSONResponse(out), nil
@@ -180,10 +183,14 @@ func (s *Server) TransferHeldTicket(ctx context.Context, request TransferHeldTic
 }
 
 // ticketCode signs a ticket's current version, with its seat.
-func ticketCode(d db.GetTicketDetailsRow) string {
+func (s *Server) ticketCode(d db.GetTicketDetailsRow) (string, error) {
 	t := d.Ticket
+	seed, err := s.TicketKeys.Open(t.EventID, d.EventTicketKeySeed)
+	if err != nil {
+		return "", err
+	}
 	_, seat := ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
-	return tickets.Sign(d.EventTicketKeySeed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat})
+	return tickets.Sign(seed, tickets.Ticket{ID: t.ID, EventID: t.EventID, TicketTypeID: t.TicketTypeID, Version: uint32(t.Version), Seat: seat}), nil
 }
 
 // sendTransferredTicket emails a ticket's new holder their link, with the ticket as a PDF. from is
@@ -194,12 +201,17 @@ func (s *Server) sendTransferredTicket(ctx context.Context, ticketID uuid.UUID, 
 		s.Log.Error("transfer email not sent", "ticket", ticketID, "err", err)
 		return
 	}
+	code, err := s.ticketCode(d)
+	if err != nil {
+		s.Log.Error("transfer email not sent", "ticket", ticketID, "err", err)
+		return
+	}
 	de := *d.Ticket.HolderLocale == "de"
 	seat, _ := ticketSeat(d.SectionName, d.SeatRow, d.SeatNumber, d.SeatKind)
 	pdf, err := ticketpdf.Render(ticketpdf.Doc{
 		German: de, Event: d.EventName, When: formatWhen(d.EventStartsAt, d.EventTimeZone, de),
 		Venue: d.VenueName + ", " + d.VenueAddress + ", " + d.VenueCity, Buyer: *d.Ticket.HolderName, Order: orderNumber(db.Order{ID: d.Ticket.OrderID}),
-		Tickets: []ticketpdf.Ticket{{Name: d.TicketTypeName, Code: ticketCode(d), Seat: pdfSeat(seat)}},
+		Tickets: []ticketpdf.Ticket{{Name: d.TicketTypeName, Code: code, Seat: pdfSeat(seat)}},
 	})
 	if err != nil {
 		s.Log.Error("ticket PDF not attached", "ticket", ticketID, "err", err)

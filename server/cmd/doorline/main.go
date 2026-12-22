@@ -23,6 +23,7 @@ import (
 	"github.com/abdullahrather/doorline/server/internal/payments"
 	"github.com/abdullahrather/doorline/server/internal/queue"
 	"github.com/abdullahrather/doorline/server/internal/ratelimit"
+	"github.com/abdullahrather/doorline/server/internal/tickets"
 	"github.com/abdullahrather/doorline/server/migrations"
 )
 
@@ -76,6 +77,16 @@ func run(log *slog.Logger) error {
 		TrustedProxies: cfg.TrustedProxies,
 		WebURL:         cfg.WebURL,
 		Log:            log,
+	}
+	if cfg.TicketKeySecret != nil {
+		if api.TicketKeys, err = tickets.NewKeys(cfg.TicketKeySecret); err != nil {
+			return err
+		}
+	} else {
+		log.Warn("TICKET_KEY_SECRET is not set: the keys that sign tickets are stored unencrypted")
+	}
+	if err := api.SealTicketKeys(ctx); err != nil {
+		return err
 	}
 	if cfg.StripeSecretKey != "" {
 		api.Payments = payments.NewStripe(cfg.StripeSecretKey, cfg.StripeWebhookSecret, "")

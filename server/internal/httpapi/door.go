@@ -2,13 +2,11 @@ package httpapi
 
 import (
 	"context"
-	"encoding/base64"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/abdullahrather/doorline/server/internal/db"
-	"github.com/abdullahrather/doorline/server/internal/tickets"
 	"github.com/google/uuid"
 )
 
@@ -189,10 +187,11 @@ func (s *Server) GetDoorList(ctx context.Context, request GetDoorListRequestObje
 		return GetDoorList404JSONResponse{notFound()}, nil
 	}
 	q := s.queries()
-	out := DoorList{
-		Event:     apiEvent(event),
-		TicketKey: TicketKey{Algorithm: Ed25519, PublicKey: base64.RawURLEncoding.EncodeToString(tickets.PublicKey(event.TicketKeySeed))},
+	key, err := s.ticketKey(event)
+	if err != nil {
+		return nil, err
 	}
+	out := DoorList{Event: apiEvent(event), TicketKey: key}
 	types, err := q.ListTicketTypes(ctx, event.ID)
 	if err != nil {
 		return nil, err

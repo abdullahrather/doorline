@@ -155,3 +155,57 @@ func TestTheReceiptCarriesTheTicketsAsAPDF(t *testing.T) {
 		t.Fatalf("paid receipt: %d mails", len(sent))
 	}
 }
+
+func TestTicketKeysAreSealedInTheDatabase(t *testing.T) {
+	a := newTestAPI(t)
+	ctx := t.Context()
+	sealing := a.server.TicketKeys
+	stored := func(e saleEvent) (seed []byte) {
+		t.Helper()
+		if err := a.pool.QueryRow(ctx, "SELECT ticket_key_seed FROM events WHERE id = $1", e.id).Scan(&seed); err != nil {
+			t.Fatal(err)
+		}
+		return seed
+	}
+
+	// An event made before there was a secret has its seed as it is, and a buyer has a code.
+	a.server.TicketKeys = tickets.Keys{}
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 10, "max_per_order": 4})
+	if n := len(stored(e)); n != 32 {
+		t.Fatalf("without a secret the seed is %d bytes", n)
+	}
+	buyer := a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("ada@example.com", e.types["Guest list"], 1), 201)["token"].(string)
+	key, code := a.ticketKey(e, e.owner), a.orderTickets(buyer)[0]["code"]
+
+	// The next start with a secret seals it. Scanners' keys and codes already sent stay the same.
+	a.server.TicketKeys = sealing
+	for range 2 { // sealing again changes nothing
+		if err := a.server.SealTicketKeys(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(stored(e)); n != 60 {
+		t.Fatalf("the seed wasn't sealed: %d bytes", n)
+	}
+	if !bytes.Equal(a.ticketKey(e, e.owner), key) || a.orderTickets(buyer)[0]["code"] != code {
+		t.Fatal("sealing changed the event's key or a ticket's code")
+	}
+
+	// A new event's seed is sealed from the start.
+	venue := a.expect("POST", e.base+"/venues", e.owner, map[string]any{"name": "Hall", "address": "Weg 2", "city": "Bremen", "country": "DE"}, 201)["id"]
+	made := a.expect("POST", e.base+"/events", e.owner, map[string]any{
+		"venue_id": venue, "name": "Other", "starts_at": time.Now().Add(48 * time.Hour), "ends_at": time.Now().Add(50 * time.Hour), "time_zone": "Europe/Berlin", "currency": "EUR",
+	}, 201)
+	if n := len(stored(saleEvent{id: made["id"].(string)})); n != 60 {
+		t.Fatalf("a new event's seed is %d bytes", n)
+	}
+
+	// Without the secret, or with another, the server refuses to start instead of failing at the door.
+	wrong, _ := tickets.NewKeys(bytes.Repeat([]byte{2}, tickets.SecretSize))
+	for name, keys := range map[string]tickets.Keys{"no secret": {}, "another secret": wrong} {
+		a.server.TicketKeys = keys
+		if err := a.server.SealTicketKeys(ctx); err == nil {
+			t.Errorf("%s: started", name)
+		}
+	}
+}

@@ -30,8 +30,8 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 }
 
 const createEvent = `-- name: CreateEvent :one
-INSERT INTO events (organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, admit_per_minute)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO events (organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, tax_rate_ppm, admit_per_minute, id, ticket_key_seed)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id, organisation_id, venue_id, slug, name, description, starts_at, ends_at, time_zone, currency, published_at, created_at, tax_rate_ppm, ticket_key_seed, admit_per_minute, reminder_sent_at
 `
 
@@ -47,6 +47,8 @@ type CreateEventParams struct {
 	Currency       string
 	TaxRatePpm     int32
 	AdmitPerMinute *int32
+	ID             uuid.UUID
+	TicketKeySeed  []byte
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error) {
@@ -62,6 +64,8 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		arg.Currency,
 		arg.TaxRatePpm,
 		arg.AdmitPerMinute,
+		arg.ID,
+		arg.TicketKeySeed,
 	)
 	var i Event
 	err := row.Scan(

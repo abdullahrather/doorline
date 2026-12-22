@@ -1,0 +1,58 @@
+name: Dependencies
+
+# Known vulnerabilities in what Doorline ships. Only for changes to the dependencies, and weekly:
+# an advisory published today must not fail a pull request that has nothing to do with it.
+on:
+  pull_request:
+    paths: &paths
+      - server/go.mod
+      - server/go.sum
+      - "*/package-lock.json"
+      - .github/workflows/dependencies.yml
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: "37 5 * * 1"
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  npm:
+    name: npm audit (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [web, app]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Tools that only run in development and tests aren't shipped.
+      - run: npm audit --omit=dev

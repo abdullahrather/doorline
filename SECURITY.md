@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Doorline has no releases yet. Security fixes go into `main`.
+Security fixes go into `main` and the next release. Only the latest release is supported.
 
 ## Reporting a vulnerability
 

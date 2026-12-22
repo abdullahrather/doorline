@@ -5,10 +5,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -118,6 +120,9 @@ func run(log *slog.Logger) error {
 	if err := api.SealTicketKeys(ctx); err != nil {
 		return err
 	}
+	if len(os.Args) > 1 && os.Args[1] == "demo" {
+		return createDemo(ctx, api, strings.Join(os.Args[2:], " "), cfg.WebURL)
+	}
 	if cfg.StripeSecretKey != "" {
 		api.Payments = payments.NewStripe(cfg.StripeSecretKey, cfg.StripeWebhookSecret, "")
 	} else {
@@ -160,6 +165,24 @@ func run(log *slog.Logger) error {
 	shutdownErr := srv.Shutdown(shutdownCtx)
 	api.WaitForMail() // each send times out after 10 s
 	return shutdownErr
+}
+
+// createDemo fills the database with demo data and prints how to look at it.
+func createDemo(ctx context.Context, api *httpapi.Server, password, webURL string) error {
+	demo, err := api.CreateDemo(ctx, password)
+	if err != nil {
+		return err
+	}
+	fmt.Printf(`
+Doorline has a made-up organiser now. Sign in on %[1]s with your password and:
+
+  %[2]s  owner
+  %[3]s  manager
+  %[4]s  door staff
+
+A buyer's order: %[1]s/en/orders/%[5]s
+`, webURL, demo.Owner, demo.Manager, demo.Door, demo.OrderToken)
+	return nil
 }
 
 // redisPinger adapts the Redis client to httpapi.Pinger.

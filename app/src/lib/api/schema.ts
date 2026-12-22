@@ -602,6 +602,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/events/{eventId}/order-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Orders worth a look, because they may come from one buyer or be for resale (owners and managers)
+         * @description Found by fixed rules over the event's confirmed orders, most tickets first; at most 50 groups. A group is a hint for a person to check, not a finding: nothing is blocked, cancelled or refunded because of it.
+         */
+        get: operations["listOrderChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain a group of orders worth a look (owners and managers)
+         * @description An AI model says what stands out, how it could be harmless and what to check. It gets the figures only: no names, addresses or order numbers. Nothing is saved. `fields.explanation` is `refused` when the model declines.
+         */
+        post: operations["explainOrderCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations/{organisationId}/events/{eventId}/ticket-key": {
         parameters: {
             query?: never;
@@ -1949,6 +1996,62 @@ export interface components {
                 /** Format: int64 */
                 price_minor: number;
             }[];
+        };
+        OrderCheck: {
+            id: string;
+            /**
+             * @description `same_mailbox`: addresses that deliver to one mailbox, such as with a plus and a label. `same_name`: one name with at least three mailboxes. `all_sent_on`: a buyer sent all of their tickets on to others, at least four.
+             * @enum {string}
+             */
+            signal: "same_mailbox" | "same_name" | "all_sent_on";
+            /** Format: int64 */
+            order_count: number;
+            /** Format: int64 */
+            tickets: number;
+            /**
+             * Format: int64
+             * @description Tickets the buyers sent on to someone else.
+             */
+            sent_on: number;
+            /**
+             * Format: int64
+             * @description Different email addresses in the orders.
+             */
+            addresses: number;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            /** @description The ticket types of which these orders together have more than one buyer may. */
+            over_limit: components["schemas"]["OverLimit"][];
+            /** @description The first 20 of the orders, oldest first. */
+            orders: components["schemas"]["CheckedOrder"][];
+        };
+        OverLimit: {
+            name: string;
+            max_per_buyer: number;
+            /** Format: int64 */
+            tickets: number;
+        };
+        CheckedOrder: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** Format: int64 */
+            tickets: number;
+            /** Format: int64 */
+            sent_on: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OrderCheckExplanation: {
+            /** @description What is unusual about these orders. */
+            stands_out: string;
+            /** @description How it could have come about without anything wrong. */
+            harmless: string;
+            /** @description What the organiser can look at or do. */
+            check: string;
         };
         RefundInput: {
             /** Format: int64 */
@@ -3345,6 +3448,68 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listOrderChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups of orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCheck"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    explainOrderCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                eventId: components["parameters"]["EventId"];
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    language: components["schemas"]["Locale"];
+                };
+            };
+        };
+        responses: {
+            /** @description The explanation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCheckExplanation"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["NoAI"];
         };
     };
     getTicketKey: {

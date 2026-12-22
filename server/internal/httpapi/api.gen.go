@@ -143,6 +143,27 @@ func (e Locale) Valid() bool {
 	}
 }
 
+// Defines values for OrderCheckSignal.
+const (
+	AllSentOn   OrderCheckSignal = "all_sent_on"
+	SameMailbox OrderCheckSignal = "same_mailbox"
+	SameName    OrderCheckSignal = "same_name"
+)
+
+// Valid indicates whether the value is a known member of the OrderCheckSignal enum.
+func (e OrderCheckSignal) Valid() bool {
+	switch e {
+	case AllSentOn:
+		return true
+	case SameMailbox:
+		return true
+	case SameName:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderStatus.
 const (
 	Confirmed OrderStatus = "confirmed"
@@ -369,6 +390,16 @@ type CheckInCounts struct {
 
 	// Tickets Valid tickets.
 	Tickets int `json:"tickets"`
+}
+
+// CheckedOrder defines model for CheckedOrder.
+type CheckedOrder struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Email     string             `json:"email"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	SentOn    int64              `json:"sent_on"`
+	Tickets   int64              `json:"tickets"`
 }
 
 // CreatedOrder defines model for CreatedOrder.
@@ -781,6 +812,44 @@ type Order struct {
 	TotalMinor int64    `json:"total_minor"`
 }
 
+// OrderCheck defines model for OrderCheck.
+type OrderCheck struct {
+	// Addresses Different email addresses in the orders.
+	Addresses  int64     `json:"addresses"`
+	FirstAt    time.Time `json:"first_at"`
+	Id         string    `json:"id"`
+	LastAt     time.Time `json:"last_at"`
+	OrderCount int64     `json:"order_count"`
+
+	// Orders The first 20 of the orders, oldest first.
+	Orders []CheckedOrder `json:"orders"`
+
+	// OverLimit The ticket types of which these orders together have more than one buyer may.
+	OverLimit []OverLimit `json:"over_limit"`
+
+	// SentOn Tickets the buyers sent on to someone else.
+	SentOn int64 `json:"sent_on"`
+
+	// Signal `same_mailbox`: addresses that deliver to one mailbox, such as with a plus and a label. `same_name`: one name with at least three mailboxes. `all_sent_on`: a buyer sent all of their tickets on to others, at least four.
+	Signal  OrderCheckSignal `json:"signal"`
+	Tickets int64            `json:"tickets"`
+}
+
+// OrderCheckSignal `same_mailbox`: addresses that deliver to one mailbox, such as with a plus and a label. `same_name`: one name with at least three mailboxes. `all_sent_on`: a buyer sent all of their tickets on to others, at least four.
+type OrderCheckSignal string
+
+// OrderCheckExplanation defines model for OrderCheckExplanation.
+type OrderCheckExplanation struct {
+	// Check What the organiser can look at or do.
+	Check string `json:"check"`
+
+	// Harmless How it could have come about without anything wrong.
+	Harmless string `json:"harmless"`
+
+	// StandsOut What is unusual about these orders.
+	StandsOut string `json:"stands_out"`
+}
+
 // OrderInput defines model for OrderInput.
 type OrderInput struct {
 	Email string `json:"email"`
@@ -826,6 +895,13 @@ type Organisation struct {
 type OrganisationInput struct {
 	// Name 1 to 100 characters.
 	Name string `json:"name"`
+}
+
+// OverLimit defines model for OverLimit.
+type OverLimit struct {
+	MaxPerBuyer int    `json:"max_per_buyer"`
+	Name        string `json:"name"`
+	Tickets     int64  `json:"tickets"`
 }
 
 // Payment defines model for Payment.
@@ -1402,6 +1478,11 @@ type ListAttendeesParams struct {
 	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
 }
 
+// ExplainOrderCheckJSONBody defines body for ExplainOrderCheck for application/json ContentType.
+type ExplainOrderCheckJSONBody struct {
+	Language Locale `json:"language"`
+}
+
 // ListPublicEventsParams defines parameters for ListPublicEvents.
 type ListPublicEventsParams struct {
 	// Language Shows the name and description in this language where the organiser has added them; the original otherwise.
@@ -1461,6 +1542,9 @@ type UpdateEntranceJSONRequestBody = EntranceInput
 
 // SendEventMessageJSONRequestBody defines body for SendEventMessage for application/json ContentType.
 type SendEventMessageJSONRequestBody = EventMessageInput
+
+// ExplainOrderCheckJSONRequestBody defines body for ExplainOrderCheck for application/json ContentType.
+type ExplainOrderCheckJSONRequestBody ExplainOrderCheckJSONBody
 
 // RefundOrderJSONRequestBody defines body for RefundOrder for application/json ContentType.
 type RefundOrderJSONRequestBody = RefundInput
@@ -1605,6 +1689,12 @@ type ServerInterface interface {
 	// SendEventMessage Email everyone with a valid ticket (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/messages)
 	SendEventMessage(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// ListOrderChecks Orders worth a look, because they may come from one buyer or be for resale (owners and managers)
+	// (GET /organisations/{organisationId}/events/{eventId}/order-checks)
+	ListOrderChecks(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// ExplainOrderCheck Explain a group of orders worth a look (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation)
+	ExplainOrderCheck(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, checkId string)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
@@ -2552,6 +2642,85 @@ func (siw *ServerInterfaceWrapper) SendEventMessage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendEventMessage(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrderChecks operation middleware
+func (siw *ServerInterfaceWrapper) ListOrderChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrderChecks(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExplainOrderCheck operation middleware
+func (siw *ServerInterfaceWrapper) ExplainOrderCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "checkId" -------------
+	var checkId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "checkId", r.PathValue("checkId"), &checkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "checkId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExplainOrderCheck(w, r, organisationId, eventId, checkId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4063,6 +4232,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.DeleteTicketType)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId}", wrapper.UpdateTicketType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders", wrapper.ListEventOrders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/order-checks", wrapper.ListOrderChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation", wrapper.ExplainOrderCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/ticket-key", wrapper.GetTicketKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/orders/{orderId}/refunds", wrapper.RefundOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/promo-codes", wrapper.ListPromoCodes)
@@ -5907,6 +6078,180 @@ func (response SendEventMessage429JSONResponse) VisitSendEventMessageResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrderChecksRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListOrderChecksResponseObject interface {
+	VisitListOrderChecksResponse(w http.ResponseWriter) error
+}
+
+type ListOrderChecks200JSONResponse []OrderCheck
+
+func (response ListOrderChecks200JSONResponse) VisitListOrderChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrderChecks401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListOrderChecks401JSONResponse) VisitListOrderChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrderChecks403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListOrderChecks403JSONResponse) VisitListOrderChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrderChecks404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListOrderChecks404JSONResponse) VisitListOrderChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheckRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	CheckId        string         `json:"checkId"`
+	Body           *ExplainOrderCheckJSONRequestBody
+}
+
+type ExplainOrderCheckResponseObject interface {
+	VisitExplainOrderCheckResponse(w http.ResponseWriter) error
+}
+
+type ExplainOrderCheck200JSONResponse OrderCheckExplanation
+
+func (response ExplainOrderCheck200JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ExplainOrderCheck401JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ExplainOrderCheck403JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ExplainOrderCheck404JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck422JSONResponse struct{ InvalidJSONResponse }
+
+func (response ExplainOrderCheck422JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck429JSONResponse struct{ TooManyJSONResponse }
+
+func (response ExplainOrderCheck429JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExplainOrderCheck503JSONResponse struct{ NoAIJSONResponse }
+
+func (response ExplainOrderCheck503JSONResponse) VisitExplainOrderCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoAIJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8619,6 +8964,12 @@ type StrictServerInterface interface {
 	// SendEventMessage Email everyone with a valid ticket (owners and managers)
 	// (POST /organisations/{organisationId}/events/{eventId}/messages)
 	SendEventMessage(ctx context.Context, request SendEventMessageRequestObject) (SendEventMessageResponseObject, error)
+	// ListOrderChecks Orders worth a look, because they may come from one buyer or be for resale (owners and managers)
+	// (GET /organisations/{organisationId}/events/{eventId}/order-checks)
+	ListOrderChecks(ctx context.Context, request ListOrderChecksRequestObject) (ListOrderChecksResponseObject, error)
+	// ExplainOrderCheck Explain a group of orders worth a look (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/order-checks/{checkId}/explanation)
+	ExplainOrderCheck(ctx context.Context, request ExplainOrderCheckRequestObject) (ExplainOrderCheckResponseObject, error)
 	// ListEventOrders The event's confirmed and refunded orders, newest first (all members)
 	// (GET /organisations/{organisationId}/events/{eventId}/orders)
 	ListEventOrders(ctx context.Context, request ListEventOrdersRequestObject) (ListEventOrdersResponseObject, error)
@@ -9705,6 +10056,68 @@ func (sh *strictHandler) SendEventMessage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendEventMessageResponseObject); ok {
 		if err := validResponse.VisitSendEventMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrderChecks operation middleware
+func (sh *strictHandler) ListOrderChecks(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListOrderChecksRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrderChecks(ctx, request.(ListOrderChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrderChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrderChecksResponseObject); ok {
+		if err := validResponse.VisitListOrderChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExplainOrderCheck operation middleware
+func (sh *strictHandler) ExplainOrderCheck(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, checkId string) {
+	var request ExplainOrderCheckRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.CheckId = checkId
+
+	var body ExplainOrderCheckJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExplainOrderCheck(ctx, request.(ExplainOrderCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExplainOrderCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExplainOrderCheckResponseObject); ok {
+		if err := validResponse.VisitExplainOrderCheckResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

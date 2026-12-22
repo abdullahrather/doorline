@@ -4,7 +4,6 @@ import { cache } from "react";
 import type { Locale } from "@/i18n/locales";
 import { api, type User } from "./api/client";
 import type { components } from "./api/schema";
-import { reach } from "./form-data";
 import { currentUser, sessionToken } from "./session";
 
 export type Organisation = components["schemas"]["Organisation"];
@@ -78,9 +77,6 @@ export const members = cache(async (lang: Locale, organisationId: string) => {
     }),
   );
 });
-
-/** Whether the API has an AI model set up; without one, or without an answer, its controls stay hidden. */
-export const aiAvailable = cache(async () => (await reach(() => api.GET("/features")))?.data?.ai ?? false);
 
 export const venues = cache(async (lang: Locale, organisationId: string) => {
   const back = `/${lang}/dashboard/${organisationId}/venues`;

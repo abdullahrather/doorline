@@ -1,4 +1,6 @@
 import "server-only";
+import type { Locale } from "@/i18n/locales";
+import { visitorAddress } from "./api/client";
 import { sessionToken } from "./session";
 
 // Answers from the API that the browser takes straight, such as a stream or a file, passed
@@ -8,24 +10,22 @@ const eventPath = (organisationId: string, eventId: string) =>
   `/organisations/${encodeURIComponent(organisationId)}/events/${encodeURIComponent(eventId)}`;
 
 /**
- * Asks the API for path with the session as its bearer and hands on its body with the headers
- * headersOf picks. A refusal comes back as its status alone. With a JSON body it posts that.
+ * Asks the API for path and hands on its body with the headers headersOf picks. A refusal comes
+ * back as its status alone. With a JSON body it posts that.
  */
 async function passThrough(
   path: string,
   signal: AbortSignal,
-  accept: string,
+  headers: HeadersInit,
   headersOf: (answer: Response) => HeadersInit,
   body?: string,
 ): Promise<Response> {
-  const token = await sessionToken();
-  if (!token) return new Response(null, { status: 401 });
   const base = process.env.API_URL ?? "http://localhost:8200";
   let answer: Response;
   try {
     answer = await fetch(base + path, {
       method: body === undefined ? "GET" : "POST",
-      headers: { Authorization: `Bearer ${token}`, Accept: accept, ...(body !== undefined && { "Content-Type": "application/json" }) },
+      headers: { ...headers, ...(body !== undefined && { "Content-Type": "application/json" }) },
       body,
       signal,
       cache: "no-store",
@@ -40,6 +40,19 @@ async function passThrough(
   return new Response(answer.body, { headers: headersOf(answer) });
 }
 
+/** passThrough with the session as its bearer; 401 without one. */
+async function passThroughSignedIn(
+  path: string,
+  signal: AbortSignal,
+  accept: string,
+  headersOf: (answer: Response) => HeadersInit,
+  body?: string,
+): Promise<Response> {
+  const token = await sessionToken();
+  if (!token) return new Response(null, { status: 401 });
+  return await passThrough(path, signal, { Authorization: `Bearer ${token}`, Accept: accept }, headersOf, body);
+}
+
 const streamHeaders = () => ({
   "Content-Type": "text/event-stream; charset=utf-8",
   // no-transform keeps the server's compression from holding back each message.
@@ -49,7 +62,19 @@ const streamHeaders = () => ({
 
 /** The answer to a question about the organisation's sales, as it is written; stops when the visitor leaves (signal). */
 export async function salesAnswer(organisationId: string, question: string, signal: AbortSignal): Promise<Response> {
-  return await passThrough(`/organisations/${encodeURIComponent(organisationId)}/questions`, signal, "text/event-stream", streamHeaders, question);
+  return await passThroughSignedIn(`/organisations/${encodeURIComponent(organisationId)}/questions`, signal, "text/event-stream", streamHeaders, question);
+}
+
+/** The answer to a visitor's question about a published event, as it is written; stops when they leave (signal). */
+export async function eventAnswer(slug: string, language: Locale, question: string, signal: AbortSignal): Promise<Response> {
+  const visitor = await visitorAddress();
+  return await passThrough(
+    `/public/events/${encodeURIComponent(slug)}/questions?language=${language}`,
+    signal,
+    { Accept: "text/event-stream", ...(visitor && { "X-Forwarded-For": visitor }) },
+    streamHeaders,
+    question,
+  );
 }
 
 /**
@@ -57,7 +82,7 @@ export async function salesAnswer(organisationId: string, question: string, sign
  * ends it; a refusal ends the browser's EventSource rather than retrying.
  */
 export async function liveReport(organisationId: string, eventId: string, signal: AbortSignal): Promise<Response> {
-  return await passThrough(`${eventPath(organisationId, eventId)}/live`, signal, "text/event-stream", streamHeaders);
+  return await passThroughSignedIn(`${eventPath(organisationId, eventId)}/live`, signal, "text/event-stream", streamHeaders);
 }
 
 /** The CSV files an event can be downloaded as. */
@@ -65,7 +90,7 @@ export const exportFiles = ["orders.csv", "attendees.csv"] as const;
 
 /** One of the event's CSV files, under the name the API gives it. */
 export async function exportFile(organisationId: string, eventId: string, file: (typeof exportFiles)[number], signal: AbortSignal) {
-  return await passThrough(`${eventPath(organisationId, eventId)}/exports/${file}`, signal, "text/csv", (answer) => ({
+  return await passThroughSignedIn(`${eventPath(organisationId, eventId)}/exports/${file}`, signal, "text/csv", (answer) => ({
     "Content-Type": answer.headers.get("Content-Type") ?? "text/csv; charset=utf-8",
     "Content-Disposition": answer.headers.get("Content-Disposition") ?? `attachment; filename="${file}"`,
     "Cache-Control": "private, no-store",

@@ -31,6 +31,15 @@ export const visits: Visit[] = [
       await page.getByRole("button", { name: "Best available" }).click();
     },
   },
+  {
+    name: "event, question answered",
+    path: (s) => `/en/events/${s.slug}`,
+    then: async (page) => {
+      await page.getByRole("button", { name: "How do I get my tickets?" }).click();
+      await expect(page.getByText("It takes place at")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeVisible();
+    },
+  },
   { name: "missing event", path: () => "/en/events/no-such-event" },
   { name: "order waiting for payment", path: (s) => `/en/orders/${token(s.paidOrder)}` },
   { name: "confirmed order", path: (s) => `/en/orders/${token(s.freeOrder)}` },

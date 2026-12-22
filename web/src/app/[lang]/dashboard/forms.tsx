@@ -111,7 +111,7 @@ function Field({
   );
 }
 
-export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: boolean }) {
+export function Tabs({ t, base, ask, owner }: { t: Dictionary; base: string; ask: boolean; owner: boolean }) {
   const pathname = usePathname();
   const nav = useRef<HTMLElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
@@ -119,6 +119,7 @@ export function Tabs({ t, base, owner }: { t: Dictionary; base: string; owner: b
     { href: base, label: t.dashboard.tabs.events, current: pathname === base || pathname.startsWith(`${base}/events`) },
     { href: `${base}/venues`, label: t.dashboard.tabs.venues },
     { href: `${base}/members`, label: t.dashboard.tabs.members },
+    ...(ask ? [{ href: `${base}/ask`, label: t.dashboard.tabs.ask }] : []),
     ...(owner ? [{ href: `${base}/settings`, label: t.dashboard.tabs.settings }] : []),
   ];
 

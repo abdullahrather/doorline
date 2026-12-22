@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getDictionary } from "@/i18n/dictionaries";
-import { organisation as getOrganisation } from "@/lib/dashboard";
+import { aiAvailable, canManage, organisation as getOrganisation } from "@/lib/dashboard";
 import { localeOf } from "../../locale";
 import { Tabs } from "../forms";
 import { Avatar, Badge } from "../ui";
@@ -9,7 +9,7 @@ export default async function OrganisationLayout({ children, params }: LayoutPro
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: id } = await params;
-  const organisation = await getOrganisation(lang, id);
+  const [organisation, ai] = await Promise.all([getOrganisation(lang, id), aiAvailable()]);
   const base = `/${lang}/dashboard/${organisation.id}`;
   return (
     <>
@@ -23,7 +23,7 @@ export default async function OrganisationLayout({ children, params }: LayoutPro
           <Badge>{t.dashboard.roles[organisation.role]}</Badge>
         </div>
       </div>
-      <Tabs t={t} base={base} owner={organisation.role === "owner"} />
+      <Tabs t={t} base={base} ask={ai && canManage(organisation.role)} owner={organisation.role === "owner"} />
       {children}
     </>
   );

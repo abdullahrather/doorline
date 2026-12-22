@@ -68,7 +68,7 @@ WITH bought AS (
         count(tickets.id) AS tickets, count(tickets.holder_email) AS sent_on
     FROM orders
     JOIN tickets ON tickets.order_id = orders.id AND tickets.status = 'valid'
-    WHERE orders.event_id = $1 AND orders.status = 'confirmed'
+    WHERE orders.event_id = $1 AND orders.status = 'confirmed' AND orders.email <> '' -- empty once erased
     GROUP BY orders.id
 ), found AS (
     -- One mailbox, written in more than one way.

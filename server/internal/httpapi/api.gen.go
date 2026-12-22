@@ -188,6 +188,24 @@ func (e OrderStatus) Valid() bool {
 	}
 }
 
+// Defines values for PersonalDataTicketsStatus.
+const (
+	PersonalDataTicketsStatusCancelled PersonalDataTicketsStatus = "cancelled"
+	PersonalDataTicketsStatusValid     PersonalDataTicketsStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the PersonalDataTicketsStatus enum.
+func (e PersonalDataTicketsStatus) Valid() bool {
+	switch e {
+	case PersonalDataTicketsStatusCancelled:
+		return true
+	case PersonalDataTicketsStatusValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicSeatStatus.
 const (
 	Available PublicSeatStatus = "available"
@@ -917,6 +935,60 @@ type PendingInvitation struct {
 	Role      Role                `json:"role"`
 }
 
+// PersonalData defines model for PersonalData.
+type PersonalData struct {
+	Account struct {
+		CreatedAt time.Time `json:"created_at"`
+		Email     string    `json:"email"`
+		Locale    Locale    `json:"locale"`
+		Name      string    `json:"name"`
+	} `json:"account"`
+	Invitations []struct {
+		Organisation string    `json:"organisation"`
+		Role         Role      `json:"role"`
+		SentAt       time.Time `json:"sent_at"`
+	} `json:"invitations"`
+	Orders []struct {
+		CreatedAt time.Time          `json:"created_at"`
+		Currency  string             `json:"currency"`
+		Email     string             `json:"email"`
+		Event     string             `json:"event"`
+		Id        openapi_types.UUID `json:"id"`
+
+		// Items Such as `2 × Standing`.
+		Items         string `json:"items"`
+		Name          string `json:"name"`
+		RefundedMinor int64  `json:"refunded_minor"`
+
+		// Status `pending` holds the tickets until `expires_at`, `expired` no longer does, `confirmed` has its tickets, `refunded` had all of its payment sent back (by the organiser, or because it came after the hold ran out and the tickets were gone), so its tickets are free again.
+		Status     OrderStatus `json:"status"`
+		TotalMinor int64       `json:"total_minor"`
+	} `json:"orders"`
+	Organisations []struct {
+		Name string `json:"name"`
+		Role Role   `json:"role"`
+	} `json:"organisations"`
+	Sessions []struct {
+		Device     string    `json:"device"`
+		ExpiresAt  time.Time `json:"expires_at"`
+		SignedInAt time.Time `json:"signed_in_at"`
+	} `json:"sessions"`
+	Tickets []struct {
+		CheckedInAt *time.Time         `json:"checked_in_at,omitempty"`
+		Event       string             `json:"event"`
+		Id          openapi_types.UUID `json:"id"`
+		OrderId     openapi_types.UUID `json:"order_id"`
+
+		// SentTo Who the ticket was sent on to, if anyone.
+		SentTo *string                   `json:"sent_to,omitempty"`
+		Status PersonalDataTicketsStatus `json:"status"`
+		Type   string                    `json:"type"`
+	} `json:"tickets"`
+}
+
+// PersonalDataTicketsStatus defines model for PersonalData.Tickets.Status.
+type PersonalDataTicketsStatus string
+
 // PromoCode defines model for PromoCode.
 type PromoCode struct {
 	AmountOffMinor *int64    `json:"amount_off_minor,omitempty"`
@@ -1469,6 +1541,11 @@ type TooMany = Error
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
 
+// DeleteMyAccountJSONBody defines body for DeleteMyAccount for application/json ContentType.
+type DeleteMyAccountJSONBody struct {
+	Password string `json:"password"`
+}
+
 // ListAttendeesParams defines parameters for ListAttendees.
 type ListAttendeesParams struct {
 	// Q Keeps the tickets whose holder's or buyer's name or email contains this, in any case.
@@ -1515,6 +1592,9 @@ type VerifyEmailJSONRequestBody = Token
 
 // AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
 type AcceptInvitationJSONRequestBody = Token
+
+// DeleteMyAccountJSONRequestBody defines body for DeleteMyAccount for application/json ContentType.
+type DeleteMyAccountJSONRequestBody DeleteMyAccountJSONBody
 
 // CreateOrganisationJSONRequestBody defines body for CreateOrganisation for application/json ContentType.
 type CreateOrganisationJSONRequestBody = OrganisationInput
@@ -1626,6 +1706,12 @@ type ServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// DeleteMyAccount Delete the signed-in person's account, for good
+	// (POST /me/deletion)
+	DeleteMyAccount(w http.ResponseWriter, r *http.Request)
+	// ExportMyData Everything Doorline keeps about the signed-in person
+	// (GET /me/export)
+	ExportMyData(w http.ResponseWriter, r *http.Request)
 	// ListMyTickets The signed-in person's tickets for events that haven't ended
 	// (GET /me/tickets)
 	ListMyTickets(w http.ResponseWriter, r *http.Request)
@@ -1968,6 +2054,34 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyAccount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMyData operation middleware
+func (siw *ServerInterfaceWrapper) ExportMyData(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMyData(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4203,6 +4317,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/forgot-password", wrapper.ForgotPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/reset-password", wrapper.ResetPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/export", wrapper.ExportMyData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/deletion", wrapper.DeleteMyAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/tickets", wrapper.ListMyTickets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations", wrapper.ListOrganisations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations", wrapper.CreateOrganisation)
@@ -4759,6 +4875,113 @@ func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
 
 func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyAccountRequestObject struct {
+	Body *DeleteMyAccountJSONRequestBody
+}
+
+type DeleteMyAccountResponseObject interface {
+	VisitDeleteMyAccountResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyAccount204Response struct {
+}
+
+func (response DeleteMyAccount204Response) VisitDeleteMyAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyAccount401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteMyAccount401JSONResponse) VisitDeleteMyAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyAccount409JSONResponse Error
+
+func (response DeleteMyAccount409JSONResponse) VisitDeleteMyAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyAccount422JSONResponse struct{ InvalidJSONResponse }
+
+func (response DeleteMyAccount422JSONResponse) VisitDeleteMyAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyAccount429JSONResponse struct{ TooManyJSONResponse }
+
+func (response DeleteMyAccount429JSONResponse) VisitDeleteMyAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyDataRequestObject struct {
+}
+
+type ExportMyDataResponseObject interface {
+	VisitExportMyDataResponse(w http.ResponseWriter) error
+}
+
+type ExportMyData200JSONResponse PersonalData
+
+func (response ExportMyData200JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ExportMyData401JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
@@ -8929,6 +9152,12 @@ type StrictServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// DeleteMyAccount Delete the signed-in person's account, for good
+	// (POST /me/deletion)
+	DeleteMyAccount(ctx context.Context, request DeleteMyAccountRequestObject) (DeleteMyAccountResponseObject, error)
+	// ExportMyData Everything Doorline keeps about the signed-in person
+	// (GET /me/export)
+	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
 	// ListMyTickets The signed-in person's tickets for events that haven't ended
 	// (GET /me/tickets)
 	ListMyTickets(ctx context.Context, request ListMyTicketsRequestObject) (ListMyTicketsResponseObject, error)
@@ -9465,6 +9694,61 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyAccount operation middleware
+func (sh *strictHandler) DeleteMyAccount(w http.ResponseWriter, r *http.Request) {
+	var request DeleteMyAccountRequestObject
+
+	var body DeleteMyAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMyAccount(ctx, request.(DeleteMyAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyAccountResponseObject); ok {
+		if err := validResponse.VisitDeleteMyAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMyData operation middleware
+func (sh *strictHandler) ExportMyData(w http.ResponseWriter, r *http.Request) {
+	var request ExportMyDataRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportMyData(ctx, request.(ExportMyDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMyData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMyDataResponseObject); ok {
+		if err := validResponse.VisitExportMyDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

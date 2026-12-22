@@ -118,6 +118,7 @@ type Order struct {
 	TaxRatePpm       int32
 	TaxMinor         int64
 	TaxIncluded      bool
+	EraseDetails     bool
 }
 
 type OrderItem struct {
@@ -196,6 +197,7 @@ type Ticket struct {
 	HolderLocale    *string
 	HolderTokenHash []byte
 	SeatID          *uuid.UUID
+	EraseHolder     bool
 }
 
 type TicketType struct {

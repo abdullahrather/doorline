@@ -202,6 +202,57 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /me/export:
+    get:
+      tags: [Accounts]
+      operationId: exportMyData
+      summary: Everything Doorline keeps about the signed-in person
+      description: >-
+        The account, where it is signed in, organisations and invitations, and the orders and tickets
+        made with its email address.
+      responses:
+        '200':
+          description: The data.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonalData' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /me/deletion:
+    post:
+      tags: [Accounts]
+      operationId: deleteMyAccount
+      summary: Delete the signed-in person's account, for good
+      description: |
+        Needs the password again. Signs out every device. Tickets for events that haven't ended stay
+        valid, through the links in their emails; the name and email address on orders and tickets
+        are erased once the event has ended. What was bought and paid stays, for the organiser's books.
+
+        An organisation with nobody else in it is deleted too; if it has orders, it is kept without
+        members and its events come off sale.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '204': { description: The account is deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409':
+          description: >-
+            An organisation still needs this person: they are the only owner and it has other members
+            (`code`: `last_owner`), or it has orders for events that haven't ended (`code`:
+            `upcoming_events`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
   /me/tickets:
     get:
       tags: [Accounts]
@@ -1838,6 +1889,74 @@ components:
         name: { type: string }
         locale: { $ref: '#/components/schemas/Locale' }
         email_verified: { type: boolean }
+
+    PersonalData:
+      type: object
+      required: [account, sessions, organisations, invitations, orders, tickets]
+      properties:
+        account:
+          type: object
+          required: [email, name, locale, created_at]
+          properties:
+            email: { type: string }
+            name: { type: string }
+            locale: { $ref: '#/components/schemas/Locale' }
+            created_at: { type: string, format: date-time }
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [device, signed_in_at, expires_at]
+            properties:
+              device: { type: string }
+              signed_in_at: { type: string, format: date-time }
+              expires_at: { type: string, format: date-time }
+        organisations:
+          type: array
+          items:
+            type: object
+            required: [name, role]
+            properties:
+              name: { type: string }
+              role: { $ref: '#/components/schemas/Role' }
+        invitations:
+          type: array
+          items:
+            type: object
+            required: [organisation, role, sent_at]
+            properties:
+              organisation: { type: string }
+              role: { $ref: '#/components/schemas/Role' }
+              sent_at: { type: string, format: date-time }
+        orders:
+          type: array
+          items:
+            type: object
+            required: [id, event, name, email, status, items, currency, total_minor, refunded_minor, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              event: { type: string }
+              name: { type: string }
+              email: { type: string }
+              status: { $ref: '#/components/schemas/OrderStatus' }
+              items: { type: string, description: 'Such as `2 × Standing`.' }
+              currency: { type: string }
+              total_minor: { type: integer, format: int64 }
+              refunded_minor: { type: integer, format: int64 }
+              created_at: { type: string, format: date-time }
+        tickets:
+          type: array
+          items:
+            type: object
+            required: [id, order_id, event, type, status]
+            properties:
+              id: { type: string, format: uuid }
+              order_id: { type: string, format: uuid }
+              event: { type: string }
+              type: { type: string }
+              status: { type: string, enum: [valid, cancelled] }
+              sent_to: { type: string, description: 'Who the ticket was sent on to, if anyone.' }
+              checked_in_at: { type: string, format: date-time }
 
     Role:
       type: string

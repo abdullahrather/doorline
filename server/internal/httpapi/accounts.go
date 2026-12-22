@@ -377,6 +377,9 @@ func (s *Server) mayEmail(ctx context.Context, address string) bool {
 // send sends m in the background, so an answer never waits for the mail server: waiting
 // would make answers for addresses with an account slower, which gives them away.
 func (s *Server) send(ctx context.Context, m mail.Message) {
+	if m.To == "" {
+		return // their details are erased
+	}
 	ctx = context.WithoutCancel(ctx)
 	s.mailing.Go(func() {
 		if err := s.Mail.Send(ctx, m); err != nil {

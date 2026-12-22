@@ -188,6 +188,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything Doorline keeps about the signed-in person
+         * @description The account, where it is signed in, organisations and invitations, and the orders and tickets made with its email address.
+         */
+        get: operations["exportMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the signed-in person's account, for good
+         * @description Needs the password again. Signs out every device. Tickets for events that haven't ended stay
+         *     valid, through the links in their emails; the name and email address on orders and tickets
+         *     are erased once the event has ended. What was bought and paid stays, for the organiser's books.
+         *
+         *     An organisation with nobody else in it is deleted too; if it has orders, it is kept without
+         *     members and its events come off sale.
+         */
+        post: operations["deleteMyAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/tickets": {
         parameters: {
             query?: never;
@@ -1325,6 +1370,63 @@ export interface components {
             name: string;
             locale: components["schemas"]["Locale"];
             email_verified: boolean;
+        };
+        PersonalData: {
+            account: {
+                email: string;
+                name: string;
+                locale: components["schemas"]["Locale"];
+                /** Format: date-time */
+                created_at: string;
+            };
+            sessions: {
+                device: string;
+                /** Format: date-time */
+                signed_in_at: string;
+                /** Format: date-time */
+                expires_at: string;
+            }[];
+            organisations: {
+                name: string;
+                role: components["schemas"]["Role"];
+            }[];
+            invitations: {
+                organisation: string;
+                role: components["schemas"]["Role"];
+                /** Format: date-time */
+                sent_at: string;
+            }[];
+            orders: {
+                /** Format: uuid */
+                id: string;
+                event: string;
+                name: string;
+                email: string;
+                status: components["schemas"]["OrderStatus"];
+                /** @description Such as `2 × Standing`. */
+                items: string;
+                currency: string;
+                /** Format: int64 */
+                total_minor: number;
+                /** Format: int64 */
+                refunded_minor: number;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            tickets: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                order_id: string;
+                event: string;
+                type: string;
+                /** @enum {string} */
+                status: "valid" | "cancelled";
+                /** @description Who the ticket was sent on to, if anyone. */
+                sent_to?: string;
+                /** Format: date-time */
+                checked_in_at?: string;
+            }[];
         };
         /** @enum {string} */
         Role: "owner" | "manager" | "door_staff";
@@ -2571,6 +2673,63 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    exportMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalData"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    deleteMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The account is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description An organisation still needs this person: they are the only owner and it has other members (`code`: `last_owner`), or it has orders for events that haven't ended (`code`: `upcoming_events`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
         };
     };
     listMyTickets: {

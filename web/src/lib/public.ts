@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { Locale } from "@/i18n/locales";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
+import { reach } from "./form-data";
 
 export type PublicEvent = components["schemas"]["PublicEvent"];
 export type PublicEventSummary = components["schemas"]["PublicEventSummary"];
@@ -23,6 +24,9 @@ export const publicEvent = cache(async (slug: string, language: Locale): Promise
   if (!data) throw new Error(`GET /public/events/{slug} answered ${response.status}`);
   return data;
 });
+
+/** Whether the API has an AI model set up; without one, or without an answer, its controls stay hidden. */
+export const aiAvailable = cache(async () => (await reach(() => api.GET("/features")))?.data?.ai ?? false);
 
 /** The seats a published event sells, with which are free; asked for when the page is. */
 export async function publicSeats(slug: string): Promise<components["schemas"]["PublicSeatMap"]> {

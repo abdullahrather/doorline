@@ -19,7 +19,7 @@ export const api = createClient<paths>({
  * Who the website is asking for, as the request to the website named them, so the API's rate
  * limits count each visitor and not the website. The API believes it only from TRUSTED_PROXIES.
  */
-async function visitorAddress(): Promise<string | undefined> {
+export async function visitorAddress(): Promise<string | undefined> {
   try {
     return (await headers()).get("x-forwarded-for") ?? undefined;
   } catch (error) {

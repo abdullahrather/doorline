@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 let token: string | undefined = "session-token";
 vi.mock("./session", () => ({ sessionToken: async () => token }));
+let visitor: string | undefined;
+vi.mock("./api/client", () => ({ visitorAddress: async () => visitor }));
 
-const { exportFile, liveReport, salesAnswer } = await import("./live");
+const { eventAnswer, exportFile, liveReport, salesAnswer } = await import("./live");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,6 +44,22 @@ describe("liveReport", () => {
   it("answers 502 when the API can't be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
     expect((await liveReport("o", "e", new AbortController().signal)).status).toBe(502);
+  });
+});
+
+describe("eventAnswer", () => {
+  it("asks without a session, for the visitor who is asking", async () => {
+    token = undefined;
+    visitor = "203.0.113.7";
+    const fetch = vi.fn(async () => new Response("event: done\ndata: {}\n\n"));
+    vi.stubGlobal("fetch", fetch);
+    const answer = await eventAnswer("jazz/x", "de", '{"turns":[]}', new AbortController().signal);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:8200/public/events/jazz%2Fx/questions?language=de");
+    expect(init).toMatchObject({ method: "POST", body: '{"turns":[]}' });
+    expect(new Headers(init.headers).get("X-Forwarded-For")).toBe("203.0.113.7");
+    expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    expect(await answer.text()).toBe("event: done\ndata: {}\n\n");
   });
 });
 

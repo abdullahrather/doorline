@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDictionary } from "@/i18n/dictionaries";
-import { aiAvailable, canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
+import { canManage, organisation as getOrganisation, venues as getVenues } from "@/lib/dashboard";
+import { aiAvailable } from "@/lib/public";
 import { localeOf } from "../../../../locale";
 import { EventForm } from "../../../forms";
 import { linkClass } from "../../../../styles";

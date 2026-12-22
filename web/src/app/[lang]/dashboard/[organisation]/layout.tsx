@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDictionary } from "@/i18n/dictionaries";
-import { aiAvailable, canManage, organisation as getOrganisation } from "@/lib/dashboard";
+import { canManage, organisation as getOrganisation } from "@/lib/dashboard";
+import { aiAvailable } from "@/lib/public";
 import { localeOf } from "../../locale";
 import { Tabs } from "../forms";
 import { Avatar, Badge } from "../ui";

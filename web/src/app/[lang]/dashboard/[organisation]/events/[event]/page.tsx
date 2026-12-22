@@ -2,7 +2,6 @@ import Link from "next/link";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { locales, type Locale } from "@/i18n/locales";
 import {
-  aiAvailable,
   canManage,
   checkInCounts as getCheckInCounts,
   entrances as getEntrances,
@@ -24,6 +23,7 @@ import {
   type PromoCode,
   type TicketType,
 } from "@/lib/dashboard";
+import { aiAvailable } from "@/lib/public";
 import { formatPrice, fromMinor } from "@/lib/money";
 import { deleteEntrance, deleteEvent, deleteTicketType, endPromoCode } from "@/lib/organisers";
 import { fromPpm } from "@/lib/tax";

@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { components } from "@/lib/api/schema";
 import { streamEvents } from "@/lib/sse";
-import { Spinner } from "../../../forms";
-import { buttonClass, inputClass } from "../../../styles";
+import { Spinner } from "./forms";
+import { buttonClass, inputClass } from "./styles";
 
 type Exchange = {
   question: string;
@@ -17,24 +17,35 @@ type Exchange = {
   error?: string;
 };
 
-/** What the API takes: at most this many questions, the new one included, and characters an answer. */
-const maxQuestions = 11;
-const maxAnswer = 20_000;
+/** What the API takes: at most this many questions, the new one included, and characters in a question and an answer. */
+type Limits = { questions: number; question: number; answer: number };
+
+/** The words that differ from one use to the next. */
+type Words = {
+  suggestions: string[];
+  hint: string;
+  /** Too many questions in the last hour. */
+  limit: string;
+  signedOut?: string;
+  /** While the model looks something up, and once it has. */
+  reading?: string;
+  looked?: string;
+};
 
 /** The conversation as the API takes it: the exchanges with an answer, then the new question. */
-function turns(exchanges: Exchange[], question: string): components["schemas"]["QuestionTurn"][] {
-  const answered = exchanges.filter((e) => e.answer.trim()).slice(1 - maxQuestions);
+function turns(exchanges: Exchange[], question: string, limits: Limits): components["schemas"]["QuestionTurn"][] {
+  const answered = exchanges.filter((e) => e.answer.trim()).slice(1 - limits.questions);
   return [
     ...answered.flatMap((e) => [
       { from: "person" as const, text: e.question },
-      { from: "model" as const, text: e.answer.slice(0, maxAnswer) },
+      { from: "model" as const, text: e.answer.slice(0, limits.answer) },
     ]),
     { from: "person", text: question },
   ];
 }
 
-/** Questions about the organisation's sales, answered as they are written. Leaving the page forgets them. */
-export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: string }) {
+/** Questions posted to path, with the answers shown as they are written. Leaving the page forgets them. */
+export function Conversation({ t, words, path, limits }: { t: Dictionary["conversation"]; words: Words; path: string; limits: Limits }) {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [question, setQuestion] = useState("");
   const running = useRef<AbortController>(null);
@@ -55,7 +66,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
   async function ask(text: string) {
     text = text.trim();
     if (!text || busy) return;
-    const body = JSON.stringify({ turns: turns(exchanges, text) });
+    const body = JSON.stringify({ turns: turns(exchanges, text, limits) });
     setExchanges((all) => [...all, { question: text, answer: "", looked: false, state: "busy" }]);
     setQuestion("");
     const controller = new AbortController();
@@ -64,7 +75,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
     try {
       const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: controller.signal });
       if (!response.ok || !response.body) {
-        fail(response.status === 429 ? t.limit : response.status === 401 ? t.signedOut : t.failed);
+        fail((response.status === 429 ? words.limit : response.status === 401 && words.signedOut) || t.failed);
         return;
       }
       for await (const { event, data } of streamEvents(response.body)) {
@@ -84,7 +95,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
     <div className="flex flex-col gap-6">
       {exchanges.length === 0 ? (
         <ul className="flex flex-wrap gap-2">
-          {t.suggestions.map((suggestion) => (
+          {words.suggestions.map((suggestion) => (
             <li key={suggestion}>
               <button
                 type="button"
@@ -105,7 +116,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
                 {e.question}
               </p>
               <div className="flex flex-col gap-3 rounded-2xl rounded-bl-md border border-line bg-surface px-5 py-4 shadow-card">
-                {e.looked && <p className="text-xs text-muted">{t.looked}</p>}
+                {e.looked && <p className="text-xs text-muted">{words.looked}</p>}
                 {e.answer && (
                   <p className="leading-relaxed break-words whitespace-pre-line">
                     {e.answer}
@@ -115,7 +126,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
                 {e.state === "busy" && !e.answer && (
                   <p className="flex items-center gap-2 text-sm text-muted">
                     <Spinner />
-                    {e.looked ? t.reading : t.thinking}
+                    {e.looked ? words.reading : t.thinking}
                   </p>
                 )}
                 {e.state === "stopped" && <p className="text-sm text-muted">{t.stopped}</p>}
@@ -142,7 +153,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
         <textarea
           id="question"
           rows={2}
-          maxLength={2000}
+          maxLength={limits.question}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -156,7 +167,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p id="question-hint" className="max-w-md text-sm text-muted">
-            {t.hint}
+            {words.hint}
           </p>
           {busy ? (
             <button type="button" onClick={() => running.current?.abort()} className={buttonClass("secondary")}>
@@ -169,7 +180,7 @@ export function Ask({ t, path }: { t: Dictionary["dashboard"]["ask"]; path: stri
           )}
         </div>
       </form>
-      <div ref={end} className="scroll-mb-6" />
+      <div ref={end} className="-mt-6 scroll-mb-6" />
     </div>
   );
 }

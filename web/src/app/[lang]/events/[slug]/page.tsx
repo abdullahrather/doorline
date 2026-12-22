@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense, ViewTransition } from "react";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
-import { publicEvent, publicSeats, type PublicEvent } from "@/lib/public";
+import { aiAvailable, publicEvent, publicSeats, type PublicEvent } from "@/lib/public";
 import { taxLabel } from "@/lib/tax";
 import { Badge, CalendarTile, countryName, formatWhen } from "../../dashboard/ui";
+import { Conversation } from "../../conversation";
 import { posterBackground } from "../../event-card";
 import { localeOf } from "../../locale";
 import { Arrival, Hero, PageSlide, StandIn } from "../../motion";
@@ -84,7 +85,7 @@ async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params:
         </section>
       </Hero>
 
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
         <div className="flex flex-col gap-8">
           {event.description && (
             <section className="flex flex-col gap-3">
@@ -104,6 +105,9 @@ async function Event({ t, lang, params }: { t: Dictionary; lang: Locale; params:
           </section>
         </div>
         <Tickets t={t} lang={lang} event={event} />
+        <Suspense>
+          <Questions t={t} lang={lang} slug={event.slug} />
+        </Suspense>
       </div>
     </>
   );
@@ -147,7 +151,7 @@ async function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event:
     label: taxLabel(t.tax, event.venue.country, event.tax_rate_ppm, lang),
   };
   return (
-    <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24">
+    <aside className="flex flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24 lg:row-span-2">
       <h2 className="font-display text-xl font-bold tracking-tight">{t.checkout.choose}</h2>
       {event.waiting_room && event.ticket_types.some((ticket) => ticket.sales_status === "on_sale") ? (
         <WaitingRoom t={t} lang={lang} slug={event.slug} currency={event.currency} tickets={tickets} tax={tax} seatMap={seatMap} />
@@ -158,5 +162,24 @@ async function Tickets({ t, lang, event }: { t: Dictionary; lang: Locale; event:
         <p className="text-xs text-muted">{(tax.included ? t.tax.included : t.tax.added).replace("{tax}", tax.label)}</p>
       )}
     </aside>
+  );
+}
+
+/** Questions to an AI about the event: under the tickets on a phone, beside them on a wide screen. */
+async function Questions({ t, lang, slug }: { t: Dictionary; lang: Locale; slug: string }) {
+  if (!(await aiAvailable())) return null;
+  return (
+    <section className="flex min-w-0 flex-col gap-4 self-start rounded-2xl border border-line bg-surface p-6 shadow-card lg:col-start-1">
+      <div className="flex flex-col gap-2">
+        <h2 className="font-display text-xl font-bold tracking-tight">{t.event.ask.title}</h2>
+        <p className="text-muted">{t.event.ask.intro}</p>
+      </div>
+      <Conversation
+        t={t.conversation}
+        words={t.event.ask}
+        path={`/${lang}/events/${encodeURIComponent(slug)}/ask`}
+        limits={{ questions: 6, question: 500, answer: 4000 }}
+      />
+    </section>
   );
 }

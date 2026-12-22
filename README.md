@@ -75,7 +75,7 @@ On a phone, the app can't reach `localhost`: start it with the computer's networ
 
 - **Expo Go, on Android or an iPhone:** install [Expo Go](https://expo.dev/go) from the Play Store or the App Store, put the phone on the same Wi-Fi as the computer, start the app with the computer's network address as above, and scan the QR code that `npx expo start` prints: with Expo Go on Android, with the Camera app on an iPhone. Everything the app uses is part of Expo Go, the door scanner's camera included.
 - **The Android app:** every release has the APK attached; pull requests with app changes keep one as a workflow artifact for three days. Install it on a phone or an emulator with `adb install`.
-- **The iOS simulator, on a Mac:** `cd app && npx expo run:ios` builds the app and opens it on a simulator (Xcode needed). Or take the build CI made: download the `doorline-ios-simulator` artifact from a CI run, unzip it, and install it on a running simulator with `xcrun simctl install booted Doorline.app`.
+- **The iOS simulator, on a Mac:** `cd app && npx expo run:ios` builds the app and opens it on a simulator (Xcode needed). Or take the build CI made: download the `doorline-ios-simulator` artifact from a CI run, unzip it, unzip the `doorline-ios-simulator.app.zip` inside it too, and install the result on a running simulator with `xcrun simctl install booted Doorline.app`.
 - **On a real iPhone outside Expo Go,** or in the App Store, the app needs a paid Apple Developer account to sign it. Doorline doesn't use one, so that is left to whoever runs it.
 
 ### Payments

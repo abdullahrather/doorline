@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +36,7 @@ func TestOrganisersRefundOrders(t *testing.T) {
 	// Door staff see the orders but can't refund; people outside the organisation see nothing.
 	door := a.signUpVerified("door@example.com", "door password")
 	a.join(e.owner, strings.TrimPrefix(e.base, "/organisations/"), "door@example.com", door, "door_staff")
-	if list := a.list(orders, door); len(list) != 1 || list[0]["id"] != orderID || list[0]["status"] != "confirmed" {
+	if list := a.orderList(orders, door); len(list) != 1 || list[0]["id"] != orderID || list[0]["status"] != "confirmed" {
 		t.Fatalf("list = %v", list)
 	}
 	a.expect("POST", refunds, door, map[string]any{"amount_minor": 100}, 403)
@@ -81,7 +82,7 @@ func TestOrganisersRefundOrders(t *testing.T) {
 	if body := a.expect("POST", refunds, e.owner, map[string]any{"amount_minor": 1}, 409); errorCode(body) != "not_refundable" {
 		t.Fatalf("body = %v", body)
 	}
-	if list := a.list(orders, e.owner); len(list) != 1 || list[0]["refunded_minor"] != float64(5000) || list[0]["status"] != "refunded" {
+	if list := a.orderList(orders, e.owner); len(list) != 1 || list[0]["refunded_minor"] != float64(5000) || list[0]["status"] != "refunded" {
 		t.Fatalf("list = %v", list)
 	}
 
@@ -90,10 +91,59 @@ func TestOrganisersRefundOrders(t *testing.T) {
 	a.expect("POST", orders+"/"+unpaid+"/refunds", e.owner, map[string]any{"amount_minor": 100}, 409)
 	free := a.expect("POST", "/public/events/"+e.slug+"/orders", "", order("cem@example.com", e.types["Guest list"], 1), 201)["order"].(map[string]any)["id"].(string)
 	a.expect("POST", orders+"/"+free+"/refunds", e.owner, map[string]any{"amount_minor": 1}, 409)
-	if list := a.list(orders, e.owner); len(list) != 2 || list[0]["id"] != free {
+	if list := a.orderList(orders, e.owner); len(list) != 2 || list[0]["id"] != free {
 		t.Fatalf("newest first, without the unpaid order: %v", list)
 	}
 	a.expect("POST", orders+"/"+e.id+"/refunds", e.owner, map[string]any{"amount_minor": 1}, 404)
+}
+
+// orderList is the first page of an event's orders.
+func (a *testAPI) orderList(path, token string) []map[string]any {
+	a.t.Helper()
+	var found []map[string]any
+	for _, o := range a.expect("GET", path, token, nil, 200)["orders"].([]any) {
+		found = append(found, o.(map[string]any))
+	}
+	return found
+}
+
+func TestOrderListSearchesAndPages(t *testing.T) {
+	a := newTestAPI(t)
+	e := a.publishedEvent(map[string]any{"name": "Guest list", "price_minor": 0, "quantity": 200, "max_per_order": 4})
+	list := e.base + "/events/" + e.id + "/orders"
+	a.manyTickets(e, 2*orderPage+1) // all placed at the same moment
+	a.expect("POST", "/public/events/"+e.slug+"/orders", "", buyer("Mia 100% Hoffmann", "mia_h@example.com", e.types["Guest list"], 2), 201)
+
+	seen := map[string]bool{}
+	var sizes []int
+	for next := ""; ; {
+		page := a.expect("GET", list+next, e.owner, nil, 200)
+		orders := page["orders"].([]any)
+		sizes = append(sizes, len(orders))
+		for _, o := range orders {
+			seen[o.(map[string]any)["id"].(string)] = true
+		}
+		if page["next"] == nil {
+			break
+		}
+		next = "?after=" + page["next"].(string)
+	}
+	if !slices.Equal(sizes, []int{orderPage, orderPage, 2}) || len(seen) != 2*orderPage+2 {
+		t.Errorf("pages of %v, %d different orders", sizes, len(seen))
+	}
+
+	// % and _ are themselves, not wildcards.
+	for q, want := range map[string]int{"HOFF": 1, "mia_h%40": 1, "%25": 1, "gu_st": 0, "guest": orderPage} {
+		if got := a.orderList(list+"?q="+q, e.owner); len(got) != want {
+			t.Errorf("search for %s: %d orders, want %d", q, len(got), want)
+		}
+	}
+	if got := a.orderList(list+"?q=hoff", e.owner)[0]["items"].([]any); len(got) != 1 || got[0].(map[string]any)["quantity"] != float64(2) {
+		t.Errorf("items = %v", got)
+	}
+	if got := a.orderList(list+"?after="+e.id, e.owner); len(got) != 0 {
+		t.Errorf("after something that isn't an order of the event: %v", got)
+	}
 }
 
 func TestFailedRefundsChangeNothing(t *testing.T) {

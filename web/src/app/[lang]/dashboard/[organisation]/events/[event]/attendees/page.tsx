@@ -3,10 +3,8 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { attendees as getAttendees, event as getEvent, type Attendee } from "@/lib/dashboard";
 import { seatText } from "@/lib/seat-map";
 import { localeOf } from "../../../../../locale";
-import { buttonClass, inputClass } from "../../../../../styles";
-import { Avatar, Badge, PageTitle, listClass } from "../../../../ui";
-
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { buttonClass } from "../../../../../styles";
+import { Avatar, Badge, ListEmpty, ListPages, ListSearch, PageTitle, listClass, listQuery } from "../../../../ui";
 
 /** Everyone with a ticket for the event, searchable, 50 at a time, and the event's CSV downloads. */
 export default async function AttendeesPage({ params, searchParams }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]/attendees">) {
@@ -14,19 +12,11 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
   const t = getDictionary(lang);
   const a = t.dashboard.attendees;
   const { organisation, event: eventId } = await params;
-  const search = await searchParams;
-  const q = (typeof search.q === "string" ? search.q : "").trim().slice(0, 200);
-  const after = typeof search.after === "string" && uuid.test(search.after) ? search.after : undefined;
+  const { q, after } = listQuery(await searchParams);
   const [event, page] = await Promise.all([getEvent(lang, organisation, eventId), getAttendees(lang, organisation, eventId, q, after)]);
   const here = `/${lang}/dashboard/${organisation}/events/${eventId}`;
   const time = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: event.time_zone });
-  const pageLink = (next?: string) => {
-    const query = new URLSearchParams();
-    if (q) query.set("q", q);
-    if (next) query.set("after", next);
-    const text = query.toString();
-    return `${here}/attendees${text ? `?${text}` : ""}`;
-  };
+  const path = `${here}/attendees`;
 
   return (
     <>
@@ -38,15 +28,7 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <form role="search" action={`${here}/attendees`} className="flex w-full max-w-md gap-2">
-          <label htmlFor="attendee-search" className="sr-only">
-            {a.search}
-          </label>
-          <input id="attendee-search" name="q" type="search" defaultValue={q} placeholder={a.search} maxLength={200} className={inputClass} />
-          <button type="submit" className={buttonClass("secondary")}>
-            {a.searchButton}
-          </button>
-        </form>
+        <ListSearch t={t} id="attendee-search" path={path} q={q} />
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">{a.downloads}</span>
           <a href={`${here}/exports/orders.csv`} download className={buttonClass("secondary", "sm")}>
@@ -59,14 +41,7 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
       </div>
 
       {page.attendees.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-line p-8 text-muted">
-          <p>{q ? a.noMatch.replace("{q}", q) : a.none}</p>
-          {q && (
-            <Link href={pageLink()} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-              {a.clear}
-            </Link>
-          )}
-        </div>
+        <ListEmpty t={t} path={path} q={q} none={a.none} />
       ) : (
         <ul className={listClass}>
           {page.attendees.map((attendee) => (
@@ -88,22 +63,7 @@ export default async function AttendeesPage({ params, searchParams }: PageProps<
         </ul>
       )}
 
-      {(after || page.next) && (
-        <nav className="flex flex-wrap justify-between gap-3">
-          {after ? (
-            <Link href={pageLink()} className={buttonClass("secondary", "sm")}>
-              {a.first}
-            </Link>
-          ) : (
-            <span />
-          )}
-          {page.next && (
-            <Link href={pageLink(page.next)} className={buttonClass("secondary", "sm")}>
-              {a.next} →
-            </Link>
-          )}
-        </nav>
-      )}
+      <ListPages t={t} path={path} q={q} after={after} next={page.next} />
     </>
   );
 }

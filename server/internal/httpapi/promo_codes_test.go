@@ -107,7 +107,7 @@ func TestPromoCodesAtCheckout(t *testing.T) {
 	}
 	a.expect("POST", path, "", orderWithCode("bea@example.com", "SUMMER-20", standing, 1), 422)
 	// The order made before keeps its discount.
-	if list := a.list(e.base+"/events/"+e.id+"/orders", e.owner); len(list) != 1 || list[0]["promo_code"] != "CREW" || list[0]["discount_minor"] != float64(2500) {
+	if list := a.orderList(e.base+"/events/"+e.id+"/orders", e.owner); len(list) != 1 || list[0]["promo_code"] != "CREW" || list[0]["discount_minor"] != float64(2500) {
 		t.Fatalf("orders = %v", list)
 	}
 

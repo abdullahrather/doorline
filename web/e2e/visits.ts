@@ -101,6 +101,7 @@ export const visits: Visit[] = [
       await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeVisible();
     },
   },
+  { name: "orders", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}/orders`, signedIn: true },
   { name: "attendees", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}/attendees`, signedIn: true },
   { name: "venues", path: (s) => `/en/dashboard/${s.organisation}/venues`, signedIn: true },
   { name: "seat map editor", path: (s) => `/en/dashboard/${s.organisation}/venues/${s.venue}`, signedIn: true },

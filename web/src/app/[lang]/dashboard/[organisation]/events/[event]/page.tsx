@@ -31,15 +31,16 @@ import { deleteEntrance, deleteEvent, deleteTicketType, endPromoCode } from "@/l
 import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
+import { OrderRow } from "./order-row";
 import { Reports } from "./reports";
-import { ActionButton, EntranceForm, EventMessageForm, EventForm, ExplainOrdersForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm, TranslationForm } from "../../../forms";
-import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
+import { ActionButton, EntranceForm, EventMessageForm, EventForm, ExplainOrdersForm, PromoCodeForm, PublishForm, TicketTypeForm, TranslationForm } from "../../../forms";
+import { Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes, entrances, counts, report, messages, translations, ai] = await Promise.all([
+  const [organisation, event, venues, { orders }, codes, entrances, counts, report, messages, translations, ai] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
@@ -157,7 +158,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
           </Section>
 
           {(event.status === "published" || orders.length > 0) && (
-            <Orders t={t} lang={lang} event={event} orders={orders} manage={manage} ids={ids} />
+            <Orders t={t} lang={lang} event={event} orders={orders.slice(0, 5)} totals={report.totals} manage={manage} ids={ids} />
           )}
           {manage && (
             <Suspense>
@@ -263,6 +264,7 @@ function Orders({
   lang,
   event,
   orders,
+  totals,
   manage,
   ids,
 }: {
@@ -270,20 +272,20 @@ function Orders({
   lang: Locale;
   event: EventDetail;
   orders: EventOrder[];
+  /** Over all of the event's orders, not only those listed. */
+  totals: Awaited<ReturnType<typeof getEventReport>>["totals"];
   manage: boolean;
   ids: { lang: Locale; organisation: string; event: string };
 }) {
   const o = t.dashboard.orders;
   const price = (minor: number) => formatPrice(minor, event.currency, lang);
-  const { sold, revenue, refunded, partial } = orderTotals(orders);
   return (
     <Section title={o.title}>
-      {partial && <p className="-mt-2 text-sm text-muted">{o.newest}</p>}
       <dl className="grid gap-3 @md:grid-cols-3">
         {[
-          [o.sold, sold.toLocaleString(lang)],
-          [o.revenue, price(revenue)],
-          [o.refunded, price(refunded)],
+          [o.sold, totals.sold.toLocaleString(lang)],
+          [o.revenue, price(totals.revenue_minor)],
+          [o.refunded, price(totals.refunded_minor)],
         ].map(([label, value]) => (
           <div key={label} className="flex flex-col gap-1 rounded-xl bg-surface-2 p-4">
             <dt className="text-sm text-muted">{label}</dt>
@@ -295,54 +297,18 @@ function Orders({
         <p className="text-muted">{o.none}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
-          {orders.map((order) => {
-            const left = order.total_minor - order.refunded_minor;
-            return (
-              <li key={order.id} className="flex flex-col gap-3 py-4 first:pt-0">
-                <div className="flex flex-wrap items-start gap-4">
-                  <Avatar name={order.name} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-medium">{order.name || t.account.erased}</span>
-                    <span className="truncate text-sm text-muted">{order.email}</span>
-                    <span className="text-sm text-muted">
-                      {order.items.map((item) => `${item.quantity} × ${item.name}`).join(" · ")} ·{" "}
-                      {formatWhen(order.created_at, event.time_zone, lang)}
-                    </span>
-                    {order.promo_code && (
-                      <span className="text-sm text-muted">
-                        <CodeChip code={order.promo_code} /> −{price(order.discount_minor)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5">
-                    <span className={`font-display font-bold tabular-nums ${order.status === "refunded" ? "text-muted line-through" : ""}`}>
-                      {price(order.total_minor)}
-                    </span>
-                    <OrderBadge t={t} order={order} price={price} />
-                  </div>
-                </div>
-                {manage && order.status === "confirmed" && left > 0 && (
-                  <div className="pl-14">
-                    <Disclosure label={o.refund}>
-                      <div className="max-w-sm">
-                        <RefundForm
-                          t={t}
-                          lang={lang}
-                          organisation={ids.organisation}
-                          event={ids.event}
-                          order={order.id}
-                          currency={event.currency}
-                          left={fromMinor(left, event.currency)}
-                          leftText={price(left)}
-                        />
-                      </div>
-                    </Disclosure>
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {orders.map((order) => (
+            <OrderRow key={order.id} t={t} lang={lang} organisation={ids.organisation} event={event} order={order} manage={manage} />
+          ))}
         </ul>
+      )}
+      {orders.length > 0 && (
+        <Link
+          href={`/${lang}/dashboard/${ids.organisation}/events/${ids.event}/orders`}
+          className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {o.all} →
+        </Link>
       )}
     </Section>
   );
@@ -412,17 +378,6 @@ async function OrderChecks({
       </ul>
     </Section>
   );
-}
-
-function OrderBadge({ t, order, price }: { t: Dictionary; order: EventOrder; price: (minor: number) => string }) {
-  const status = t.dashboard.orders.status;
-  if (order.status === "refunded") return <Badge>{status.refunded}</Badge>;
-  if (order.refunded_minor > 0) return <Badge>{status.partly.replace("{amount}", price(order.refunded_minor))}</Badge>;
-  return <Badge tone="success">{order.total_minor === 0 ? status.free : status.paid}</Badge>;
-}
-
-function CodeChip({ code }: { code: string }) {
-  return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-medium tracking-wider">{code}</span>;
 }
 
 function Messages({

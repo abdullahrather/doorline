@@ -1,7 +1,8 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
-import { initials } from "../styles";
+import { buttonClass, initials, inputClass } from "../styles";
 
 /** A card around a part of a dashboard page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -167,20 +168,74 @@ export function countryName(code: string, lang: Locale): string {
   }
 }
 
-/** The most orders the API lists for an event. */
-export const orderLimit = 500;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type OrderForTotals = { status: string; total_minor: number; refunded_minor: number; items: { quantity: number }[] };
+/** What a searchable list's address asks for: the search, and the cursor of the page. */
+export function listQuery(search: Record<string, string | string[] | undefined>): { q: string; after?: string } {
+  return {
+    q: (typeof search.q === "string" ? search.q : "").trim().slice(0, 200),
+    after: typeof search.after === "string" && uuid.test(search.after) ? search.after : undefined,
+  };
+}
 
-/**
- * Tickets sold, revenue after refunds and money refunded, over the orders listed. partial says the
- * list stopped at the API's limit, so the totals cover only the newest orders.
- */
-export function orderTotals(orders: OrderForTotals[]) {
-  const sold = orders
-    .filter((order) => order.status === "confirmed")
-    .reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.quantity, 0), 0);
-  const refunded = orders.reduce((sum, order) => sum + order.refunded_minor, 0);
-  const revenue = orders.reduce((sum, order) => sum + order.total_minor, 0) - refunded;
-  return { sold, revenue, refunded, partial: orders.length >= orderLimit };
+/** The address of a searchable list at path, with a search and a page's cursor. */
+export function listLink(path: string, q: string, after?: string): string {
+  const query = new URLSearchParams();
+  if (q) query.set("q", q);
+  if (after) query.set("after", after);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/** Searches the list at path by name or email. */
+export function ListSearch({ t, id, path, q }: { t: Dictionary; id: string; path: string; q: string }) {
+  const l = t.dashboard.list;
+  return (
+    <form role="search" action={path} className="flex w-full max-w-md gap-2">
+      <label htmlFor={id} className="sr-only">
+        {l.search}
+      </label>
+      <input id={id} name="q" type="search" defaultValue={q} placeholder={l.search} maxLength={200} className={inputClass} />
+      <button type="submit" className={buttonClass("secondary")}>
+        {l.searchButton}
+      </button>
+    </form>
+  );
+}
+
+/** What stands in for a list without entries: none, or that nobody matches the search. */
+export function ListEmpty({ t, path, q, none }: { t: Dictionary; path: string; q: string; none: string }) {
+  const l = t.dashboard.list;
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-line p-8 text-muted">
+      <p>{q ? l.noMatch.replace("{q}", () => q) : none}</p>
+      {q && (
+        <Link href={path} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+          {l.clear}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Links from a page of the list at path to the first and the next. */
+export function ListPages({ t, path, q, after, next }: { t: Dictionary; path: string; q: string; after?: string; next?: string }) {
+  if (!after && !next) return null;
+  const l = t.dashboard.list;
+  return (
+    <nav className="flex flex-wrap justify-between gap-3">
+      {after ? (
+        <Link href={listLink(path, q)} className={buttonClass("secondary", "sm")}>
+          {l.first}
+        </Link>
+      ) : (
+        <span />
+      )}
+      {next && (
+        <Link href={listLink(path, q, next)} className={buttonClass("secondary", "sm")}>
+          {l.next} →
+        </Link>
+      )}
+    </nav>
+  );
 }

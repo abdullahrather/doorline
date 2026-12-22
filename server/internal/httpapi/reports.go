@@ -115,36 +115,43 @@ const (
 	liveGap = time.Second
 )
 
-// liveReport streams the event's report as server-sent events; see getEventReport in the API spec.
-// It isn't a generated route: those write the whole answer at once and can't stream.
-// memberRequest checks a request that the strict handlers don't serve, such as a stream or a
-// download: its bearer token, and that its person belongs to the organisation of the event in
-// its path. It answers the request itself when not, and then ok is false.
-func (s *Server) memberRequest(w http.ResponseWriter, r *http.Request) (ctx context.Context, event db.Event, hash []byte, ok bool) {
+// sessionRequest checks the bearer token of a request that the strict handlers don't serve, such
+// as a stream or a download. It answers the request itself when there is no session, and then ok
+// is false.
+func (s *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (ctx context.Context, hash []byte, ok bool) {
 	ctx = r.Context()
 	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !found || token == "" {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "Sign in first.", nil)
-		return ctx, event, nil, false
+		return ctx, nil, false
 	}
 	hash = auth.HashToken(token)
 	row, err := s.queries().GetSessionUser(ctx, hash)
 	if isNoRows(err) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "The token is unknown or expired.", nil)
-		return ctx, event, nil, false
+		return ctx, nil, false
 	}
 	if err != nil {
 		s.requestFailed(w, err)
+		return ctx, nil, false
+	}
+	return context.WithValue(ctx, userKey, row.User), hash, true
+}
+
+// memberRequest is sessionRequest for a path with an event: its person has to belong to the
+// event's organisation too.
+func (s *Server) memberRequest(w http.ResponseWriter, r *http.Request) (ctx context.Context, event db.Event, hash []byte, ok bool) {
+	ctx, hash, ok = s.sessionRequest(w, r)
+	if !ok {
 		return ctx, event, nil, false
 	}
-	ctx = context.WithValue(ctx, userKey, row.User)
 	organisationID, err1 := uuid.Parse(r.PathValue("organisationId"))
 	eventID, err2 := uuid.Parse(r.PathValue("eventId"))
 	if err1 != nil || err2 != nil {
 		writeError(w, http.StatusNotFound, "not_found", "Not found.", nil)
 		return ctx, event, nil, false
 	}
-	event, found, err = s.memberEvent(ctx, organisationID, eventID)
+	event, found, err := s.memberEvent(ctx, organisationID, eventID)
 	if err != nil {
 		s.requestFailed(w, err)
 		return ctx, event, nil, false
@@ -156,6 +163,8 @@ func (s *Server) memberRequest(w http.ResponseWriter, r *http.Request) (ctx cont
 	return ctx, event, hash, true
 }
 
+// liveReport streams the event's report as server-sent events; see getEventReport in the API spec.
+// It isn't a generated route: those write the whole answer at once and can't stream.
 func (s *Server) liveReport(w http.ResponseWriter, r *http.Request) {
 	ctx, event, hash, ok := s.memberRequest(w, r)
 	if !ok {

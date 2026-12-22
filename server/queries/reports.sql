@@ -43,3 +43,17 @@ JOIN tickets ON tickets.id = check_ins.ticket_id
 WHERE check_ins.event_id = $1 AND tickets.status = 'valid'
 GROUP BY check_ins.entrance_id, at
 ORDER BY at, check_ins.entrance_id;
+
+-- name: ReportEvents :many
+-- The organisation's events, latest first, each with its tickets on offer and sold, and what its
+-- orders brought in after discounts and refunds.
+SELECT sqlc.embed(events), venues.name AS venue_name, venues.city AS venue_city,
+    (SELECT coalesce(sum(ticket_types.quantity), 0) FROM ticket_types WHERE ticket_types.event_id = events.id)::bigint AS capacity,
+    (SELECT count(*) FROM tickets WHERE tickets.event_id = events.id AND tickets.status = 'valid')::bigint AS sold,
+    (SELECT coalesce(sum(orders.total_minor - orders.refunded_minor), 0) FROM orders
+        WHERE orders.event_id = events.id AND orders.status IN ('confirmed', 'refunded'))::bigint AS revenue_minor
+FROM events
+JOIN venues ON venues.id = events.venue_id
+WHERE events.organisation_id = $1
+ORDER BY events.starts_at DESC, events.id
+LIMIT $2;

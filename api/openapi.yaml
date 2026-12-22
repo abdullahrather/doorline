@@ -550,6 +550,44 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /organisations/{organisationId}/questions:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [Reports]
+      operationId: askAboutSales
+      summary: Ask about the organisation's sales (owners and managers)
+      description: |
+        An AI model answers from the organisation's own events and figures, which it can only read.
+        It sees no names or addresses of buyers. Nothing is kept: send the conversation so far with
+        each question.
+
+        The answer is a stream of server-sent events with JSON data:
+
+        - `text`: `{"text": "…"}`, the next piece of the answer
+        - `lookup`: `{"name": "event_report"}`, when it reads an event's report
+        - `failed`: `{"code": "refused"}` or `{"code": "ai_unavailable"}`, when there is no complete answer
+        - `done`: `{}`, when the answer is complete
+
+        The stream ends after `failed` or `done`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionInput' }
+      responses:
+        '200':
+          description: The answer as it is written.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/NoAI' }
+
   /organisations/{organisationId}/events:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1815,6 +1853,22 @@ components:
         name: { type: string, description: 1 to 150 characters. }
         description: { type: string, description: 'Plain text, 1 to 10,000 characters.' }
         missing: { type: array, items: { type: string }, description: 'Questions the notes leave open, for the organiser to answer.' }
+
+    QuestionInput:
+      type: object
+      required: [turns]
+      properties:
+        turns:
+          type: array
+          description: 'The conversation: questions and answers in turn, starting and ending with a question; at most 21.'
+          items: { $ref: '#/components/schemas/QuestionTurn' }
+
+    QuestionTurn:
+      type: object
+      required: [from, text]
+      properties:
+        from: { type: string, enum: [person, model] }
+        text: { type: string, description: 'A question has 1 to 2,000 characters, an answer 1 to 20,000.' }
 
     EventText:
       type: object

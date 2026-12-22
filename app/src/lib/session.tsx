@@ -33,7 +33,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // On start, a stored token signs the person straight in while it's valid.
   useEffect(() => {
     (async () => {
-      const stored = await SecureStore.getItemAsync(TOKEN_KEY);
+      // A secure storage that can't be read counts as signed out, so sign-in shows instead of nothing.
+      const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       if (!stored) return setUser(null);
       const asOf = savedGeneration();
       try {

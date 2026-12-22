@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
-import type { Locale } from "@/i18n/locales";
-import type { FormState } from "@/lib/form-data";
+import { locales, type Locale } from "@/i18n/locales";
+import type { DraftState, FormState } from "@/lib/form-data";
 import {
   acceptInvitation,
   createOrganisation,
   createPromoCode,
+  draftEvent,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -65,6 +66,7 @@ function Field({
   multiline?: boolean;
   inputMode?: "decimal" | "numeric";
   maxLength?: number;
+  placeholder?: string;
 }) {
   const id = `${form}-${name}`;
   const error = state.fields?.[name];
@@ -88,7 +90,7 @@ function Field({
         // with, so it's drawn afresh whenever the value to keep changes.
         <select key={common.defaultValue} {...common}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
       ) : multiline ? (
-        <textarea {...common} rows={4} maxLength={input.maxLength} />
+        <textarea {...common} rows={4} maxLength={input.maxLength} placeholder={input.placeholder} />
       ) : (
         <input {...common} {...input} type={type} autoComplete={autoComplete} />
       )}
@@ -412,6 +414,120 @@ export type EventValues = {
   admit_per_minute: string;
 };
 
+type EventText = { name: string; description: string };
+
+/** Reads and sets the name and description in the event form, which keeps its own values. */
+function eventText(form: HTMLFormElement | null) {
+  const input = (name: string) => form?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+  return {
+    read: (): EventText => ({ name: input("name").value, description: input("description").value }),
+    write: (text: EventText) => {
+      input("name").value = text.name;
+      input("description").value = text.description;
+    },
+  };
+}
+
+/**
+ * Writes the event's name and description from rough notes. The text is shown first; taking it fills
+ * the event form, which the organiser still has to save, and the text it replaced can come back.
+ */
+function WriteFromNotes({ t, lang, organisation, target }: Common & { organisation: string; target: RefObject<HTMLFormElement | null> }) {
+  const [state, action, pending] = useActionState<DraftState, FormData>(draftEvent, {});
+  /** The text that was taken, and the one it replaced. */
+  const [taken, setTaken] = useState<{ text: string; before: EventText }>();
+  const d = t.dashboard.draft;
+  const { draft } = state;
+  // Tells texts apart: after a failed try the same one comes back as another object.
+  const written = draft && `${draft.name}\n${draft.description}`;
+  const inForm = taken !== undefined && taken.text === written;
+  const headingId = useId();
+  return (
+    <details className="disclosure group/disclosure rounded-xl border border-line bg-surface-2">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-primary" fill="currentColor">
+          <path d="M8 2.5 9.6 7 14 8.6 9.6 10.2 8 14.7 6.4 10.2 2 8.6 6.4 7zM15 11.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" />
+        </svg>
+        {d.open}
+      </summary>
+      <div className="flex flex-col gap-5 px-4 pt-1 pb-4">
+        <form action={action} className="flex flex-col gap-4" noValidate>
+          <Hidden fields={{ lang, organisation }} />
+          <p className="text-sm text-muted">{d.intro}</p>
+          <Field form="draft" name="notes" label={d.notes} state={state} placeholder={d.placeholder} maxLength={5000} multiline />
+          <Field
+            form="draft"
+            name="language"
+            label={d.language}
+            state={state}
+            initial={lang}
+            options={locales.map((locale) => ({ value: locale, label: d.languages[locale] }))}
+          />
+          <Message state={state} />
+          <Submit pending={pending}>{draft ? d.again : d.write}</Submit>
+        </form>
+        <p role="status" className={pending ? "text-sm text-muted" : "sr-only"}>
+          {pending ? d.writing : draft && !inForm ? d.ready : ""}
+        </p>
+        {draft && (
+          <section
+            // A new text comes in again.
+            key={written}
+            aria-labelledby={headingId}
+            aria-busy={pending || undefined}
+            className={`flex animate-enter flex-col gap-4 rounded-xl border border-line bg-surface p-4 shadow-card transition-opacity duration-200 ${pending ? "opacity-60" : ""}`}
+          >
+            <p className="text-xs text-muted">{d.check}</p>
+            <h3 id={headingId} className="font-display text-lg font-semibold break-words">
+              {draft.name}
+            </h3>
+            <p className="text-sm break-words whitespace-pre-line">{draft.description}</p>
+            {draft.missing.length > 0 && (
+              <div className="flex flex-col gap-1.5 border-t border-line pt-4 text-sm">
+                <h4 className="font-medium">{d.missing}</h4>
+                <ul className="flex list-disc flex-col gap-1 pl-5">
+                  {draft.missing.map((question, i) => (
+                    <li key={i}>{question}</li>
+                  ))}
+                </ul>
+                <p className="text-muted">{d.missingHint}</p>
+              </div>
+            )}
+            {inForm ? (
+              <div className="flex flex-col items-start gap-3">
+                <Done>{d.used}</Done>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => {
+                    eventText(target.current).write(taken.before);
+                    setTaken(undefined);
+                  }}
+                >
+                  {d.undo}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={pending}
+                className={`self-start ${buttonClass("secondary", "sm")}`}
+                onClick={() => {
+                  const text = eventText(target.current);
+                  setTaken({ text: `${draft.name}\n${draft.description}`, before: text.read() });
+                  text.write(draft);
+                }}
+              >
+                {d.use}
+              </button>
+            )}
+          </section>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export function EventForm({
   t,
   lang,
@@ -420,6 +536,7 @@ export function EventForm({
   venues,
   timeZones,
   currencies,
+  ai,
 }: Common & {
   organisation: string;
   /** The event to change, with its times as the venue's clocks show them; none for a new one. */
@@ -427,72 +544,78 @@ export function EventForm({
   venues: Option[];
   timeZones: Option[];
   currencies: Option[];
+  /** An AI model is set up, so the text can be written from notes. */
+  ai: boolean;
 }) {
   const [state, action, pending] = useActionState(saveEvent, {});
   const form = event ? "event" : "new-event";
   const f = t.dashboard.fields;
   const choose = { value: "", label: f.choose };
+  const target = useRef<HTMLFormElement>(null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
-      <Hidden fields={{ lang, organisation, ...(event ? { event: event.id } : {}) }} />
-      <Field form={form} name="name" label={f.name} state={state} initial={event?.name} maxLength={150} />
-      <Field
-        form={form}
-        name="description"
-        label={f.description}
-        state={state}
-        initial={event?.description}
-        hint={t.dashboard.hints.optional}
-        required={false}
-        multiline
-      />
-      <Field form={form} name="venue_id" label={f.venue_id} state={state} initial={event?.venue_id} options={[choose, ...venues]} />
-      <div className="grid gap-4 @sm:grid-cols-2">
-        <Field form={form} name="starts_at" label={f.starts_at} type="datetime-local" state={state} initial={event?.starts_at} />
-        <Field form={form} name="ends_at" label={f.ends_at} type="datetime-local" state={state} initial={event?.ends_at} />
-      </div>
-      <Field
-        form={form}
-        name="time_zone"
-        label={f.time_zone}
-        state={state}
-        initial={event?.time_zone}
-        options={[choose, ...timeZones]}
-        hint={t.dashboard.hints.times}
-      />
-      <Field
-        form={form}
-        name="currency"
-        label={f.currency}
-        state={state}
-        initial={event?.currency}
-        options={[choose, ...currencies]}
-        hint={t.dashboard.hints.currency}
-      />
-      <Field
-        form={form}
-        name="tax_rate"
-        label={f.tax_rate}
-        state={state}
-        initial={event?.tax_rate ?? "0"}
-        inputMode="decimal"
-        hint={t.dashboard.hints.taxRate}
-        required={false}
-      />
-      <Field
-        form={form}
-        name="admit_per_minute"
-        label={f.admit_per_minute}
-        state={state}
-        initial={event?.admit_per_minute}
-        inputMode="numeric"
-        hint={t.dashboard.hints.waitingRoom}
-        required={false}
-      />
-      <Message state={state} />
-      {state.done && <Done>{t.dashboard.saved}</Done>}
-      <Submit pending={pending}>{event ? t.dashboard.events.save : t.dashboard.events.create}</Submit>
-    </form>
+    <div className="flex flex-col gap-6">
+      {ai && <WriteFromNotes t={t} lang={lang} organisation={organisation} target={target} />}
+      <form action={action} ref={target} className="flex flex-col gap-4" noValidate>
+        <Hidden fields={{ lang, organisation, ...(event ? { event: event.id } : {}) }} />
+        <Field form={form} name="name" label={f.name} state={state} initial={event?.name} maxLength={150} />
+        <Field
+          form={form}
+          name="description"
+          label={f.description}
+          state={state}
+          initial={event?.description}
+          hint={t.dashboard.hints.optional}
+          required={false}
+          multiline
+        />
+        <Field form={form} name="venue_id" label={f.venue_id} state={state} initial={event?.venue_id} options={[choose, ...venues]} />
+        <div className="grid gap-4 @sm:grid-cols-2">
+          <Field form={form} name="starts_at" label={f.starts_at} type="datetime-local" state={state} initial={event?.starts_at} />
+          <Field form={form} name="ends_at" label={f.ends_at} type="datetime-local" state={state} initial={event?.ends_at} />
+        </div>
+        <Field
+          form={form}
+          name="time_zone"
+          label={f.time_zone}
+          state={state}
+          initial={event?.time_zone}
+          options={[choose, ...timeZones]}
+          hint={t.dashboard.hints.times}
+        />
+        <Field
+          form={form}
+          name="currency"
+          label={f.currency}
+          state={state}
+          initial={event?.currency}
+          options={[choose, ...currencies]}
+          hint={t.dashboard.hints.currency}
+        />
+        <Field
+          form={form}
+          name="tax_rate"
+          label={f.tax_rate}
+          state={state}
+          initial={event?.tax_rate ?? "0"}
+          inputMode="decimal"
+          hint={t.dashboard.hints.taxRate}
+          required={false}
+        />
+        <Field
+          form={form}
+          name="admit_per_minute"
+          label={f.admit_per_minute}
+          state={state}
+          initial={event?.admit_per_minute}
+          inputMode="numeric"
+          hint={t.dashboard.hints.waitingRoom}
+          required={false}
+        />
+        <Message state={state} />
+        {state.done && <Done>{t.dashboard.saved}</Done>}
+        <Submit pending={pending}>{event ? t.dashboard.events.save : t.dashboard.events.create}</Submit>
+      </form>
+    </div>
   );
 }
 

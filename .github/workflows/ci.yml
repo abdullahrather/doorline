@@ -145,6 +145,9 @@ jobs:
       WEB_URL: http://localhost:3000
       API_URL: http://localhost:8200
       MAILPIT_URL: http://localhost:8025
+      # The browser checks' stand-in for a model (web/e2e/model.mjs).
+      AI_BASE_URL: http://localhost:8300/v1
+      AI_MODEL: stand-in
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6

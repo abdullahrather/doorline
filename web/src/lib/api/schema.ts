@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The optional features this server has set up */
+        get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/signup": {
         parameters: {
             query?: never;
@@ -1214,6 +1231,10 @@ export interface components {
             /** @description Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to 100,000, are let in to order. No waiting room when empty. */
             admit_per_minute?: number;
         };
+        Features: {
+            /** @description An AI model is set up; without one, those endpoints answer 503 `ai_off`. */
+            ai: boolean;
+        };
         EventDraftInput: {
             /** @description What the event is, in any form and language, 1 to 5,000 characters. `fields.notes` is `refused` when the model declines to write from them. */
             notes: string;
@@ -2061,6 +2082,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What clients can offer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Features"];
                 };
             };
         };

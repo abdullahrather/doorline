@@ -26,6 +26,7 @@ const (
 // publicOperations need no token; every other operation does.
 var publicOperations = map[string]bool{
 	"GetHealth":            true,
+	"GetFeatures":          true,
 	"SignUp":               true,
 	"VerifyEmail":          true,
 	"ResendVerification":   true,

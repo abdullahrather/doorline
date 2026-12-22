@@ -50,6 +50,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
+  /features:
+    get:
+      tags: [Health]
+      operationId: getFeatures
+      summary: The optional features this server has set up
+      security: []
+      responses:
+        '200':
+          description: What clients can offer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Features' }
+
   /auth/signup:
     post:
       tags: [Accounts]
@@ -1691,6 +1704,12 @@ components:
           description: >-
             Turns on the waiting room for big on-sales: buyers queue and this many a minute, 1 to
             100,000, are let in to order. No waiting room when empty.
+
+    Features:
+      type: object
+      required: [ai]
+      properties:
+        ai: { type: boolean, description: 'An AI model is set up; without one, those endpoints answer 503 `ai_off`.' }
 
     EventDraftInput:
       type: object

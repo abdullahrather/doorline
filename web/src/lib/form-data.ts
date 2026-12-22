@@ -1,3 +1,4 @@
+import type { components } from "./api/schema";
 import { defaultLocale, hasLocale, locales, type Locale } from "@/i18n/locales";
 
 /** What a form shows after it was sent. Passwords are never sent back. */
@@ -11,6 +12,9 @@ export type FormState = {
   /** The order was refused because the buyer's turn in the waiting room has run out. */
   queueOver?: boolean;
 };
+
+/** The state of "Write from notes": the text the model wrote last, until it writes another. */
+export type DraftState = FormState & { draft?: components["schemas"]["EventDraft"] };
 
 export function text(form: FormData, name: string): string {
   const value = form.get(name);

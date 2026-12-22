@@ -9,6 +9,8 @@ export type Seeded = {
   slug: string;
   /** A ticket type with one ticket. */
   lastFew: string;
+  /** The slug of an event with a waiting room. */
+  rush: string;
   paidOrder: string;
   freeOrder: string;
   heldTicket: string;
@@ -52,7 +54,8 @@ async function tokenFromMail(address: string, path: string): Promise<string> {
 /**
  * Makes one of everything the pages show, through the API as people would: an organiser with an
  * organisation, a venue with a seat map, a published event with standing, seated and paid tickets,
- * a confirmed order with one ticket sent on, a second one from the same mailbox, and an order waiting for payment. The fictional names
+ * a confirmed order with one ticket sent on, a second one from the same mailbox, an order waiting for payment, and an
+ * event with a waiting room. The fictional names
  * keep it apart from other data; each run makes its own.
  */
 export default async function seed() {
@@ -106,12 +109,22 @@ export default async function seed() {
   const holder = `holder-${run}@example.com`;
   await call("POST", `/public/orders/${encodeURIComponent(free.token)}/tickets/${free.order.tickets[0].id}/transfer`, { name: "Cleo Martin", email: holder, locale: "en" });
 
+  const rush = await call<{ id: string; slug: string }>(
+    "POST",
+    `${base}/events`,
+    { venue_id: venue, name: "Harbour Rush", starts_at: starts, ends_at: ends, time_zone: "Europe/London", currency: "GBP", admit_per_minute: 6000 },
+    token,
+  );
+  await call("POST", `${base}/events/${rush.id}/ticket-types`, { name: "Standing", price_minor: 0, quantity: 100, max_per_order: 4 }, token);
+  await call("POST", `${base}/events/${rush.id}/publish`, undefined, token);
+
   const seeded: Seeded = {
     organisation,
     venue,
     event: created.id,
     slug: created.slug,
     lastFew,
+    rush: rush.slug,
     paidOrder: paid.token,
     freeOrder: free.token,
     heldTicket: await tokenFromMail(holder, "/tickets/"),

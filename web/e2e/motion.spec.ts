@@ -42,6 +42,22 @@ test("opening an event grows its card into the event's hero and slides the page 
   expect(ran.some((a) => / rise-in /.test(a)), ran.join("\n")).toBe(true);
 });
 
+test("an event opened by its address shows its content without a transition in the way", async ({ page }) => {
+  await page.addInitScript(() => {
+    const start = document.startViewTransition.bind(document);
+    const counted = window as unknown as { transitions: number };
+    counted.transitions = 0;
+    document.startViewTransition = (...given) => {
+      counted.transitions++;
+      return start(...given);
+    };
+  });
+  await page.goto(`/en/events/${seeded().slug}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => (window as unknown as { transitions: number }).transitions)).toBe(0);
+});
+
 test("with reduced motion, nothing moves", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const ran = await openEvent(page);

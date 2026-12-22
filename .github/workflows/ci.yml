@@ -251,14 +251,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      ios: ${{ steps.diff.outputs.ios }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
-      # Pull requests skip the slow app builds unless they change how the app is built. The build-all
-      # label (the last pull request of a piece of work) builds them once when it's added or the pull
-      # request opens, and again only for pushes that touch the app or the build workflows, so a fix
-      # to the docs or the server doesn't wait half an hour for them. Main builds after every merge.
+      # Pull requests skip the Android build unless they change how the app is built, and skip the
+      # iOS build. The build-all label (the last pull request of a piece of work) builds both once
+      # when it's added or the pull request opens, and again only for pushes that touch the app or the
+      # build workflows, so a fix to the docs or the server doesn't wait for them. Main builds both
+      # after every merge.
       - id: diff
         name: Does this change need the app built?
         env:
@@ -267,14 +269,18 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          build() { echo "app=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          # The iOS build takes about half an hour on GitHub's free macOS runner, most of it compiling,
+          # so pull requests get it only with build-all; main builds it after every merge.
+          build() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "ios=${2:-$1}" >> "$GITHUB_OUTPUT"; exit 0; }
           [ "${{ github.event_name }}" != pull_request ] && build true
           packaging='^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'
           # A pull request is checked out as its merge commit, so its first parent is the base branch.
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
-          echo "$files" | grep -qE "$packaging" && build true
-          [ "$BUILD_ALL" = true ] || build false
+          if [ "$BUILD_ALL" != true ]; then
+            echo "$files" | grep -qE "$packaging" && build true false
+            build false
+          fi
           [ "$ACTION" = synchronize ] || build true
           # A push to a build-all pull request: build when it changes the app or the build workflows.
           # Without the earlier commit (a force push that dropped it), build to be safe.
@@ -297,4 +303,4 @@ jobs:
     needs: changes
     uses: ./.github/workflows/ios.yml
     with:
-      skip: ${{ needs.changes.outputs.app != 'true' }}
+      skip: ${{ needs.changes.outputs.ios != 'true' }}

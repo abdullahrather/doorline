@@ -1,0 +1,76 @@
+name: iOS
+
+# Builds the iOS app for the simulator on a macOS runner, installs it on a booted iPhone simulator,
+# opens it and takes a screenshot. The app and the screenshot stay as workflow artifacts for three
+# days. A build for real iPhones needs a paid Apple developer account, so there is none here.
+
+on:
+  workflow_call:
+    inputs:
+      skip:
+        description: Report the build as passed without building, for changes that can't affect the app.
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    name: iOS
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - if: inputs.skip
+        # Nothing is checked out, so there's no app folder to run in.
+        working-directory: .
+        run: echo "Only the server, the website or the docs changed, so there's nothing to build."
+      - if: (!inputs.skip)
+        uses: actions/checkout@v7
+      - if: (!inputs.skip)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - if: (!inputs.skip)
+        run: npm ci
+
+      - if: (!inputs.skip)
+        name: Generate the iOS project
+        # Also installs the CocoaPods.
+        run: npx expo prebuild --platform ios
+
+      - if: (!inputs.skip)
+        name: Build for the simulator
+        # Release puts the JavaScript bundle inside the app, so it opens without a dev server.
+        run: |
+          xcodebuild -workspace ios/Doorline.xcworkspace -scheme Doorline -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+
+      - if: (!inputs.skip)
+        name: Open it on a simulator
+        run: |
+          app=build/Build/Products/Release-iphonesimulator/Doorline.app
+          udid=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl launch "$udid" com.abdullahrather.doorline
+          sleep 20
+          # A crash on start would have ended the process by now.
+          if ! xcrun simctl spawn "$udid" launchctl list | grep -q com.abdullahrather.doorline; then
+            echo "::error::Doorline closed on its own after opening on the simulator."
+            exit 1
+          fi
+          mkdir -p ../dist
+          xcrun simctl io "$udid" screenshot ../dist/doorline-ios-simulator.png
+          ditto -c -k --keepParent "$app" ../dist/doorline-ios-simulator.app.zip
+
+      - if: (!inputs.skip)
+        uses: actions/upload-artifact@v7
+        with:
+          name: doorline-ios-simulator
+          path: dist/*
+          retention-days: 3

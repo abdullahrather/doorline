@@ -267,7 +267,7 @@ jobs:
           # A pull request is checked out as its merge commit, so its first parent is the base branch.
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
-          if echo "$files" | grep -qE '^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ci)\.yml$)'; then
+          if echo "$files" | grep -qE '^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
@@ -280,3 +280,10 @@ jobs:
     with:
       skip: ${{ needs.changes.outputs.app != 'true' }}
     secrets: inherit
+
+  ios:
+    name: Build
+    needs: changes
+    uses: ./.github/workflows/ios.yml
+    with:
+      skip: ${{ needs.changes.outputs.app != 'true' }}

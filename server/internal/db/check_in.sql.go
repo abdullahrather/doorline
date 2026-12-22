@@ -222,7 +222,7 @@ func (q *Queries) GetCheckIn(ctx context.Context, ticketID uuid.UUID) (CheckIn, 
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE id = $1
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id, erase_holder FROM tickets WHERE id = $1
 `
 
 func (q *Queries) GetTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
@@ -241,6 +241,7 @@ func (q *Queries) GetTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
 		&i.HolderLocale,
 		&i.HolderTokenHash,
 		&i.SeatID,
+		&i.EraseHolder,
 	)
 	return i, err
 }

@@ -38,7 +38,7 @@ func (q *Queries) GetSealedTicketKey(ctx context.Context) (GetSealedTicketKeyRow
 }
 
 const getTicketDetails = `-- name: GetTicketDetails :one
-SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, tickets.erase_holder, ticket_types.name AS ticket_type_name, events.slug AS event_slug, events.name AS event_name,
     events.starts_at AS event_starts_at, events.ends_at AS event_ends_at, events.time_zone AS event_time_zone,
     events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address,
     venues.city AS venue_city, orders.name AS buyer_name, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
@@ -88,6 +88,7 @@ func (q *Queries) GetTicketDetails(ctx context.Context, id uuid.UUID) (GetTicket
 		&i.Ticket.HolderLocale,
 		&i.Ticket.HolderTokenHash,
 		&i.Ticket.SeatID,
+		&i.Ticket.EraseHolder,
 		&i.TicketTypeName,
 		&i.EventSlug,
 		&i.EventName,
@@ -133,7 +134,7 @@ func (q *Queries) IssueTickets(ctx context.Context, id uuid.UUID) error {
 }
 
 const listAccountTickets = `-- name: ListAccountTickets :many
-SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
+SELECT tickets.id, tickets.order_id, tickets.event_id, tickets.ticket_type_id, tickets.version, tickets.status, tickets.created_at, tickets.holder_name, tickets.holder_email, tickets.holder_locale, tickets.holder_token_hash, tickets.seat_id, tickets.erase_holder, ticket_types.name AS ticket_type_name, COALESCE(tickets.holder_name, orders.name)::text AS holder,
     events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at, events.ends_at AS event_ends_at,
     events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
     venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, seat_sections.name AS section_name, seats.row_label AS seat_row, seats.number AS seat_number, seats.kind AS seat_kind
@@ -192,6 +193,7 @@ func (q *Queries) ListAccountTickets(ctx context.Context, email *string) ([]List
 			&i.Ticket.HolderLocale,
 			&i.Ticket.HolderTokenHash,
 			&i.Ticket.SeatID,
+			&i.Ticket.EraseHolder,
 			&i.TicketTypeName,
 			&i.Holder,
 			&i.EventSlug,
@@ -303,7 +305,7 @@ func (q *Queries) ListUnsealedTicketKeys(ctx context.Context) ([]ListUnsealedTic
 }
 
 const lockHeldTicket = `-- name: LockHeldTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id, erase_holder FROM tickets WHERE holder_token_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) LockHeldTicket(ctx context.Context, holderTokenHash []byte) (Ticket, error) {
@@ -322,12 +324,13 @@ func (q *Queries) LockHeldTicket(ctx context.Context, holderTokenHash []byte) (T
 		&i.HolderLocale,
 		&i.HolderTokenHash,
 		&i.SeatID,
+		&i.EraseHolder,
 	)
 	return i, err
 }
 
 const lockOrderTicket = `-- name: LockOrderTicket :one
-SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id FROM tickets WHERE id = $1 AND order_id = $2 FOR UPDATE
+SELECT id, order_id, event_id, ticket_type_id, version, status, created_at, holder_name, holder_email, holder_locale, holder_token_hash, seat_id, erase_holder FROM tickets WHERE id = $1 AND order_id = $2 FOR UPDATE
 `
 
 type LockOrderTicketParams struct {
@@ -351,6 +354,7 @@ func (q *Queries) LockOrderTicket(ctx context.Context, arg LockOrderTicketParams
 		&i.HolderLocale,
 		&i.HolderTokenHash,
 		&i.SeatID,
+		&i.EraseHolder,
 	)
 	return i, err
 }

@@ -109,6 +109,7 @@ func run(log *slog.Logger) error {
 	srv.RegisterOnShutdown(api.EndStreams)
 
 	go api.RemindEvery(ctx, 5*time.Minute)
+	go api.CleanUpEvery(ctx, time.Hour)
 
 	errs := make(chan error, 1)
 	go func() {

@@ -111,8 +111,9 @@ func (s *Server) handleStripeEvent(ctx context.Context, eventID, eventType, inte
 	if err != nil {
 		return err
 	}
-	if !keep {
-		// Paid after the hold ran out, and the tickets went to someone else.
+	if !keep || order.Email == "" {
+		// Paid after the hold ran out, and the tickets went to someone else or the buyer's details
+		// are erased, so nobody could get them.
 		if err := s.Payments.Refund(ctx, intentID, order.TotalMinor, "refund-"+intentID); err != nil {
 			return err
 		}

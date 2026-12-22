@@ -7,7 +7,7 @@ SELECT DISTINCT ON (lower(coalesce(tickets.holder_email, orders.email)))
     coalesce(tickets.holder_locale, orders.locale)::text AS locale
 FROM tickets
 JOIN orders ON orders.id = tickets.order_id
-WHERE tickets.event_id = $1 AND tickets.status = 'valid'
+WHERE tickets.event_id = $1 AND tickets.status = 'valid' AND coalesce(tickets.holder_email, orders.email) <> '' -- empty once erased
 ORDER BY lower(coalesce(tickets.holder_email, orders.email)), tickets.id;
 
 -- name: CreateEventMessage :one

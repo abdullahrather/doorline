@@ -37,7 +37,7 @@ const addRefund = `-- name: AddRefund :one
 UPDATE orders SET refunded_minor = refunded_minor + $1::bigint,
     status = CASE WHEN refunded_minor + $1::bigint = total_minor THEN 'refunded' ELSE status END
 WHERE id = $2
-RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included
+RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details
 `
 
 type AddRefundParams struct {
@@ -70,6 +70,7 @@ func (q *Queries) AddRefund(ctx context.Context, arg AddRefundParams) (Order, er
 		&i.TaxRatePpm,
 		&i.TaxMinor,
 		&i.TaxIncluded,
+		&i.EraseDetails,
 	)
 	return i, err
 }
@@ -126,7 +127,7 @@ const createOrder = `-- name: CreateOrder :one
 INSERT INTO orders (event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, promo_code_id, discount_minor,
     tax_rate_ppm, tax_minor, tax_included)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included
+RETURNING id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details
 `
 
 type CreateOrderParams struct {
@@ -187,12 +188,13 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.TaxRatePpm,
 		&i.TaxMinor,
 		&i.TaxIncluded,
+		&i.EraseDetails,
 	)
 	return i, err
 }
 
 const getOrderByToken = `-- name: GetOrderByToken :one
-SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
+SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, orders.erase_details, events.slug AS event_slug, events.name AS event_name, events.starts_at AS event_starts_at,
     events.ends_at AS event_ends_at, events.time_zone AS event_time_zone, events.ticket_key_seed AS event_ticket_key_seed,
     venues.country AS venue_country
 FROM orders
@@ -236,6 +238,7 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 		&i.Order.TaxRatePpm,
 		&i.Order.TaxMinor,
 		&i.Order.TaxIncluded,
+		&i.Order.EraseDetails,
 		&i.EventSlug,
 		&i.EventName,
 		&i.EventStartsAt,
@@ -248,7 +251,7 @@ func (q *Queries) GetOrderByToken(ctx context.Context, tokenHash []byte) (GetOrd
 }
 
 const getOrderForReceipt = `-- name: GetOrderForReceipt :one
-SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
+SELECT orders.id, orders.event_id, orders.token_hash, orders.email, orders.name, orders.locale, orders.currency, orders.total_minor, orders.status, orders.expires_at, orders.confirmed_at, orders.created_at, orders.payment_intent_id, orders.receipt_token_hash, orders.refunded_minor, orders.promo_code_id, orders.discount_minor, orders.tax_rate_ppm, orders.tax_minor, orders.tax_included, orders.erase_details, events.name AS event_name, events.starts_at AS event_starts_at, events.time_zone AS event_time_zone,
     events.ticket_key_seed AS event_ticket_key_seed, venues.name AS venue_name, venues.address AS venue_address, venues.city AS venue_city, venues.country AS venue_country, promo_codes.code AS promo_code
 FROM orders
 JOIN events ON events.id = orders.event_id
@@ -295,6 +298,7 @@ func (q *Queries) GetOrderForReceipt(ctx context.Context, id uuid.UUID) (GetOrde
 		&i.Order.TaxRatePpm,
 		&i.Order.TaxMinor,
 		&i.Order.TaxIncluded,
+		&i.Order.EraseDetails,
 		&i.EventName,
 		&i.EventStartsAt,
 		&i.EventTimeZone,
@@ -352,7 +356,7 @@ func (q *Queries) ListEventOrderItems(ctx context.Context, eventID uuid.UUID) ([
 }
 
 const listEventOrders = `-- name: ListEventOrders :many
-SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included FROM orders
+SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details FROM orders
 WHERE event_id = $1 AND status IN ('confirmed', 'refunded')
 ORDER BY created_at DESC
 LIMIT 500
@@ -389,6 +393,7 @@ func (q *Queries) ListEventOrders(ctx context.Context, eventID uuid.UUID) ([]Ord
 			&i.TaxRatePpm,
 			&i.TaxMinor,
 			&i.TaxIncluded,
+			&i.EraseDetails,
 		); err != nil {
 			return nil, err
 		}
@@ -441,7 +446,7 @@ func (q *Queries) ListOrderItems(ctx context.Context, orderID uuid.UUID) ([]List
 }
 
 const lockEventOrder = `-- name: LockEventOrder :one
-SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included FROM orders WHERE id = $1 AND event_id = $2 FOR UPDATE
+SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details FROM orders WHERE id = $1 AND event_id = $2 FOR UPDATE
 `
 
 type LockEventOrderParams struct {
@@ -473,12 +478,13 @@ func (q *Queries) LockEventOrder(ctx context.Context, arg LockEventOrderParams) 
 		&i.TaxRatePpm,
 		&i.TaxMinor,
 		&i.TaxIncluded,
+		&i.EraseDetails,
 	)
 	return i, err
 }
 
 const lockOrderByPaymentIntent = `-- name: LockOrderByPaymentIntent :one
-SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included FROM orders WHERE payment_intent_id = $1 FOR UPDATE
+SELECT id, event_id, token_hash, email, name, locale, currency, total_minor, status, expires_at, confirmed_at, created_at, payment_intent_id, receipt_token_hash, refunded_minor, promo_code_id, discount_minor, tax_rate_ppm, tax_minor, tax_included, erase_details FROM orders WHERE payment_intent_id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID *string) (Order, error) {
@@ -505,6 +511,7 @@ func (q *Queries) LockOrderByPaymentIntent(ctx context.Context, paymentIntentID 
 		&i.TaxRatePpm,
 		&i.TaxMinor,
 		&i.TaxIncluded,
+		&i.EraseDetails,
 	)
 	return i, err
 }

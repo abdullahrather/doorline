@@ -81,6 +81,7 @@ paths:
       responses:
         '202': { description: Check your email. }
         '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
   /auth/verify-email:
     post:
@@ -186,6 +187,7 @@ paths:
         '204': { description: The password is changed. }
         '400': { $ref: '#/components/responses/BadToken' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
   /me:
     get:

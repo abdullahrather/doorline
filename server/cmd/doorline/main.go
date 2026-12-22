@@ -63,6 +63,7 @@ func run(log *slog.Logger) error {
 		DB:             db,
 		Redis:          redisPinger{rdb},
 		Mail:           mail.SMTP{Addr: cfg.SMTPAddr, From: cfg.MailFrom},
+		AccountLimit:   ratelimit.Limiter{Redis: rdb, Limit: 50, Window: 15 * time.Minute},
 		LoginLimit:     ratelimit.Limiter{Redis: rdb, Limit: 10, Window: 15 * time.Minute},
 		EmailLimit:     ratelimit.Limiter{Redis: rdb, Limit: 5, Window: time.Hour},
 		OrderLimit:     ratelimit.Limiter{Redis: rdb, Limit: 20, Window: 15 * time.Minute},

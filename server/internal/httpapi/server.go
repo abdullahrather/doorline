@@ -41,6 +41,8 @@ type Server struct {
 	DB    Database
 	Redis Pinger
 	Mail  mail.Sender
+	// Sign-ups, sign-ins and account emails asked for, per network address.
+	AccountLimit ratelimit.Limiter
 	// Sign-in attempts per email address and network address.
 	LoginLimit ratelimit.Limiter
 	// Emails asked for (confirmation, password reset) per address.

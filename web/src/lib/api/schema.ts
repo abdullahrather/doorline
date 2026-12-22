@@ -2390,6 +2390,7 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
         };
     };
     verifyEmail: {
@@ -2548,6 +2549,7 @@ export interface operations {
             };
             400: components["responses"]["BadToken"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
         };
     };
     getMe: {

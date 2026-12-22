@@ -624,10 +624,6 @@ export function EventForm({
   );
 }
 
-/**
- * The event's name and description in one language. A translation by the model fills the inputs, to be
- * checked and saved like one typed by hand.
- */
 /** Has the AI put a group of orders worth a look in words. */
 export function ExplainOrdersForm({ t, fields }: { t: Dictionary; fields: Record<string, string> }) {
   const c = t.dashboard.orderChecks;
@@ -664,6 +660,10 @@ export function ExplainOrdersForm({ t, fields }: { t: Dictionary; fields: Record
   );
 }
 
+/**
+ * The event's name and description in one language. A translation by the model fills the inputs, to be
+ * checked and saved like one typed by hand.
+ */
 export function TranslationForm({
   t,
   lang,

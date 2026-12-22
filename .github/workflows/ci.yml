@@ -179,7 +179,7 @@ jobs:
       - name: Browser checks
         working-directory: web
         run: |
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           npm run test:e2e
       - name: Performance budgets
         working-directory: web

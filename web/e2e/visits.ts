@@ -62,6 +62,16 @@ export const visits: Visit[] = [
     },
   },
   { name: "dashboard event", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}`, signedIn: true },
+  {
+    name: "dashboard event, translated",
+    path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}`,
+    signedIn: true,
+    then: async (page) => {
+      await page.getByText("German", { exact: true }).last().click();
+      await page.getByRole("button", { name: "Translate with AI" }).click();
+      await expect(page.getByText("Translated by AI. Check it, then save it.")).toBeVisible();
+    },
+  },
   { name: "attendees", path: (s) => `/en/dashboard/${s.organisation}/events/${s.event}/attendees`, signedIn: true },
   { name: "venues", path: (s) => `/en/dashboard/${s.organisation}/venues`, signedIn: true },
   { name: "seat map editor", path: (s) => `/en/dashboard/${s.organisation}/venues/${s.venue}`, signedIn: true },

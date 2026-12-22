@@ -9,7 +9,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/[lang]/o
   const t = getDictionary(lang);
   const order = await orderByToken((await params).token);
   if (!order || order.status !== "confirmed") return new Response("Not found", { status: 404 });
-  const event = await publicEvent(order.event.slug);
+  const event = await publicEvent(order.event.slug, lang);
   const venue = event?.venue;
   const lines = order.items.map((item) => `${item.quantity} × ${item.name}`);
   const file = icsFile({

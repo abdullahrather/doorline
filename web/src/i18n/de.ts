@@ -33,6 +33,7 @@ const de: Dictionary = {
   reasons: {
     "subject.invalid": "Bitte schreiben Sie den Betreff in eine Zeile.",
     "subject.too_long": "Bitte höchstens 150 Zeichen für den Betreff.",
+    "description.refused": "Die KI hat es abgelehnt, diesen Text zu übersetzen.",
     "notes.too_long": "Bitte höchstens 5.000 Zeichen für die Notizen.",
     "notes.refused": "Die KI hat es abgelehnt, aus diesen Notizen zu schreiben. Beschreiben Sie die Veranstaltung anders.",
     "body.too_long": "Bitte höchstens 5.000 Zeichen für die Nachricht.",
@@ -351,6 +352,20 @@ const de: Dictionary = {
       publishIntro: "Mit dem Veröffentlichen geht die Seite der Veranstaltung online. Veröffentlichte Veranstaltungen lassen sich noch ändern, aber nicht mehr löschen.",
       deleteDraft: "Diesen Entwurf löschen",
       back: "Alle Veranstaltungen",
+    },
+    translations: {
+      title: "In anderen Sprachen",
+      intro: "Besucherinnen und Besucher sehen die Fassung in der Sprache, in der sie die Website nutzen, und das Original, wo es keine gibt. Auf Tickets und in E-Mails bleibt der ursprüngliche Name.",
+      shown: "Öffentlich sichtbar",
+      outdated: "Das Original wurde geändert",
+      translate: "Mit KI übersetzen",
+      translating: "Die Übersetzung entsteht. Das kann eine Minute dauern.",
+      hint: "Übersetzt Name und Beschreibung, wie sie oben gespeichert sind.",
+      check: "Von einer KI übersetzt. Bitte prüfen und dann speichern.",
+      undo: "Meinen Text zurückholen",
+      description: "Leer: Es erscheint die ursprüngliche Beschreibung.",
+      save: "Diese Fassung speichern",
+      remove: "Diese Fassung entfernen",
     },
     draft: {
       open: "Aus Notizen schreiben",

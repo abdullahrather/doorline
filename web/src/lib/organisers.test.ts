@@ -30,6 +30,8 @@ const {
   endPromoCode,
   deleteVenue,
   draftEvent,
+  draftTranslation,
+  saveTranslation,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -148,6 +150,29 @@ describe("draftEvent", () => {
     const unavailable = await draftEvent({ draft }, form(notes));
     expect(unavailable.draft).toEqual(draft);
     expect(unavailable.error).toMatch(/keine brauchbare Antwort/);
+  });
+});
+
+describe("translations", () => {
+  // The website is in English, the version in German.
+  const version = { lang: "en", organisation: org, event: eventId, language: "de", name: "Frühlingsnacht", description: "" };
+  const path = `/organisations/${org}/events/${eventId}/translations/de`;
+
+  it("saves the version in its own language", async () => {
+    apiAnswers(200, { language: "de", name: "Frühlingsnacht", description: "", outdated: false });
+    expect(await saveTranslation({}, form(version))).toEqual({ done: true, values: { name: "Frühlingsnacht", description: "" } });
+    expect(calls[0]).toMatchObject({ method: "PUT", path, body: { name: "Frühlingsnacht", description: "" } });
+    expect(revalidated).toEqual(["/[lang]/dashboard layout"]);
+  });
+
+  it("hands over a translation without saving it, and says why there is none", async () => {
+    apiAnswers(200, { name: "Frühlingsnacht", description: "" });
+    expect(await draftTranslation({}, form(version))).toEqual({ draft: { name: "Frühlingsnacht", description: "" } });
+    expect(calls[0]).toMatchObject({ method: "POST", path: `${path}/draft` });
+    expect(revalidated).toEqual([]);
+
+    apiAnswers(422, { code: "invalid", message: "…", fields: { description: "refused" } });
+    expect(await draftTranslation({}, form(version))).toEqual({ error: "The AI declined to translate this text." });
   });
 });
 

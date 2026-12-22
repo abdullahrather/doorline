@@ -116,13 +116,16 @@ WHERE events.slug = $1 AND events.published_at IS NOT NULL;
 
 -- name: ListUpcomingPublishedEvents :many
 -- The events on the home page: published, not ended, with a ticket type to buy, soonest first.
-SELECT sqlc.embed(events), sqlc.embed(venues), organisations.name AS organisation_name, prices.price_from_minor
+-- Their names are in the language asked for, where there is a version in it.
+SELECT sqlc.embed(events), sqlc.embed(venues), organisations.name AS organisation_name, prices.price_from_minor,
+    coalesce(translations.name, events.name) AS name
 FROM events
 JOIN venues ON venues.id = events.venue_id
 JOIN organisations ON organisations.id = events.organisation_id
 JOIN (
     SELECT event_id, min(price_minor)::bigint AS price_from_minor FROM ticket_types GROUP BY event_id
 ) AS prices ON prices.event_id = events.id
+LEFT JOIN event_translations AS translations ON translations.event_id = events.id AND translations.language = sqlc.arg(language)
 WHERE events.published_at IS NOT NULL AND events.ends_at > now()
 ORDER BY events.starts_at, events.id
 LIMIT 24;

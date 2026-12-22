@@ -582,6 +582,28 @@ type EventReport struct {
 // EventStatus defines model for EventStatus.
 type EventStatus string
 
+// EventText defines model for EventText.
+type EventText struct {
+	// Description Plain text, at most 10,000 characters. While it is empty, visitors see the original's.
+	Description string `json:"description"`
+
+	// Name 1 to 150 characters.
+	Name string `json:"name"`
+}
+
+// EventTranslation defines model for EventTranslation.
+type EventTranslation struct {
+	// Description Plain text, at most 10,000 characters. While it is empty, visitors see the original's.
+	Description string `json:"description"`
+	Language    Locale `json:"language"`
+
+	// Name 1 to 150 characters.
+	Name string `json:"name"`
+
+	// Outdated The original has changed since this version was saved.
+	Outdated bool `json:"outdated"`
+}
+
 // Features defines model for Features.
 type Features struct {
 	// Ai An AI model is set up; without one, those endpoints answer 503 `ai_off`.
@@ -1291,11 +1313,17 @@ type VenueInput struct {
 // EventId defines model for EventId.
 type EventId = openapi_types.UUID
 
+// Language defines model for Language.
+type Language = Locale
+
 // OrganisationId defines model for OrganisationId.
 type OrganisationId = openapi_types.UUID
 
 // VenueId defines model for VenueId.
 type VenueId = openapi_types.UUID
+
+// VisitorLanguage defines model for VisitorLanguage.
+type VisitorLanguage = Locale
 
 // BadToken defines model for BadToken.
 type BadToken = Error
@@ -1331,6 +1359,18 @@ type ListAttendeesParams struct {
 
 	// After The `next` of the page before.
 	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// ListPublicEventsParams defines parameters for ListPublicEvents.
+type ListPublicEventsParams struct {
+	// Language Shows the name and description in this language where the organiser has added them; the original otherwise.
+	Language *VisitorLanguage `form:"language,omitempty" json:"language,omitempty"`
+}
+
+// GetPublicEventParams defines parameters for GetPublicEvent.
+type GetPublicEventParams struct {
+	// Language Shows the name and description in this language where the organiser has added them; the original otherwise.
+	Language *VisitorLanguage `form:"language,omitempty" json:"language,omitempty"`
 }
 
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
@@ -1392,6 +1432,9 @@ type CreateTicketTypeJSONRequestBody = TicketTypeInput
 
 // UpdateTicketTypeJSONRequestBody defines body for UpdateTicketType for application/json ContentType.
 type UpdateTicketTypeJSONRequestBody = TicketTypeInput
+
+// SaveEventTranslationJSONRequestBody defines body for SaveEventTranslation for application/json ContentType.
+type SaveEventTranslationJSONRequestBody = EventText
 
 // InviteMemberJSONRequestBody defines body for InviteMember for application/json ContentType.
 type InviteMemberJSONRequestBody = Invite
@@ -1554,6 +1597,18 @@ type ServerInterface interface {
 	// UpdateTicketType Change a ticket type (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId})
 	UpdateTicketType(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, ticketTypeId openapi_types.UUID)
+	// ListEventTranslations The event's name and description in the website's languages
+	// (GET /organisations/{organisationId}/events/{eventId}/translations)
+	ListEventTranslations(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId)
+	// DeleteEventTranslation Remove the event's version in a language (owners and managers)
+	// (DELETE /organisations/{organisationId}/events/{eventId}/translations/{language})
+	DeleteEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language)
+	// SaveEventTranslation Add or replace the event's version in a language (owners and managers)
+	// (PUT /organisations/{organisationId}/events/{eventId}/translations/{language})
+	SaveEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language)
+	// DraftEventTranslation Translate the event's name and description (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/translations/{language}/draft)
+	DraftEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language)
 	// InviteMember Email someone an invitation to join (owners)
 	// (POST /organisations/{organisationId}/invitations)
 	InviteMember(w http.ResponseWriter, r *http.Request, organisationId OrganisationId)
@@ -1592,10 +1647,10 @@ type ServerInterface interface {
 	UpdateSection(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, venueId VenueId, sectionId openapi_types.UUID)
 	// ListPublicEvents Published events that haven't ended, soonest first, for the home page
 	// (GET /public/events)
-	ListPublicEvents(w http.ResponseWriter, r *http.Request)
+	ListPublicEvents(w http.ResponseWriter, r *http.Request, params ListPublicEventsParams)
 	// GetPublicEvent A published event, for its public page
 	// (GET /public/events/{slug})
-	GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string)
+	GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string, params GetPublicEventParams)
 	// CreateOrder Order tickets for a published event
 	// (POST /public/events/{slug}/orders)
 	CreateOrder(w http.ResponseWriter, r *http.Request, slug string)
@@ -2886,6 +2941,173 @@ func (siw *ServerInterfaceWrapper) UpdateTicketType(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListEventTranslations operation middleware
+func (siw *ServerInterfaceWrapper) ListEventTranslations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventTranslations(w, r, organisationId, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEventTranslation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEventTranslation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "language" -------------
+	var language Language
+
+	err = runtime.BindStyledParameterWithOptions("simple", "language", r.PathValue("language"), &language, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEventTranslation(w, r, organisationId, eventId, language)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveEventTranslation operation middleware
+func (siw *ServerInterfaceWrapper) SaveEventTranslation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "language" -------------
+	var language Language
+
+	err = runtime.BindStyledParameterWithOptions("simple", "language", r.PathValue("language"), &language, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveEventTranslation(w, r, organisationId, eventId, language)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DraftEventTranslation operation middleware
+func (siw *ServerInterfaceWrapper) DraftEventTranslation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organisationId" -------------
+	var organisationId OrganisationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organisationId", r.PathValue("organisationId"), &organisationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organisationId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "language" -------------
+	var language Language
+
+	err = runtime.BindStyledParameterWithOptions("simple", "language", r.PathValue("language"), &language, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DraftEventTranslation(w, r, organisationId, eventId, language)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // InviteMember operation middleware
 func (siw *ServerInterfaceWrapper) InviteMember(w http.ResponseWriter, r *http.Request) {
 
@@ -3291,8 +3513,27 @@ func (siw *ServerInterfaceWrapper) UpdateSection(w http.ResponseWriter, r *http.
 // ListPublicEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPublicEventsParams
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "language", r.URL.Query(), &params.Language, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "language"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPublicEvents(w, r)
+		siw.Handler.ListPublicEvents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3317,8 +3558,24 @@ func (siw *ServerInterfaceWrapper) GetPublicEvent(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPublicEventParams
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "language", r.URL.Query(), &params.Language, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "language"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPublicEvent(w, r, slug)
+		siw.Handler.GetPublicEvent(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3781,6 +4038,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/attendees", wrapper.ListAttendees)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/messages", wrapper.ListEventMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/messages", wrapper.SendEventMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/translations", wrapper.ListEventTranslations)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/translations/{language}", wrapper.DeleteEventTranslation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/translations/{language}", wrapper.SaveEventTranslation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organisations/{organisationId}/events/{eventId}/translations/{language}/draft", wrapper.DraftEventTranslation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events", wrapper.ListPublicEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}", wrapper.GetPublicEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/events/{slug}/seats", wrapper.GetPublicSeats)
@@ -6382,6 +6643,306 @@ func (response UpdateTicketType422JSONResponse) VisitUpdateTicketTypeResponse(w 
 	return err
 }
 
+type ListEventTranslationsRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+}
+
+type ListEventTranslationsResponseObject interface {
+	VisitListEventTranslationsResponse(w http.ResponseWriter) error
+}
+
+type ListEventTranslations200JSONResponse []EventTranslation
+
+func (response ListEventTranslations200JSONResponse) VisitListEventTranslationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTranslations401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListEventTranslations401JSONResponse) VisitListEventTranslationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTranslations404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListEventTranslations404JSONResponse) VisitListEventTranslationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventTranslationRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Language       Language       `json:"language"`
+}
+
+type DeleteEventTranslationResponseObject interface {
+	VisitDeleteEventTranslationResponse(w http.ResponseWriter) error
+}
+
+type DeleteEventTranslation204Response struct {
+}
+
+func (response DeleteEventTranslation204Response) VisitDeleteEventTranslationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEventTranslation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteEventTranslation401JSONResponse) VisitDeleteEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventTranslation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteEventTranslation403JSONResponse) VisitDeleteEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventTranslation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteEventTranslation404JSONResponse) VisitDeleteEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveEventTranslationRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Language       Language       `json:"language"`
+	Body           *SaveEventTranslationJSONRequestBody
+}
+
+type SaveEventTranslationResponseObject interface {
+	VisitSaveEventTranslationResponse(w http.ResponseWriter) error
+}
+
+type SaveEventTranslation200JSONResponse EventTranslation
+
+func (response SaveEventTranslation200JSONResponse) VisitSaveEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveEventTranslation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SaveEventTranslation401JSONResponse) VisitSaveEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveEventTranslation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SaveEventTranslation403JSONResponse) VisitSaveEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveEventTranslation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SaveEventTranslation404JSONResponse) VisitSaveEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveEventTranslation422JSONResponse struct{ InvalidJSONResponse }
+
+func (response SaveEventTranslation422JSONResponse) VisitSaveEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslationRequestObject struct {
+	OrganisationId OrganisationId `json:"organisationId"`
+	EventId        EventId        `json:"eventId"`
+	Language       Language       `json:"language"`
+}
+
+type DraftEventTranslationResponseObject interface {
+	VisitDraftEventTranslationResponse(w http.ResponseWriter) error
+}
+
+type DraftEventTranslation200JSONResponse EventText
+
+func (response DraftEventTranslation200JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DraftEventTranslation401JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DraftEventTranslation403JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DraftEventTranslation404JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation422JSONResponse struct{ InvalidJSONResponse }
+
+func (response DraftEventTranslation422JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation429JSONResponse struct{ TooManyJSONResponse }
+
+func (response DraftEventTranslation429JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DraftEventTranslation503JSONResponse struct{ NoAIJSONResponse }
+
+func (response DraftEventTranslation503JSONResponse) VisitDraftEventTranslationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NoAIJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type InviteMemberRequestObject struct {
 	OrganisationId OrganisationId `json:"organisationId"`
 	Body           *InviteMemberJSONRequestBody
@@ -7277,6 +7838,7 @@ func (response UpdateSection422JSONResponse) VisitUpdateSectionResponse(w http.R
 }
 
 type ListPublicEventsRequestObject struct {
+	Params ListPublicEventsParams
 }
 
 type ListPublicEventsResponseObject interface {
@@ -7298,7 +7860,8 @@ func (response ListPublicEvents200JSONResponse) VisitListPublicEventsResponse(w 
 }
 
 type GetPublicEventRequestObject struct {
-	Slug string `json:"slug"`
+	Slug   string `json:"slug"`
+	Params GetPublicEventParams
 }
 
 type GetPublicEventResponseObject interface {
@@ -8048,6 +8611,18 @@ type StrictServerInterface interface {
 	// UpdateTicketType Change a ticket type (owners and managers)
 	// (PUT /organisations/{organisationId}/events/{eventId}/ticket-types/{ticketTypeId})
 	UpdateTicketType(ctx context.Context, request UpdateTicketTypeRequestObject) (UpdateTicketTypeResponseObject, error)
+	// ListEventTranslations The event's name and description in the website's languages
+	// (GET /organisations/{organisationId}/events/{eventId}/translations)
+	ListEventTranslations(ctx context.Context, request ListEventTranslationsRequestObject) (ListEventTranslationsResponseObject, error)
+	// DeleteEventTranslation Remove the event's version in a language (owners and managers)
+	// (DELETE /organisations/{organisationId}/events/{eventId}/translations/{language})
+	DeleteEventTranslation(ctx context.Context, request DeleteEventTranslationRequestObject) (DeleteEventTranslationResponseObject, error)
+	// SaveEventTranslation Add or replace the event's version in a language (owners and managers)
+	// (PUT /organisations/{organisationId}/events/{eventId}/translations/{language})
+	SaveEventTranslation(ctx context.Context, request SaveEventTranslationRequestObject) (SaveEventTranslationResponseObject, error)
+	// DraftEventTranslation Translate the event's name and description (owners and managers)
+	// (POST /organisations/{organisationId}/events/{eventId}/translations/{language}/draft)
+	DraftEventTranslation(ctx context.Context, request DraftEventTranslationRequestObject) (DraftEventTranslationResponseObject, error)
 	// InviteMember Email someone an invitation to join (owners)
 	// (POST /organisations/{organisationId}/invitations)
 	InviteMember(ctx context.Context, request InviteMemberRequestObject) (InviteMemberResponseObject, error)
@@ -9425,6 +10000,124 @@ func (sh *strictHandler) UpdateTicketType(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListEventTranslations operation middleware
+func (sh *strictHandler) ListEventTranslations(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId) {
+	var request ListEventTranslationsRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEventTranslations(ctx, request.(ListEventTranslationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventTranslations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventTranslationsResponseObject); ok {
+		if err := validResponse.VisitListEventTranslationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEventTranslation operation middleware
+func (sh *strictHandler) DeleteEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language) {
+	var request DeleteEventTranslationRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.Language = language
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteEventTranslation(ctx, request.(DeleteEventTranslationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEventTranslation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEventTranslationResponseObject); ok {
+		if err := validResponse.VisitDeleteEventTranslationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveEventTranslation operation middleware
+func (sh *strictHandler) SaveEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language) {
+	var request SaveEventTranslationRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.Language = language
+
+	var body SaveEventTranslationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveEventTranslation(ctx, request.(SaveEventTranslationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveEventTranslation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveEventTranslationResponseObject); ok {
+		if err := validResponse.VisitSaveEventTranslationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DraftEventTranslation operation middleware
+func (sh *strictHandler) DraftEventTranslation(w http.ResponseWriter, r *http.Request, organisationId OrganisationId, eventId EventId, language Language) {
+	var request DraftEventTranslationRequestObject
+
+	request.OrganisationId = organisationId
+	request.EventId = eventId
+	request.Language = language
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DraftEventTranslation(ctx, request.(DraftEventTranslationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DraftEventTranslation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DraftEventTranslationResponseObject); ok {
+		if err := validResponse.VisitDraftEventTranslationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // InviteMember operation middleware
 func (sh *strictHandler) InviteMember(w http.ResponseWriter, r *http.Request, organisationId OrganisationId) {
 	var request InviteMemberRequestObject
@@ -9790,8 +10483,10 @@ func (sh *strictHandler) UpdateSection(w http.ResponseWriter, r *http.Request, o
 }
 
 // ListPublicEvents operation middleware
-func (sh *strictHandler) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListPublicEvents(w http.ResponseWriter, r *http.Request, params ListPublicEventsParams) {
 	var request ListPublicEventsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListPublicEvents(ctx, request.(ListPublicEventsRequestObject))
@@ -9814,10 +10509,11 @@ func (sh *strictHandler) ListPublicEvents(w http.ResponseWriter, r *http.Request
 }
 
 // GetPublicEvent operation middleware
-func (sh *strictHandler) GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string) {
+func (sh *strictHandler) GetPublicEvent(w http.ResponseWriter, r *http.Request, slug string, params GetPublicEventParams) {
 	var request GetPublicEventRequestObject
 
 	request.Slug = slug
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetPublicEvent(ctx, request.(GetPublicEventRequestObject))

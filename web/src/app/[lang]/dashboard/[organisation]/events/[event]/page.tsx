@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
-import type { Locale } from "@/i18n/locales";
+import { locales, type Locale } from "@/i18n/locales";
 import {
   aiAvailable,
   canManage,
@@ -9,6 +9,7 @@ import {
   event as getEvent,
   eventMessages as getEventMessages,
   eventReport as getEventReport,
+  eventTranslations as getEventTranslations,
   eventOrders as getEventOrders,
   organisation as getOrganisation,
   promoCodes as getPromoCodes,
@@ -19,6 +20,7 @@ import {
   type EventDetail,
   type EventMessage,
   type EventOrder,
+  type EventTranslation,
   type PromoCode,
   type TicketType,
 } from "@/lib/dashboard";
@@ -28,14 +30,14 @@ import { fromPpm } from "@/lib/tax";
 import { utcToZoned } from "@/lib/zoned-time";
 import { localeOf } from "../../../../locale";
 import { Reports } from "./reports";
-import { ActionButton, EntranceForm, EventMessageForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm } from "../../../forms";
+import { ActionButton, EntranceForm, EventMessageForm, EventForm, PromoCodeForm, PublishForm, RefundForm, TicketTypeForm, TranslationForm } from "../../../forms";
 import { Avatar, Badge, Disclosure, PageTitle, ReadOnlyNote, Section, currencyOptions, formatWhen, orderTotals, timeZoneOptions } from "../../../ui";
 
 export default async function EventPage({ params }: PageProps<"/[lang]/dashboard/[organisation]/events/[event]">) {
   const lang = await localeOf(params);
   const t = getDictionary(lang);
   const { organisation: organisationId, event: eventId } = await params;
-  const [organisation, event, venues, orders, codes, entrances, counts, report, messages, ai] = await Promise.all([
+  const [organisation, event, venues, orders, codes, entrances, counts, report, messages, translations, ai] = await Promise.all([
     getOrganisation(lang, organisationId),
     getEvent(lang, organisationId, eventId),
     getVenues(lang, organisationId),
@@ -45,6 +47,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
     getCheckInCounts(lang, organisationId, eventId),
     getEventReport(lang, organisationId, eventId),
     getEventMessages(lang, organisationId, eventId),
+    getEventTranslations(lang, organisationId, eventId),
     aiAvailable(),
   ]);
   const manage = canManage(organisation.role);
@@ -182,6 +185,7 @@ export default async function EventPage({ params }: PageProps<"/[lang]/dashboard
               </div>
             </Section>
           )}
+          {manage && <Translations t={t} lang={lang} translations={translations} ai={ai} ids={ids} />}
           {!manage && event.description && <p className="whitespace-pre-line">{event.description}</p>}
         </div>
         <div className="flex flex-col gap-8">
@@ -598,5 +602,46 @@ function Bar({ value, dark }: { value: number; dark?: boolean }) {
     <div className={`h-2 overflow-hidden rounded-full ${dark ? "bg-white/15" : "bg-line"}`} aria-hidden="true">
       <div className={`h-full origin-left animate-fill rounded-full ${dark ? "bg-mint" : "bg-primary"}`} style={{ width: `${value}%` }} />
     </div>
+  );
+}
+
+/** The event's text in each of the website's languages, for the organiser to write or have translated. */
+function Translations({
+  t,
+  lang,
+  translations,
+  ai,
+  ids,
+}: {
+  t: Dictionary;
+  lang: Locale;
+  translations: EventTranslation[];
+  ai: boolean;
+  ids: { organisation: string; event: string };
+}) {
+  const d = t.dashboard.translations;
+  return (
+    <Section title={d.title}>
+      <p className="text-sm text-muted">{d.intro}</p>
+      <ul className="flex max-w-xl flex-col divide-y divide-line">
+        {locales.map((language) => {
+          const translation = translations.find((version) => version.language === language);
+          return (
+            <li key={language} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
+              {translation && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium break-words">{translation.name}</span>
+                  <Badge tone="success">{d.shown}</Badge>
+                  {translation.outdated && <Badge>{d.outdated}</Badge>}
+                </div>
+              )}
+              <Disclosure label={t.dashboard.draft.languages[language]}>
+                <TranslationForm t={t} lang={lang} organisation={ids.organisation} event={ids.event} language={language} translation={translation} ai={ai} />
+              </Disclosure>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
   );
 }

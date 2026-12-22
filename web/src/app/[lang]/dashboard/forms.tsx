@@ -5,12 +5,14 @@ import { usePathname } from "next/navigation";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { locales, type Locale } from "@/i18n/locales";
-import type { DraftState, FormState } from "@/lib/form-data";
+import type { DraftState, FormState, TranslationState } from "@/lib/form-data";
 import {
   acceptInvitation,
   createOrganisation,
   createPromoCode,
+  deleteTranslation,
   draftEvent,
+  draftTranslation,
   inviteMember,
   publishEvent,
   refundOrder,
@@ -19,6 +21,7 @@ import {
   saveEntrance,
   saveEvent,
   saveTicketType,
+  saveTranslation,
   saveVenue,
   sendEventMessage,
   setMemberRole,
@@ -615,6 +618,110 @@ export function EventForm({
         {state.done && <Done>{t.dashboard.saved}</Done>}
         <Submit pending={pending}>{event ? t.dashboard.events.save : t.dashboard.events.create}</Submit>
       </form>
+    </div>
+  );
+}
+
+/**
+ * The event's name and description in one language. A translation by the model fills the inputs, to be
+ * checked and saved like one typed by hand.
+ */
+export function TranslationForm({
+  t,
+  lang,
+  organisation,
+  event,
+  language,
+  translation,
+  ai,
+}: Common & {
+  organisation: string;
+  event: string;
+  language: Locale;
+  /** The saved version, if there is one. */
+  translation?: EventText;
+  ai: boolean;
+}) {
+  const d = t.dashboard.translations;
+  const target = useRef<HTMLFormElement>(null);
+  /** The text a translation replaced, while the translation is in the inputs. */
+  const [before, setBefore] = useState<EventText>();
+  const [state, action, pending] = useActionState(async (previous: FormState, form: FormData) => {
+    const next = await saveTranslation(previous, form);
+    if (next.done) setBefore(undefined);
+    return next;
+  }, {});
+  const [draft, translate, translating] = useActionState(async (previous: TranslationState, form: FormData) => {
+    const next = await draftTranslation(previous, form);
+    if (next.draft) {
+      const text = eventText(target.current);
+      const replaced = text.read();
+      // Translating twice still brings back the person's own text.
+      setBefore((first) => first ?? replaced);
+      text.write(next.draft);
+    }
+    return next;
+  }, {});
+  const form = `translation-${language}`;
+  const fields = { lang, organisation, event, language };
+  return (
+    <div className="flex flex-col gap-4">
+      {ai && (
+        <form action={translate} className="flex flex-col items-start gap-2">
+          <Hidden fields={fields} />
+          <button type="submit" disabled={translating || pending} aria-busy={translating || undefined} className={buttonClass("secondary", "sm")}>
+            {translating && <Spinner />}
+            {d.translate}
+          </button>
+          <p role="status" className="text-sm text-muted">
+            {translating ? d.translating : before ? d.check : d.hint}
+          </p>
+          {before && !translating && (
+            <button
+              type="button"
+              className={buttonClass("ghost", "sm")}
+              onClick={() => {
+                eventText(target.current).write(before);
+                setBefore(undefined);
+              }}
+            >
+              {d.undo}
+            </button>
+          )}
+          <Message state={draft} />
+        </form>
+      )}
+      <form action={action} ref={target} className="flex flex-col gap-4" noValidate>
+        <Hidden fields={fields} />
+        <Field form={form} name="name" label={t.dashboard.fields.name} state={state} initial={translation?.name} maxLength={150} />
+        <Field
+          form={form}
+          name="description"
+          label={t.dashboard.fields.description}
+          state={state}
+          initial={translation?.description}
+          hint={d.description}
+          required={false}
+          multiline
+        />
+        <Message state={state} />
+        {state.done && translation && <Done>{t.dashboard.saved}</Done>}
+        <Submit pending={pending}>{d.save}</Submit>
+      </form>
+      {translation && (
+        <ActionButton
+          action={async (previous, form) => {
+            const next = await deleteTranslation(previous, form);
+            if (next.done) eventText(target.current).write({ name: "", description: "" });
+            return next;
+          }}
+          fields={fields}
+          label={d.remove}
+          confirm={t.dashboard.confirmDelete}
+          hold={t.dashboard.hold}
+          danger
+        />
+      )}
     </div>
   );
 }

@@ -34,7 +34,7 @@ async function Tickets({ t, lang, params }: { t: Dictionary; lang: Locale; param
   const { token } = await params;
   const order = await orderByToken(token);
   if (!order || order.status !== "confirmed") notFound();
-  const event = await publicEvent(order.event.slug);
+  const event = await publicEvent(order.event.slug, lang);
   const when = formatWhen(order.event.starts_at, order.event.time_zone, lang);
   const total = String(order.tickets.length);
   const of = (template: string, i: number) => template.replace("{n}", String(i + 1)).replace("{total}", total);

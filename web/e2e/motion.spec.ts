@@ -2,12 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { call, signedInFile } from "./seed";
 import { seeded } from "./visits";
 
+/** What record writes down when the event page's stand-in is drawn. */
+const standIn = "stand-in";
+
 /** Starts writing down every animation that runs, with how long it lasts, on each frame. */
 async function record(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((standIn) => {
     const seen = new Set<string>();
     (window as unknown as { seen: Set<string> }).seen = seen;
     const read = () => {
+      if (document.querySelector("[aria-busy] .bg-night")) seen.add(standIn);
       for (const animation of document.getAnimations()) {
         const effect = animation.effect as KeyframeEffect;
         const name =
@@ -17,7 +21,7 @@ async function record(page: Page) {
       requestAnimationFrame(read);
     };
     read();
-  });
+  }, standIn);
 }
 
 /** Every animation that ran since record. */
@@ -30,7 +34,8 @@ async function openEvent(page: Page): Promise<string[]> {
   await page.waitForLoadState("networkidle");
   await record(page);
   await page.locator(`a[href="/en/events/${slug}"]`).click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // The event's own heading: the home page has one too, which is there from the start.
+  await expect(page.getByRole("heading", { level: 1, name: "Paper Moons" })).toBeVisible();
   await page.waitForTimeout(800);
   return recorded(page);
 }
@@ -39,7 +44,8 @@ test("opening an event grows its card into the event's hero and slides the page 
   const ran = await openEvent(page);
   expect(ran.some((a) => a.startsWith("::view-transition-group(event-hero)")), ran.join("\n")).toBe(true);
   expect(ran.some((a) => / slide-in /.test(a)), ran.join("\n")).toBe(true);
-  expect(ran.some((a) => / rise-in /.test(a)), ran.join("\n")).toBe(true);
+  // The content rises in where a stand-in was. When it comes at once there is none, and it slides in with the page.
+  expect(ran.some((a) => / rise-in /.test(a)), ran.join("\n")).toBe(ran.includes(standIn));
 });
 
 test("an event opened by its address shows its content without a transition in the way", async ({ page }) => {

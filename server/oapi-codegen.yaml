@@ -4,3 +4,9 @@ generate:
   std-http-server: true
   strict-server: true
   models: true
+output-options:
+  exclude-operation-ids:
+    # It streams, which generated handlers can't (questions.go).
+    - askAboutSales
+  # Keeps its types, which nothing else uses.
+  skip-prune: true

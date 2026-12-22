@@ -15,6 +15,12 @@ type fakeModel struct {
 	answer string
 	err    error
 	asked  []ai.Question
+	// chat answers in a conversation.
+	chat func(ctx context.Context, c ai.Conversation, emit func(ai.Event)) error
+}
+
+func (f *fakeModel) Chat(ctx context.Context, c ai.Conversation, emit func(ai.Event)) error {
+	return f.chat(ctx, c, emit)
 }
 
 func (f *fakeModel) Ask(_ context.Context, q ai.Question, out any) error {
@@ -115,7 +121,7 @@ func TestDraftEventWithoutAnAnswer(t *testing.T) {
 	}
 	tests := []struct {
 		name   string
-		model  ai.Asker
+		model  ai.Model
 		status int
 		code   string
 	}{

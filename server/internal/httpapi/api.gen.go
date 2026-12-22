@@ -188,6 +188,24 @@ func (e PublicSeatStatus) Valid() bool {
 	}
 }
 
+// Defines values for QuestionTurnFrom.
+const (
+	Model  QuestionTurnFrom = "model"
+	Person QuestionTurnFrom = "person"
+)
+
+// Valid indicates whether the value is a known member of the QuestionTurnFrom enum.
+func (e QuestionTurnFrom) Valid() bool {
+	switch e {
+	case Model:
+		return true
+	case Person:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	DoorStaff Role = "door_staff"
@@ -954,6 +972,23 @@ type PublicVenue struct {
 	Country string `json:"country"`
 	Name    string `json:"name"`
 }
+
+// QuestionInput defines model for QuestionInput.
+type QuestionInput struct {
+	// Turns The conversation: questions and answers in turn, starting and ending with a question; at most 21.
+	Turns []QuestionTurn `json:"turns"`
+}
+
+// QuestionTurn defines model for QuestionTurn.
+type QuestionTurn struct {
+	From QuestionTurnFrom `json:"from"`
+
+	// Text A question has 1 to 2,000 characters, an answer 1 to 20,000.
+	Text string `json:"text"`
+}
+
+// QuestionTurnFrom defines model for QuestionTurn.From.
+type QuestionTurnFrom string
 
 // QueueChallenge defines model for QueueChallenge.
 type QueueChallenge struct {

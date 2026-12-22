@@ -416,6 +416,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organisations/{organisationId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask about the organisation's sales (owners and managers)
+         * @description An AI model answers from the organisation's own events and figures, which it can only read.
+         *     It sees no names or addresses of buyers. Nothing is kept: send the conversation so far with
+         *     each question.
+         *
+         *     The answer is a stream of server-sent events with JSON data:
+         *
+         *     - `text`: `{"text": "…"}`, the next piece of the answer
+         *     - `lookup`: `{"name": "event_report"}`, when it reads an event's report
+         *     - `failed`: `{"code": "refused"}` or `{"code": "ai_unavailable"}`, when there is no complete answer
+         *     - `done`: `{}`, when the answer is complete
+         *
+         *     The stream ends after `failed` or `done`.
+         */
+        post: operations["askAboutSales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organisations/{organisationId}/events": {
         parameters: {
             query?: never;
@@ -1316,6 +1349,16 @@ export interface components {
             description: string;
             /** @description Questions the notes leave open, for the organiser to answer. */
             missing: string[];
+        };
+        QuestionInput: {
+            /** @description The conversation: questions and answers in turn, starting and ending with a question; at most 21. */
+            turns: components["schemas"]["QuestionTurn"][];
+        };
+        QuestionTurn: {
+            /** @enum {string} */
+            from: "person" | "model";
+            /** @description A question has 1 to 2,000 characters, an answer 1 to 20,000. */
+            text: string;
         };
         EventText: {
             /** @description 1 to 150 characters. */
@@ -2912,6 +2955,38 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    askAboutSales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInput"];
+            };
+        };
+        responses: {
+            /** @description The answer as it is written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["NoAI"];
         };
     };
     listEvents: {

@@ -59,7 +59,7 @@ type Server struct {
 	// Payments takes payments; nil when no Stripe key is set, and then paid orders can't be paid.
 	Payments Payments
 	// AI writes and explains; nil when no model is set up, and then those features are off.
-	AI ai.Asker
+	AI ai.Model
 	// AILimit caps the questions to the model per organisation, because each one costs.
 	AILimit ratelimit.Limiter
 	// WebURL is the website's address, for links in emails, such as "http://localhost:3000".
@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/live", s.liveReport)
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/orders.csv", s.exportOrders)
 	mux.HandleFunc("GET /organisations/{organisationId}/events/{eventId}/exports/attendees.csv", s.exportAttendees)
+	mux.HandleFunc("POST /organisations/{organisationId}/questions", s.askAboutSales)
 	mux.Handle("/", api)
 	return s.withClientIP(limitBody(mux))
 }

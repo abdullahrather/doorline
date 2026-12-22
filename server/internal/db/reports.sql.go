@@ -49,6 +49,77 @@ func (q *Queries) ReportCheckIns(ctx context.Context, eventID uuid.UUID) ([]Repo
 	return items, nil
 }
 
+const reportEvents = `-- name: ReportEvents :many
+SELECT events.id, events.organisation_id, events.venue_id, events.slug, events.name, events.description, events.starts_at, events.ends_at, events.time_zone, events.currency, events.published_at, events.created_at, events.tax_rate_ppm, events.ticket_key_seed, events.admit_per_minute, events.reminder_sent_at, venues.name AS venue_name, venues.city AS venue_city,
+    (SELECT coalesce(sum(ticket_types.quantity), 0) FROM ticket_types WHERE ticket_types.event_id = events.id)::bigint AS capacity,
+    (SELECT count(*) FROM tickets WHERE tickets.event_id = events.id AND tickets.status = 'valid')::bigint AS sold,
+    (SELECT coalesce(sum(orders.total_minor - orders.refunded_minor), 0) FROM orders
+        WHERE orders.event_id = events.id AND orders.status IN ('confirmed', 'refunded'))::bigint AS revenue_minor
+FROM events
+JOIN venues ON venues.id = events.venue_id
+WHERE events.organisation_id = $1
+ORDER BY events.starts_at DESC, events.id
+LIMIT $2
+`
+
+type ReportEventsParams struct {
+	OrganisationID uuid.UUID
+	Limit          int32
+}
+
+type ReportEventsRow struct {
+	Event        Event
+	VenueName    string
+	VenueCity    string
+	Capacity     int64
+	Sold         int64
+	RevenueMinor int64
+}
+
+// The organisation's events, latest first, each with its tickets on offer and sold, and what its
+// orders brought in after discounts and refunds.
+func (q *Queries) ReportEvents(ctx context.Context, arg ReportEventsParams) ([]ReportEventsRow, error) {
+	rows, err := q.db.Query(ctx, reportEvents, arg.OrganisationID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportEventsRow
+	for rows.Next() {
+		var i ReportEventsRow
+		if err := rows.Scan(
+			&i.Event.ID,
+			&i.Event.OrganisationID,
+			&i.Event.VenueID,
+			&i.Event.Slug,
+			&i.Event.Name,
+			&i.Event.Description,
+			&i.Event.StartsAt,
+			&i.Event.EndsAt,
+			&i.Event.TimeZone,
+			&i.Event.Currency,
+			&i.Event.PublishedAt,
+			&i.Event.CreatedAt,
+			&i.Event.TaxRatePpm,
+			&i.Event.TicketKeySeed,
+			&i.Event.AdmitPerMinute,
+			&i.Event.ReminderSentAt,
+			&i.VenueName,
+			&i.VenueCity,
+			&i.Capacity,
+			&i.Sold,
+			&i.RevenueMinor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportMoney = `-- name: ReportMoney :one
 SELECT coalesce(sum(total_minor - refunded_minor), 0)::bigint AS revenue_minor, coalesce(sum(refunded_minor), 0)::bigint AS refunded_minor
 FROM orders

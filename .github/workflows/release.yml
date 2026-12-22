@@ -16,9 +16,11 @@ permissions:
   contents: write
   issues: write # to create the release labels if they don't exist yet
 
+# One release at a time. By default a newer merge would cancel a release that is still waiting.
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release:

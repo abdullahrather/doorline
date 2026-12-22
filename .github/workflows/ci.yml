@@ -248,10 +248,14 @@ jobs:
       - run: npm test
 
   # Pull requests that change only the server, the website or the docs can't change the app.
-  # Pushes to main build every time, and releases build the app themselves.
+  # Releases build the Android app themselves.
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to find the last run that passed
+      pull-requests: read # to see whether the merge makes a release
     outputs:
       app: ${{ steps.diff.outputs.app }}
       ios: ${{ steps.diff.outputs.ios }}
@@ -262,8 +266,9 @@ jobs:
       # Pull requests skip the Android build unless they change how the app is built, and skip the
       # iOS build. The build-all label (the last pull request of a piece of work) builds both once
       # when it's added or the pull request opens, and again only for pushes that touch the app or the
-      # build workflows, so a fix to the docs or the server doesn't wait for them. Main builds both
-      # after every merge.
+      # build workflows, so a fix to the docs or the server doesn't wait for them. Main builds the
+      # apps when they changed since its last run that passed, but leaves Android to the release
+      # build when the merge makes a release.
       - id: diff
         name: Does this change need the app built?
         env:
@@ -272,11 +277,25 @@ jobs:
           LABEL: ${{ github.event.label.name }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The iOS build takes about half an hour on GitHub's free macOS runner, most of it compiling,
-          # so pull requests get it only with build-all; main builds it after every merge.
+          # so pull requests get it only with build-all.
           build() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "ios=${2:-$1}" >> "$GITHUB_OUTPUT"; exit 0; }
-          [ "${{ github.event_name }}" != pull_request ] && build true
+          app='^(app/|\.github/workflows/(android|ios|ci)\.yml$)'
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            # Compared with the last run that passed, not the last merge: a merge soon after another
+            # cancels the first one's builds. Without such a run to compare with, build to be safe.
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty') || build true
+            [ -n "$passed" ] && git fetch --quiet --depth=1 origin "$passed" || build true
+            changed=$(git diff --name-only "$passed" HEAD) || build true
+            echo "Changed since $passed: $changed"
+            grep -qE "$app" <<< "$changed" || build false
+            # Merges that release.yml makes no release for, or that can't be looked up, need Android built here.
+            released=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq 'any(.[]; .merged_at != null and .user.login != "dependabot[bot]" and all(.labels[]; .name != "skip-release"))') || build true
+            [ "$released" = true ] && build false true
+            build true
+          fi
           packaging='^(app/(package\.json|package-lock\.json|app\.json)$|\.github/workflows/(android|ios|ci)\.yml$)'
           # A pull request is checked out as its merge commit, so its first parent is the base branch.
           files=$(git diff --name-only HEAD^1 HEAD)
@@ -296,7 +315,7 @@ jobs:
           git fetch --quiet --depth=100 origin "$BEFORE" "$AFTER" 2>/dev/null || build true
           pushed=$(git diff --name-only "$BEFORE" "$AFTER") || build true
           echo "This push changed: $pushed"
-          echo "$pushed" | grep -qE '^(app/|\.github/workflows/(android|ios|ci)\.yml$)' && build true
+          echo "$pushed" | grep -qE "$app" && build true
           build false
 
   android:

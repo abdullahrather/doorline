@@ -1,6 +1,7 @@
-# Doorline – Event tickets & check-in
+# <picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo-on-dark.svg"><img src="brand/logo.svg" width="40" alt=""></picture> Doorline
 
 [![CI](https://github.com/abdullahrather/doorline/actions/workflows/ci.yml/badge.svg)](https://github.com/abdullahrather/doorline/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/abdullahrather/doorline)](https://github.com/abdullahrather/doorline/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/abdullahrather/doorline)](https://github.com/abdullahrather/doorline/commits/main)
 

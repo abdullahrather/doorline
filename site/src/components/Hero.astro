@@ -1,5 +1,6 @@
 ---
-const { data } = Astro.locals.starlightRoute.entry;
+import NotFound from "@astrojs/starlight/components/Hero.astro";
+const { id, data } = Astro.locals.starlightRoute.entry;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 // A theatre from above: rows in arcs around the stage, with an aisle, some seats sold and two chosen.
@@ -19,22 +20,28 @@ const rows = Array.from({ length: 11 }, (_, row) => {
 }).flat();
 ---
 
-<div class="hero">
-  <svg class="seats" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
-    <rect x="370" y="22" width="260" height="14" rx="7" class="stage"></rect>
-    {rows.map(({ x, y, state }) => <circle cx={x.toFixed(1)} cy={y.toFixed(1)} r={state === "chosen" ? 15 : 12} class={state} />)}
-  </svg>
-  <div class="copy">
-    <p class="kind">Documentation</p>
-    <h1 id="_top" data-page-title>How Doorline works, and how to run it</h1>
-    <p>{data.description}</p>
-    <p class="note">The app itself isn't online here. It runs on your own computer or server.</p>
-    <div class="actions">
-      <a class="main" href={`${base}/run-locally/`}>Run it on your computer</a>
-      <a href={`${base}/features/`}>See what it does</a>
+{
+  id === "404" ? (
+    <NotFound />
+  ) : (
+    <div class="hero">
+      <svg class="seats" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+        <rect x="370" y="22" width="260" height="14" rx="7" class="stage"></rect>
+        {rows.map(({ x, y, state }) => <circle cx={x.toFixed(1)} cy={y.toFixed(1)} r={state === "chosen" ? 15 : 12} class={state} />)}
+      </svg>
+      <div class="copy">
+        <p class="kind">Documentation</p>
+        <h1 id="_top" data-page-title>How Doorline works, and how to run it</h1>
+        <p>{data.description}</p>
+        <p class="note">The app itself isn't online here. It runs on your own computer or server.</p>
+        <div class="actions">
+          <a class="main" href={`${base}/run-locally/`}>Run it on your computer</a>
+          <a href={`${base}/features/`}>See what it does</a>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
+  )
+}
 
 <style>
   .hero {

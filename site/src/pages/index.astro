@@ -21,12 +21,9 @@ const parts = [
     editUrl: false,
   }}
 >
-  <h2 id="buying">Buying two seats</h2>
-  <picture>
-    <source srcset={`${base}/screenshots/2-seats.webp`} media="(prefers-reduced-motion: reduce)" />
-    <img src={`${base}/screenshots/demo.webp`} width="960" height="600" alt="Opening an event, choosing two tickets and letting the seat map find the best seats" />
-  </picture>
-  <p>Recorded from the real website. The event, its organiser and the buyers are made up.</p>
+  <h2 id="video">In under two minutes</h2>
+  <video src={`${base}/demo.mp4`} poster={`${base}/screenshots/1-events.webp`} width="1280" height="800" controls muted playsinline preload="none" aria-describedby="told"></video>
+  <p id="told">A buyer picks two seats on the map and gets signed codes. At the door a phone lets a guest in, refuses the same ticket a second time, and keeps working without a signal, while the organiser watches the report. Recorded from the real website and app, without sound. The app runs in a browser with a stand-in camera, and all events and people are made up.</p>
 
   <h2 id="results">Measured in a rush</h2>
   <p>On one laptop, with simulated buyers. Payments were tried in Stripe's test mode only, and Doorline hasn't sold tickets for a real event yet.</p>
@@ -49,7 +46,8 @@ const parts = [
 </StarlightPage>
 
 <style>
-  img {
+  img,
+  video {
     width: 100%;
     height: auto;
     border: 1px solid var(--line);

@@ -18,4 +18,4 @@
 - [ ] `go vet`, `golangci-lint`, and the web and app lint and typecheck pass
 - [ ] `go generate ./...` run, if the API contract, migrations or queries changed
 - [ ] New texts in English and German
-- [ ] README updated, if the change is user-visible
+- [ ] README or `docs/` updated, if the change is user-visible

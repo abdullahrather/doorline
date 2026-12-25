@@ -1,0 +1,79 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import Headlines from "../components/Headlines.astro";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const parts = [
+  { title: "Buying tickets", text: "Seats chosen on a map, tickets held for ten minutes, a waiting room for big on-sales, and QR codes by email and in the app.", page: "features/#buying-tickets" },
+  { title: "Running events", text: "Teams with roles, refunds, promo codes, live reports, and orders that look like resale.", page: "features/#running-events" },
+  { title: "At the door", text: "Phones check signed codes without a signal. When two scan the same ticket, the earlier scan wins.", page: "features/#at-the-door" },
+  { title: "AI features", text: "Event texts from notes, translations, and answers from real figures, with Claude or a model of your own.", page: "ai/" },
+  { title: "Keys, backups and monitoring", text: "What to set up before it holds anything you want to keep.", page: "operations/" },
+  { title: "Development", text: "The checks each change goes through, the generated code, and how releases are made.", page: "development/" },
+];
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Documentation",
+    description: "Open-source software for event tickets: organisers sell them, buyers keep them on their phone, and door staff scan them, even without a signal. These are its guides, pictures and test results.",
+    template: "splash",
+    hero: {},
+    editUrl: false,
+  }}
+>
+  <h2 id="buying">Buying two seats</h2>
+  <picture>
+    <source srcset={`${base}/screenshots/2-seats.webp`} media="(prefers-reduced-motion: reduce)" />
+    <img src={`${base}/screenshots/demo.webp`} width="960" height="600" alt="Opening an event, choosing two tickets and letting the seat map find the best seats" />
+  </picture>
+  <p>Recorded from the real website. The event, its organiser and the buyers are made up.</p>
+
+  <h2 id="results">Measured in a rush</h2>
+  <p>On one laptop, with simulated buyers. Payments were tried in Stripe's test mode only, and Doorline hasn't sold tickets for a real event yet.</p>
+  <Headlines />
+
+  <h2 id="door">At the door</h2>
+  <img src={`${base}/screenshots/6-app.webp`} width="1440" height="900" loading="lazy" alt="The app: a ticket with its QR code, finding a guest by name, and letting them in" />
+
+  <h2 id="parts">Where to read on</h2>
+  <ul class="parts not-content">
+    {
+      parts.map(({ title, text, page }) => (
+        <li>
+          <a href={`${base}/${page}`}>{title}</a>
+          <p>{text}</p>
+        </li>
+      ))
+    }
+  </ul>
+</StarlightPage>
+
+<style>
+  img {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+  }
+  .parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 2rem;
+    padding: 0;
+    list-style: none;
+  }
+  .parts a {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+    text-decoration-color: var(--line);
+    text-underline-offset: 0.3em;
+  }
+  .parts a:hover {
+    text-decoration-color: currentColor;
+  }
+  .parts p {
+    margin-top: 0.5rem;
+    line-height: 1.6;
+  }
+</style>

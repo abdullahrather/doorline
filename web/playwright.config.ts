@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Browser checks against a running website and API (see "Checks" in the README). WEB_URL, API_URL and
+ * Browser checks against a running website and API (see "Checks" in docs/development.md). WEB_URL, API_URL and
  * MAILPIT_URL say where they are; the defaults are the local Docker Compose stack and `npm run dev`.
  */
 export default defineConfig({

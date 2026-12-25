@@ -12,7 +12,7 @@ Never paste real data, such as buyers, tickets, orders or keys, into an issue. U
 
 ## Running it
 
-Follow [Run it locally](README.md#run-it-locally) in the README. PostgreSQL, Redis and a mail catcher run in Docker; the server needs Go, the website and the app need Node.js. No paid service is needed.
+Follow [Run it locally](docs/run-locally.md). PostgreSQL, Redis and a mail catcher run in Docker; the server needs Go, the website and the app need Node.js. No paid service is needed.
 
 ## Pull requests
 
@@ -23,7 +23,7 @@ Follow [Run it locally](README.md#run-it-locally) in the README. PostgreSQL, Red
 5. Every text people see is in English and German.
 6. After changing `api/openapi.yaml`, the migrations or the queries, run `go generate ./...` in `server/`, and `npm run generate:api` in `web/` and `app/` after changing the API, then commit the result.
 7. Use made-up names, events and addresses in tests, examples and screenshots.
-8. Run the checks before pushing (see [Checks](README.md#checks)).
+8. Run the checks before pushing (see [Checks](docs/development.md#checks)).
 
 ## Commit messages and titles
 

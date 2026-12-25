@@ -11,19 +11,19 @@ services:
       # The website runs on this machine (npm run dev) and reaches the API through Docker's
       # network, so its X-Forwarded-For names the visitor.
       TRUSTED_PROXIES: 172.16.0.0/12
-      # Encrypts the keys that sign tickets, from .env: openssl rand -base64 32. See the README.
+      # Encrypts the keys that sign tickets, from .env: openssl rand -base64 32. See docs/operations.md.
       TICKET_KEY_SECRET: ${TICKET_KEY_SECRET:-}
       # Your own Stripe test keys, from .env next to this file; without them paid orders can't be paid.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      # A model for the AI features, from .env too; without one they are off. See the README.
+      # A model for the AI features, from .env too; without one they are off. See docs/ai.md.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
       QUEUE_PROOF_BITS: ${QUEUE_PROOF_BITS:-16}
-      # Where traces, metrics and logs go; nowhere when empty. See Monitoring in the README.
+      # Where traces, metrics and logs go; nowhere when empty. See docs/operations.md.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - '8200:8200'

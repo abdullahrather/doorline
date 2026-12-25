@@ -1,4 +1,4 @@
-// Performance budgets for the key pages (see "Checks" in the README). Run after the browser checks,
+// Performance budgets for the key pages (see "Checks" in docs/development.md). Run after the browser checks,
 // whose seed made the event, the order and the signed-in organiser these pages need.
 import { readFileSync } from "node:fs";
 

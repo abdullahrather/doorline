@@ -3,10 +3,13 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/abdullahrather/doorline/server/internal/ai"
+	"github.com/abdullahrather/doorline/server/internal/db"
 )
 
 func question(text string) map[string]any {
@@ -100,10 +103,12 @@ func TestTheModelSeesOnlyTheOwnOrganisation(t *testing.T) {
 	stranger := a.signUpVerified("lee@example.com", "stranger password")
 	other := "/organisations/" + a.createOrganisation(stranger, "Other Nights")
 
+	var instructions string
 	// ask returns what the model gets for a question in an organisation: the events in its
 	// instructions, and the report tool.
 	ask := func(base, token string) (events []map[string]any, report func(string) string) {
 		a.server.AI = &fakeModel{chat: func(_ context.Context, c ai.Conversation, _ func(ai.Event)) error {
+			instructions = c.System
 			if err := json.Unmarshal([]byte(c.System[strings.LastIndex(c.System, "\n"):]), &events); err != nil {
 				t.Errorf("no events in %s", c.System)
 			}
@@ -126,6 +131,9 @@ func TestTheModelSeesOnlyTheOwnOrganisation(t *testing.T) {
 	}
 	if got := events[0]; got["id"] != e.id || got["name"] != "Summer Jazz" || got["tickets_sold"] != 3.0 || got["tickets_on_offer"] != 10.0 || got["revenue"] != "0.00 EUR" || got["city"] != "Hamburg" {
 		t.Fatalf("event = %v", got)
+	}
+	if want := `"by_tickets_sold":[{"event":"Summer Jazz","place":1,`; !strings.Contains(instructions, want) {
+		t.Fatalf("no ranking in %s", instructions)
 	}
 	report := read(`{"event_id":"` + e.id + `"}`)
 	var figures struct {
@@ -153,5 +161,42 @@ func TestTheModelSeesOnlyTheOwnOrganisation(t *testing.T) {
 		if got := read(input); !strings.HasPrefix(got, "There is no event with this id.") {
 			t.Fatalf("%s: %s", input, got)
 		}
+	}
+}
+
+func TestEventsAreRankedForTheModel(t *testing.T) {
+	event := func(name, currency string, sold, revenue int64) db.ReportEventsRow {
+		return db.ReportEventsRow{Event: db.Event{Name: name, Currency: currency, TimeZone: "Europe/Berlin"}, Sold: sold, RevenueMinor: revenue}
+	}
+	// places reads a ranking as "place name value".
+	places := func(ranking any) (lines []string) {
+		for _, p := range ranking.([]map[string]any) {
+			lines = append(lines, fmt.Sprint(p["place"], " ", p["event"], " ", p["value"]))
+		}
+		return lines
+	}
+
+	got := rankEvents([]db.ReportEventsRow{
+		event("Quiz", "EUR", 0, 0), event("Comedy", "EUR", 247, 500000), event("Fair", "EUR", 392, 300000),
+		event("Jazz", "CHF", 482, 900000), event("Strings", "EUR", 247, 700000),
+	})
+	if want := []string{"1 Jazz 482", "2 Fair 392", "3 Comedy 247", "3 Strings 247"}; !slices.Equal(places(got["by_tickets_sold"]), want) {
+		t.Errorf("by tickets sold = %v", places(got["by_tickets_sold"]))
+	}
+	// Revenue in different currencies isn't compared.
+	revenue := got["by_revenue"].(map[string]any)
+	if want := []string{"1 Strings 7000.00 EUR", "2 Comedy 5000.00 EUR", "3 Fair 3000.00 EUR"}; !slices.Equal(places(revenue["EUR"]), want) {
+		t.Errorf("by revenue in EUR = %v", places(revenue["EUR"]))
+	}
+	if want := []string{"1 Jazz 9000.00 CHF"}; !slices.Equal(places(revenue["CHF"]), want) {
+		t.Errorf("by revenue in CHF = %v", places(revenue["CHF"]))
+	}
+
+	many := make([]db.ReportEventsRow, maxRankedEvents+5)
+	for i := range many {
+		many[i] = event("Night", "EUR", int64(i+1), 100)
+	}
+	if n := len(places(rankEvents(many)["by_tickets_sold"])); n != maxRankedEvents {
+		t.Errorf("%d events ranked", n)
 	}
 }

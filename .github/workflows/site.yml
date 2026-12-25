@@ -9,6 +9,8 @@ on:
       - "site/**"
       - "brand/**"
       - .github/workflows/site.yml
+      - web/src/app/icon.svg
+      - web/src/app/opengraph-image.png
   push:
     branches: [main]
     paths: *paths

@@ -16,7 +16,9 @@ Organisers sell tickets to their events, buyers keep QR tickets in the app, and 
 
 **[Documentation](https://doorline.abdullahrather.com)** · [What it does](docs/features.md) · [10,000 buyers for 1,000 tickets](docs/load-testing.md) · [Run it locally](#run-it-locally)
 
-![Opening an event, choosing two tickets and letting the seat map find the best seats](docs/screenshots/demo.webp)
+[![Opening an event, choosing two tickets and letting the seat map find the best seats](docs/screenshots/demo.webp)](https://doorline.abdullahrather.com/#video)
+
+**[Watch the video](https://doorline.abdullahrather.com/#video)** (under two minutes): buying seats, scanning at the door without a signal, and the live report.
 
 | Upcoming events | Choosing seats |
 |---|---|
